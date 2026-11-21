@@ -1,11 +1,11 @@
 {
-    "name": "rdx_admin",
-    "short_name": "rdx_admin",
+    "name": "RDX Admin",
+    "short_name": "RDX Admin",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B0B0B",
+    "theme_color": "#0B0B0B",
+    "description": "RDX Restaurant Admin Panel",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

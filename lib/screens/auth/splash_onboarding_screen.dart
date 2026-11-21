@@ -276,25 +276,26 @@ class _SplashOnboardingScreenState extends ConsumerState<SplashOnboardingScreen>
                         opacity: _logoFade,
                         child: Row(
                           children: [
-                            SvgPicture.asset(
-                              'assets/images/logo/rdx_logo_picture.svg',
-                              width: context.w(22),
-                              height: context.h(22),
-                              colorFilter: const ColorFilter.mode(
-                                Colors.white,
-                                BlendMode.srcIn,
-                              ),
+                            Image.asset(
+                              'assets/images/logo/rdx_logo_text.png',
+                              width: context.w(42),
+                              height: context.h(42),
+                              // colorFilter: const ColorFilter.mode(
+                              //   Colors.white,
+                              //   BlendMode.srcIn,
+                              // ),
+                              fit: BoxFit.contain,
                             ),
-                            SizedBox(width: context.w(8)),
-                            Text(
-                              'RDX',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.9),
-                                fontSize: context.w(15),
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.6,
-                              ),
-                            ),
+                            // SizedBox(width: context.w(8)),
+                            // Text(
+                            //   'RDX',
+                            //   style: TextStyle(
+                            //     color: Colors.red.withOpacity(0.9),
+                            //     fontSize: context.w(15),
+                            //     fontWeight: FontWeight.w700,
+                            //     letterSpacing: 1.6,
+                            //   ),
+                            // ),
                           ],
                         ),
                       ),
@@ -442,12 +443,15 @@ class _SplashOnboardingScreenState extends ConsumerState<SplashOnboardingScreen>
                       borderRadius: BorderRadius.circular(context.w(28)),
                       border: Border.all(color: Colors.white.withOpacity(0.18)),
                     ),
-                    child: SvgPicture.asset(
-                      'assets/images/logo/rdx_logo_picture.svg',
-                      colorFilter: const ColorFilter.mode(
-                        Colors.white,
-                        BlendMode.srcIn,
-                      ),
+                    child: Image.asset(
+                      'assets/images/launcher/rdx_laucher_icon.png',
+                      // colorFilter: const ColorFilter.mode(
+                      //   Colors.white,
+                      //   BlendMode.srcIn,
+                      // ),
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.contain,
                     ),
                   ),
                 ),
