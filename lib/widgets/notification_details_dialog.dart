@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:rdx_admin/core/router/app_router.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/models/notification_model.dart';
@@ -43,6 +44,26 @@ Future<void> showNotificationDetails(
     context: context,
     builder: (_) => NotificationDetailsDialog(notification: notification),
   );
+}
+
+Future<void> openNotificationDestination(
+  BuildContext context,
+  NotificationModel notification,
+) async {
+  final sourceId = notification.sourceId?.trim() ?? '';
+  if (sourceId.isNotEmpty) {
+    final route = switch (notification.category) {
+      'order' || 'payment' || 'refund' => AppRoutes.orderDetail,
+      'support' => AppRoutes.supportRequestDetail,
+      _ => null,
+    };
+    if (route != null) {
+      await Navigator.of(context).pushNamed(route, arguments: sourceId);
+      return;
+    }
+  }
+
+  await showNotificationDetails(context, notification);
 }
 
 class NotificationDetailsDialog extends StatelessWidget {

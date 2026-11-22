@@ -225,6 +225,7 @@ class MenuItemModel {
         'description': description,
         'image': image,
         'is_available': isAvailable,
+        'available': isAvailable,
         'show_on_mobile_app': showOnMobileApp,
         'is_featured': isFeatured,
         'sort_order': sortOrder,

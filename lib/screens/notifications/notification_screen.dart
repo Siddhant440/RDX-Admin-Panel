@@ -159,7 +159,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
             ...provider.activity.take(5).map((notification) {
               final isRead = uid == null || notification.isReadBy(uid);
               return InkWell(
-                onTap: () => _openActivityDetails(notification.id),
+                onTap: () => _openActivityNotification(notification.id),
                 child: Padding(
                   padding: EdgeInsets.symmetric(vertical: context.h(9)),
                   child: Row(
@@ -213,7 +213,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     );
   }
 
-  Future<void> _openActivityDetails(String notificationId) async {
+  Future<void> _openActivityNotification(String notificationId) async {
     final provider = ref.read(notificationProvider);
     final uid = ref.read(authProvider).user?.uid;
     NotificationModel? notification;
@@ -231,7 +231,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     }
     if (!mounted) return;
 
-    await showNotificationDetails(context, selectedNotification);
+    await openNotificationDestination(context, selectedNotification);
   }
 
   // ============================================================

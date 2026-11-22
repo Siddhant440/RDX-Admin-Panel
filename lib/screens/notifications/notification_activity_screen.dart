@@ -176,11 +176,11 @@ class _NotificationActivityScreenState
                                     final item = filtered[index];
                                     final isRead =
                                         uid == null || item.isReadBy(uid);
-                                    return _ActivityCard(
+                                    return NotificationActivityCard(
                                       notification: item,
                                       isRead: isRead,
                                       onTap: () =>
-                                          _openDetails(item, uid, isRead),
+                                          _openNotification(item, uid, isRead),
                                     );
                                   },
                                 ),
@@ -194,7 +194,7 @@ class _NotificationActivityScreenState
     );
   }
 
-  Future<void> _openDetails(
+  Future<void> _openNotification(
     NotificationModel notification,
     String? uid,
     bool isRead,
@@ -205,7 +205,7 @@ class _NotificationActivityScreenState
           .markActivityRead(notification.id, uid);
     }
     if (!mounted) return;
-    await showNotificationDetails(context, notification);
+    await openNotificationDestination(context, notification);
   }
 }
 
@@ -337,11 +337,12 @@ class _CountPill extends StatelessWidget {
   }
 }
 
-class _ActivityCard extends StatelessWidget {
-  const _ActivityCard({
+class NotificationActivityCard extends StatelessWidget {
+  const NotificationActivityCard({
     required this.notification,
     required this.isRead,
     required this.onTap,
+    super.key,
   });
 
   final NotificationModel notification;
@@ -352,6 +353,8 @@ class _ActivityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final isNarrow = MediaQuery.sizeOf(context).width < 480;
+    final orderTotal = _orderTotal;
+    final displayMessage = _messageWithoutEmbeddedTotal;
 
     return Material(
       color:
@@ -404,25 +407,6 @@ class _ActivityCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        if (!isRead)
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: context.w(7),
-                              vertical: context.h(2),
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.12),
-                              borderRadius:
-                                  BorderRadius.circular(context.h(10)),
-                            ),
-                            child: Text(
-                              'NEW',
-                              style: AppTextStyles.caption(context).copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
                       ],
                     ),
                     SizedBox(height: context.h(5)),
@@ -435,7 +419,7 @@ class _ActivityCard extends StatelessWidget {
                     ),
                     SizedBox(height: context.h(5)),
                     Text(
-                      notification.message,
+                      displayMessage,
                       maxLines: isNarrow ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.body(context)
@@ -446,12 +430,10 @@ class _ActivityCard extends StatelessWidget {
                       spacing: context.w(14),
                       runSpacing: context.h(4),
                       children: [
-                        if (notification.sourceId != null &&
-                            notification.sourceId!.isNotEmpty)
+                        if (orderTotal != null)
                           _Metadata(
-                            icon: Icons.tag_outlined,
-                            text:
-                                '${_referenceLabel(notification.category)} ${notification.sourceId}',
+                            icon: Icons.payments_outlined,
+                            text: 'Total: Rs. ${orderTotal.toStringAsFixed(2)}',
                           ),
                         _Metadata(
                           icon: Icons.access_time_rounded,
@@ -462,15 +444,30 @@ class _ActivityCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(width: context.w(6)),
-              Padding(
-                padding: EdgeInsets.only(top: context.h(7)),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  color: colors.textMuted,
-                  size: context.h(20),
+              if (!isRead) ...[
+                SizedBox(width: context.w(8)),
+                Tooltip(
+                  message: 'Unread message',
+                  child: Semantics(
+                    label: 'Unread message',
+                    child: SizedBox(
+                      width: context.h(18),
+                      height: context.h(18),
+                      child: Center(
+                        child: Container(
+                          key: const ValueKey('unread-activity-indicator'),
+                          width: context.h(8),
+                          height: context.h(8),
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -478,8 +475,29 @@ class _ActivityCard extends StatelessWidget {
     );
   }
 
-  static String _referenceLabel(String category) =>
-      category == 'support' ? 'Request' : 'Order';
+  double? get _orderTotal {
+    if (notification.orderTotal != null) return notification.orderTotal;
+    if (notification.category != 'order' &&
+        notification.category != 'payment' &&
+        notification.category != 'refund') {
+      return null;
+    }
+
+    final match = _embeddedTotal.firstMatch(notification.message);
+    if (match == null) return null;
+    final amount = match.group(1)!.replaceAll(',', '');
+    return double.tryParse(amount);
+  }
+
+  String get _messageWithoutEmbeddedTotal => notification.message
+      .replaceFirst(_embeddedTotal, '')
+      .replaceAll(RegExp(r'\s+\.'), '.')
+      .trim();
+
+  static final _embeddedTotal = RegExp(
+    r'\s*Total:\s*Rs\.?\s*([\d,]+(?:\.\d{1,2})?)\.?',
+    caseSensitive: false,
+  );
 
   static String _formatDateTime(DateTime date) {
     final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;

@@ -4,6 +4,7 @@ import '../../screens/main/main_screen.dart';
 import '../../screens/order/order_details_screen.dart';
 import '../../screens/menu/create_menu_screen.dart';
 import '../../screens/coupons/create_coupon_screen.dart';
+import '../../screens/support/support_request_details_screen.dart';
 
 /// Simple centralized named-route table. No routing package needed for an
 /// app this size — Navigator + named routes keeps it easy to reason about.
@@ -15,6 +16,7 @@ class AppRoutes {
 
   static const String main = '/main';
   static const String orderDetail = '/order-detail';
+  static const String supportRequestDetail = '/support-request-detail';
   static const String editMenuItem = '/edit-menu-item';
   static const String createCoupon = '/create-coupon';
   static const String restaurantProfile = '/restaurant-profile';
@@ -27,6 +29,11 @@ class AppRoutes {
         final orderId = settings.arguments as String;
         return MaterialPageRoute(
             builder: (_) => OrderDetailsScreen(orderId: orderId));
+      case supportRequestDetail:
+        final requestId = settings.arguments as String;
+        return MaterialPageRoute(
+          builder: (_) => SupportRequestDetailsScreen(requestId: requestId),
+        );
       case editMenuItem:
         final itemId = settings.arguments as String?;
         return MaterialPageRoute(

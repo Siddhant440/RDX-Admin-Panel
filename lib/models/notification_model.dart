@@ -30,6 +30,7 @@ class NotificationModel {
   final bool scheduled;
   final String category;
   final String? sourceId;
+  final double? orderTotal;
   final String? deliveryStatus;
   final String? source;
   final List<String> readBy;
@@ -46,6 +47,7 @@ class NotificationModel {
     this.scheduled = false,
     this.category = 'broadcast',
     this.sourceId,
+    this.orderTotal,
     this.deliveryStatus,
     this.source,
     this.readBy = const [],
@@ -83,6 +85,7 @@ class NotificationModel {
       scheduled: json['scheduled'] as bool? ?? false,
       category: json['category'] as String? ?? 'broadcast',
       sourceId: json['source_id'] as String?,
+      orderTotal: _parseDouble(json['order_total'] ?? json['orderTotal']),
       deliveryStatus: json['delivery_status'] as String?,
       source: json['source'] as String?,
       readBy: _parseStringList(json['read_by']),
@@ -108,6 +111,7 @@ class NotificationModel {
       scheduled: scheduled,
       category: category,
       sourceId: sourceId,
+      orderTotal: orderTotal,
       deliveryStatus: deliveryStatus,
       source: source,
       readBy: [...readBy, uid],
@@ -127,6 +131,7 @@ class NotificationModel {
       'scheduled': scheduled,
       'category': category,
       'source_id': sourceId,
+      if (orderTotal != null) 'order_total': orderTotal,
       'delivery_status': deliveryStatus,
       'source': source,
       'read_by': readBy,
@@ -150,6 +155,12 @@ class NotificationModel {
       return DateTime.tryParse(value);
     }
 
+    return null;
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value.trim());
     return null;
   }
 

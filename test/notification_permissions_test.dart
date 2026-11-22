@@ -34,6 +34,23 @@ void main() {
     expect(notification.withReadBy('admin-2').isReadBy('admin-2'), isTrue);
   });
 
+  test('order totals are retained when activity is marked read', () {
+    final notification = NotificationModel.fromJson({
+      'id': 'order-total-1',
+      'title': 'Order placed successfully',
+      'message': 'A customer placed an order.',
+      'audience': 'admin',
+      'category': 'order',
+      'source_id': 'ORD-123',
+      'order_total': 134.5,
+      'created_at': DateTime.utc(2026, 11, 20),
+    });
+
+    expect(notification.orderTotal, 134.5);
+    expect(notification.withReadBy('admin-1').orderTotal, 134.5);
+    expect(notification.toJson()['order_total'], 134.5);
+  });
+
   test('admin history excludes customer-only automatic notifications', () {
     final customerStatus = NotificationModel.fromJson({
       'id': 'customer-status-1',

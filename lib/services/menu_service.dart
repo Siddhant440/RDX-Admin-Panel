@@ -108,6 +108,7 @@ class MenuService {
     }
 
     await _col.doc(id).update({
+      'is_available': available,
       'available': available,
       'updated_at': FieldValue.serverTimestamp(),
     });

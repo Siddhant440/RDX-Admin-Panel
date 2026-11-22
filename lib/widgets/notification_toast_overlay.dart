@@ -106,7 +106,7 @@ class _IncomingNotificationToastState
     if (!mounted) return;
 
     provider.dismissIncomingActivity(notification.id);
-    await showNotificationDetails(context, notification);
+    await openNotificationDestination(context, notification);
   }
 
   @override

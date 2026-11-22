@@ -59,4 +59,23 @@ void main() {
     expect(hiddenItem.copyWith().showOnMobileApp, isFalse);
     expect(hiddenItem.toFirestore()['show_on_mobile_app'], isFalse);
   });
+
+  test('keeps availability fields in sync for admin and app clients', () {
+    final unavailableItem = MenuItemModel(
+      id: 'coffee',
+      name: 'Coffee',
+      description: '',
+      available: false,
+    );
+
+    final firestoreData = unavailableItem.toFirestore();
+
+    expect(firestoreData['is_available'], isFalse);
+    expect(firestoreData['available'], isFalse);
+
+    final restoredData =
+        unavailableItem.copyWith(available: true).toFirestore();
+    expect(restoredData['is_available'], isTrue);
+    expect(restoredData['available'], isTrue);
+  });
 }
