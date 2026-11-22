@@ -7,6 +7,7 @@ const {
   ADMIN_TOPIC,
   notificationDocumentId,
   buildAdminOrderNotification,
+  buildOrderStatusNotificationCopy,
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
   createFcmMessage,
@@ -78,16 +79,38 @@ test("admin order notification has a stable ID and correct order details", () =>
   });
 
   assert.equal(notification.id, notificationDocumentId("order_admin", "ORD-123"));
-  assert.equal(notification.data.title, "Order placed successfully");
+  assert.equal(notification.data.title, "New app order");
   assert.equal(
     notification.data.message,
-    "Customer One placed order ORD-123. Total: Rs. 250.00."
+    "Customer One placed order #ORD-123. Total: Rs. 250.00."
   );
   assert.equal(notification.data.category, "order");
   assert.equal(notification.data.source_id, "ORD-123");
   assert.equal(notification.data.order_total, 250);
   assert.equal(notification.data.audience, "admin");
   assert.equal(notification.data.delivery_status, "pending");
+});
+
+test("order status notification copy is audience-specific", () => {
+  const copy = buildOrderStatusNotificationCopy("ready", "ORD-123", "preparing");
+
+  assert.deepEqual(copy.customer, {
+    title: "Your order is ready",
+    message: "Your order is ready. Check the app for pickup or delivery details.",
+  });
+  assert.deepEqual(copy.admin, {
+    title: "Order status updated",
+    message: "Order #ORD-123 moved from Preparing to Ready.",
+  });
+  assert.equal(
+    buildOrderStatusNotificationCopy("delivered", "ORD-123").customer.message,
+    "Your order has been delivered. Enjoy your meal!"
+  );
+  assert.equal(
+    buildOrderStatusNotificationCopy("cancelled", "ORD-123").customer.message
+      .includes("ORD-123"),
+    false
+  );
 });
 
 test("admin order status changes do not route notifications back to admin", () => {

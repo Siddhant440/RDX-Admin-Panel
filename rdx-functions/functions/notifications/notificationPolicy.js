@@ -20,8 +20,8 @@ function buildAdminOrderNotification(orderId, order = {}, createdAt = null) {
   return {
     id: notificationDocumentId("order_admin", orderId),
     data: {
-      title: "Order placed successfully",
-      message: `${name} placed order ${orderId}.${amountText}`,
+      title: "New app order",
+      message: `${name} placed order #${orderId}.${amountText}`,
       category: "order",
       source_id: orderId,
       order_total: Number.isFinite(amount) ? amount : null,
@@ -34,6 +34,57 @@ function buildAdminOrderNotification(orderId, order = {}, createdAt = null) {
       delivery_status: "pending",
       delivery_attempts: 0,
       source: "automatic",
+    },
+  };
+}
+
+function statusLabel(status) {
+  const value = String(status || "").trim().toLowerCase();
+  if (!value) return "updated";
+  const label = value.replace(/[_-]+/g, " ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function buildOrderStatusNotificationCopy(status, orderId, previousStatus) {
+  const value = String(status || "").trim().toLowerCase();
+  const label = statusLabel(value);
+  const customerCopy = {
+    pending: {
+      title: "Order received",
+      message: "We have received your order and will begin preparing it shortly.",
+    },
+    preparing: {
+      title: "Your order is being prepared",
+      message: "The kitchen is preparing your order now.",
+    },
+    ready: {
+      title: "Your order is ready",
+      message: "Your order is ready. Check the app for pickup or delivery details.",
+    },
+    delivered: {
+      title: "Order delivered",
+      message: "Your order has been delivered. Enjoy your meal!",
+    },
+    cancelled: {
+      title: "Order cancelled",
+      message: "Your order was cancelled. Contact us through the app if you need help.",
+    },
+  }[value] || {
+    title: "Order update",
+    message: `Your order status is now ${label.toLowerCase()}.`,
+  };
+  const previousLabel = String(previousStatus || "").trim()
+    ? statusLabel(previousStatus)
+    : "";
+  const adminMessage = previousLabel
+    ? `Order #${orderId} moved from ${previousLabel} to ${label}.`
+    : `Order #${orderId} is now ${label}.`;
+
+  return {
+    customer: customerCopy,
+    admin: {
+      title: "Order status updated",
+      message: adminMessage,
     },
   };
 }
@@ -103,6 +154,7 @@ module.exports = {
   ADMIN_TOPIC,
   notificationDocumentId,
   buildAdminOrderNotification,
+  buildOrderStatusNotificationCopy,
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
   createFcmMessage,

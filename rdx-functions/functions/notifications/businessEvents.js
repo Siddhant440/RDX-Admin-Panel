@@ -7,6 +7,7 @@ const {
   isPromotionActive,
   notificationDocumentId,
   buildAdminOrderNotification,
+  buildOrderStatusNotificationCopy,
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
 } = require("./notificationPolicy");
@@ -29,7 +30,13 @@ function publishEvent(
   title,
   message,
   sourceId,
-  { customer = true, admin = false, orderTotal = null } = {}
+  {
+    customer = true,
+    admin = false,
+    orderTotal = null,
+    adminTitle = title,
+    adminMessage = message,
+  } = {}
 ) {
   const deliveries = [];
   if (customer) {
@@ -46,8 +53,8 @@ function publishEvent(
   if (admin) {
     deliveries.push(createAndDeliverNotification({
       eventId: eventDocumentId(`${category}_admin`, eventId),
-      title,
-      message,
+      title: adminTitle,
+      message: adminMessage,
       category,
       sourceId,
       orderTotal,
@@ -63,11 +70,6 @@ function orderAmount(order) {
   return Number.isFinite(amount) && amount > 0
     ? ` Total: Rs. ${amount.toFixed(2)}.`
     : "";
-}
-
-function statusLabel(status) {
-  const value = String(status || "").trim().toLowerCase();
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : "Updated";
 }
 
 function itemName(data, fallback = "A menu item") {
@@ -182,18 +184,24 @@ exports.notifyAppOrderStatusChanged = functions
       return null;
     }
 
-    const status = statusLabel(after.status);
     const orderId = context.params.orderId;
+    const copy = buildOrderStatusNotificationCopy(
+      after.status,
+      orderId,
+      before.status
+    );
     return publishEvent(
       "order",
       context.eventId,
-      `Order ${status}`,
-      `Order ${orderId} is now ${String(after.status || "updated").toLowerCase()}.`,
+      copy.customer.title,
+      copy.customer.message,
       orderId,
       {
         customer: true,
         admin: !isAdminInitiatedOrderStatusChange(after),
         orderTotal: after.total,
+        adminTitle: copy.admin.title,
+        adminMessage: copy.admin.message,
       }
     );
   });
@@ -209,18 +217,21 @@ exports.notifyOrderPaymentChanged = functions
     if (beforePaid === afterPaid || !afterPaid) return null;
 
     const orderId = context.params.orderId;
-    const method = String(after.payment_method || "the selected payment method")
-      .trim();
+    const method = String(after.payment_method || "").trim() ||
+      "the selected payment method";
     return publishEvent(
       "payment",
       context.eventId,
-      "Payment completed",
-      `Payment received for order ${orderId} via ${method}.${orderAmount(after)}`,
+      "Payment received",
+      "We received your payment successfully.",
       orderId,
       {
         customer: true,
         admin: !isAdminInitiatedPaymentChange(after),
         orderTotal: after.total,
+        adminTitle: "Payment received",
+        adminMessage:
+          `Payment received for order #${orderId} via ${method}.${orderAmount(after)}`,
       }
     );
   });
@@ -243,16 +254,39 @@ exports.notifyOrderRefundChanged = functions
     if (!paid && refundedPoints <= 0) return null;
 
     const orderId = context.params.orderId;
-    const detail = paid
-      ? `The paid amount for order ${orderId} is eligible for refund processing.`
-      : `${refundedPoints} reward points were refunded for order ${orderId}.`;
+    const customerCopy = paid
+      ? {
+        title: "Refund information",
+        message:
+          "Your cancelled order is eligible for a refund. Processing time depends on your payment provider.",
+      }
+      : {
+        title: "Reward points returned",
+        message: `${refundedPoints} reward points have been returned to your account.`,
+      };
+    const adminCopy = paid
+      ? {
+        title: "Refund eligibility update",
+        message: `Cancelled order #${orderId} is eligible for refund processing.`,
+      }
+      : {
+        title: "Reward points refunded",
+        message:
+          `${refundedPoints} reward points were refunded for cancelled order #${orderId}.`,
+      };
     return publishEvent(
       "refund",
       context.eventId,
-      "Refund update",
-      detail,
+      customerCopy.title,
+      customerCopy.message,
       orderId,
-      { customer: true, admin: true, orderTotal: after.total }
+      {
+        customer: true,
+        admin: true,
+        orderTotal: after.total,
+        adminTitle: adminCopy.title,
+        adminMessage: adminCopy.message,
+      }
     );
   });
 
