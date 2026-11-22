@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/notification_model.dart';
 import '../services/notification_service.dart';
+import '../services/notification_sound_service.dart';
 
 class NotificationProvider extends ChangeNotifier {
   final NotificationService _service;
@@ -45,9 +46,13 @@ class NotificationProvider extends ChangeNotifier {
       (notifications) {
         if (_hasActivitySnapshot) {
           final knownIds = activity.map((item) => item.id).toSet();
-          incomingActivity.addAll(
-            notifications.where((item) => !knownIds.contains(item.id)),
-          );
+          final newNotifications = notifications
+              .where((item) => !knownIds.contains(item.id))
+              .toList(growable: false);
+          if (newNotifications.isNotEmpty) {
+            incomingActivity.addAll(newNotifications);
+            _playIncomingActivitySound();
+          }
         }
         activity = notifications;
         _hasActivitySnapshot = true;
@@ -60,6 +65,25 @@ class NotificationProvider extends ChangeNotifier {
         isActivityLoading = false;
         notifyListeners();
       },
+    );
+  }
+
+  void _playIncomingActivitySound() {
+    unawaited(
+      NotificationSoundService.play().catchError(
+        (Object error, StackTrace stackTrace) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stackTrace,
+              library: 'notification provider',
+              context: ErrorDescription(
+                'while playing an incoming notification sound',
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
