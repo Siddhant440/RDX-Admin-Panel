@@ -141,6 +141,9 @@ function createFcmMessage({
       notification_id: notificationId,
       category,
     },
+    ...(topic === ADMIN_TOPIC
+      ? { android: { notification: { sound: "default" } } }
+      : {}),
     apns: {
       payload: {
         aps: { sound: "default" },

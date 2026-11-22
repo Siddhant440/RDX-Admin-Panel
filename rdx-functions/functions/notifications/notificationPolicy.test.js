@@ -47,6 +47,27 @@ test("FCM message targets the customer topic with string data values", () => {
   });
 });
 
+test("admin FCM messages enable the Android default notification sound", () => {
+  const adminMessage = createFcmMessage({
+    notificationId: "admin-1",
+    title: "New app order",
+    message: "A customer placed a new order.",
+    category: "order",
+    topic: ADMIN_TOPIC,
+  });
+  const customerMessage = createFcmMessage({
+    notificationId: "customer-1",
+    title: "Order received",
+    message: "We have received your order.",
+    category: "order",
+  });
+
+  assert.deepEqual(adminMessage.android, {
+    notification: { sound: "default" },
+  });
+  assert.equal(customerMessage.android, undefined);
+});
+
 test("menu notifications require the item to be visible and available", () => {
   assert.equal(isMenuItemVisible({}), true);
   assert.equal(isMenuItemVisible({ is_available: false }), false);
