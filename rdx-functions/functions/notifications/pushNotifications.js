@@ -111,6 +111,7 @@ async function createAndDeliverNotification({
   message,
   category,
   sourceId,
+  orderTotal,
   audience = "allApp",
   topic,
 }) {
@@ -121,6 +122,9 @@ async function createAndDeliverNotification({
       message,
       category,
       source_id: sourceId || null,
+      ...(Number.isFinite(Number(orderTotal)) && orderTotal != null
+        ? { order_total: Number(orderTotal) }
+        : {}),
       audience,
       created_at: admin.firestore.FieldValue.serverTimestamp(),
       scheduled_at: null,

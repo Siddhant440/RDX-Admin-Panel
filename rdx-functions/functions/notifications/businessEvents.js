@@ -29,7 +29,7 @@ function publishEvent(
   title,
   message,
   sourceId,
-  { customer = true, admin = false } = {}
+  { customer = true, admin = false, orderTotal = null } = {}
 ) {
   const deliveries = [];
   if (customer) {
@@ -39,6 +39,7 @@ function publishEvent(
       message,
       category,
       sourceId,
+      orderTotal,
       audience: "allApp",
     }));
   }
@@ -49,6 +50,7 @@ function publishEvent(
       message,
       category,
       sourceId,
+      orderTotal,
       audience: "admin",
       topic: ADMIN_TOPIC,
     }));
@@ -191,6 +193,7 @@ exports.notifyAppOrderStatusChanged = functions
       {
         customer: true,
         admin: !isAdminInitiatedOrderStatusChange(after),
+        orderTotal: after.total,
       }
     );
   });
@@ -217,6 +220,7 @@ exports.notifyOrderPaymentChanged = functions
       {
         customer: true,
         admin: !isAdminInitiatedPaymentChange(after),
+        orderTotal: after.total,
       }
     );
   });
@@ -248,7 +252,7 @@ exports.notifyOrderRefundChanged = functions
       "Refund update",
       detail,
       orderId,
-      { customer: true, admin: true }
+      { customer: true, admin: true, orderTotal: after.total }
     );
   });
 

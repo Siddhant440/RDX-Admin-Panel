@@ -24,6 +24,7 @@ function buildAdminOrderNotification(orderId, order = {}, createdAt = null) {
       message: `${name} placed order ${orderId}.${amountText}`,
       category: "order",
       source_id: orderId,
+      order_total: Number.isFinite(amount) ? amount : null,
       audience: "admin",
       created_at: createdAt,
       scheduled_at: null,

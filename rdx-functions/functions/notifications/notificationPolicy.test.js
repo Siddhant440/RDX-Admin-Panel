@@ -85,6 +85,7 @@ test("admin order notification has a stable ID and correct order details", () =>
   );
   assert.equal(notification.data.category, "order");
   assert.equal(notification.data.source_id, "ORD-123");
+  assert.equal(notification.data.order_total, 250);
   assert.equal(notification.data.audience, "admin");
   assert.equal(notification.data.delivery_status, "pending");
 });
