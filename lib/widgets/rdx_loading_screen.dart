@@ -1,14 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
+/// Branded loading screen shown while Firebase initializes.
+///
+/// Uses TickerProviderStateMixin (not Single...) because it owns
+/// more than one AnimationController.
 class RdxLoadingScreen extends StatefulWidget {
-  const RdxLoadingScreen({
-    super.key,
-    this.logoAsset = 'assets/images/launcher/rdx_laucher_icon.png',
-  });
-
-  final String logoAsset;
+  const RdxLoadingScreen({super.key});
 
   static const Color backgroundColor = Color(0xFF0B0B0B);
   static const Color primaryColor = Color(0xFFFF6B35);
@@ -18,174 +15,84 @@ class RdxLoadingScreen extends StatefulWidget {
 }
 
 class _RdxLoadingScreenState extends State<RdxLoadingScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spinnerController;
-  late final AnimationController _logoController;
-
-  late final Animation<double> _logoAnimation;
+    with TickerProviderStateMixin {
+  late final AnimationController _pulseController;
+  late final AnimationController _spinController;
+  late final Animation<double> _pulse;
 
   @override
   void initState() {
     super.initState();
 
-    // Original HTML spinner: 800ms.
-    _spinnerController = AnimationController(
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat(reverse: true);
+
+    _spinController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
     )..repeat();
 
-    // Original HTML logo entrance: none.
-    // Keep the logo immediately visible to avoid adding startup delay.
-    _logoController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 350),
+    _pulse = Tween<double>(begin: 0.96, end: 1.04).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
-
-    _logoAnimation = Tween<double>(
-      begin: 0.94,
-      end: 1.0,
-    ).animate(
-      CurvedAnimation(
-        parent: _logoController,
-        curve: Curves.easeOut,
-      ),
-    );
-
-    _logoController.forward();
   }
 
   @override
   void dispose() {
-    _spinnerController.dispose();
-    _logoController.dispose();
+    _pulseController.dispose();
+    _spinController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: RdxLoadingScreen.backgroundColor,
-      body: SizedBox.expand(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // Logo container: 88 x 88
-            ScaleTransition(
-              scale: _logoAnimation,
-              child: Container(
-                width: 88,
-                height: 88,
-                margin: const EdgeInsets.only(bottom: 28),
-                decoration: BoxDecoration(
-                  color: const Color(0x14FFFFFF),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: const Color(0x24FFFFFF),
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: RdxLoadingScreen.primaryColor.withValues(
-                        alpha: 0.18,
-                      ),
-                      blurRadius: 40,
-                    ),
-                  ],
-                ),
-                alignment: Alignment.center,
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: RdxLoadingScreen.backgroundColor,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ScaleTransition(
+                scale: _pulse,
                 child: Image.asset(
-                  widget.logoAsset,
-                  width: 48,
-                  height: 48,
+                  'assets/images/logo/rdx_logo.png',
+                  height: 150,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) {
-                    return const SizedBox.shrink();
-                  },
+                  // Fall back to plain text if the logo can't be loaded.
+                  errorBuilder: (context, error, stack) => const Text(
+                    'RDX',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2.2,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
                 ),
               ),
-            ),
-
-            // Brand name
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'RDX',
-                style: TextStyle(
-                  fontFamily: 'Roboto',
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 2.4,
+              const SizedBox(height: 28),
+              RotationTransition(
+                turns: _spinController,
+                child: const SizedBox(
+                  width: 25,
+                  height: 25,
+                  child: CircularProgressIndicator(
+                    value: 0.25,
+                    strokeWidth: 2.5,
+                    color: RdxLoadingScreen.primaryColor,
+                    backgroundColor: Color(0x1FFFFFFF),
+                  ),
                 ),
               ),
-            ),
-
-            // Tagline
-            const Padding(
-              padding: EdgeInsets.only(bottom: 36),
-              child: Text(
-                'Restaurant Admin',
-                style: TextStyle(
-                  fontFamily: 'Roboto',
-                  color: Color(0x8CFFFFFF),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: 0.3,
-                ),
-              ),
-            ),
-
-            // Original HTML spinner: 28 x 28
-            AnimatedBuilder(
-              animation: _spinnerController,
-              builder: (context, child) {
-                return Transform.rotate(
-                  angle: _spinnerController.value * 2 * math.pi,
-                  child: child,
-                );
-              },
-              child: CustomPaint(
-                size: const Size(28, 28),
-                painter: _RdxSpinnerPainter(),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
-}
-
-class _RdxSpinnerPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 1.25;
-
-    final trackPaint = Paint()
-      ..color = const Color(0x1FFFFFFF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-
-    final activePaint = Paint()
-      ..color = RdxLoadingScreen.primaryColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.square;
-
-    canvas.drawCircle(center, radius, trackPaint);
-
-    // Same short orange segment as the CSS border-top-color.
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      math.pi / 2,
-      false,
-      activePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -1,149 +1,3 @@
-<!-- <!DOCTYPE html>
-<html>
-<head> -->
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
-  <!-- <base href="$FLUTTER_BASE_HREF">
-
-  <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="RDX Admin - Restaurant management panel"> -->
-
-  <!-- iOS meta tags & icons -->
-  <!-- <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="RDX Admin">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png"> -->
-
-  <!-- Favicon -->
-  <!-- <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>RDX Admin</title>
-  <link rel="icon" type="image/png" href="favicon.png"/>
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <style> -->
-    /* ── Full-screen branded loader (shown before Flutter boots) ── */
-    <!-- html, body {
-      height: 100%;
-      margin: 0;
-      padding: 0;
-      background: #0B0B0B;
-      overflow: hidden;
-    }
-
-    #loading-container {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: #0B0B0B;
-      z-index: 9999;
-      transition: opacity 0.45s ease, visibility 0.45s ease;
-    }
-
-    #loading-container.fade-out {
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-    }
-
-    .logo-wrap {
-      width: 88px;
-      height: 88px;
-      border-radius: 22px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 28px;
-      box-shadow: 0 0 40px rgba(255, 107, 53, 0.18); /* primary glow */
-    }
-
-    .logo-wrap img {
-      width: 48px;
-      height: 48px;
-      object-fit: contain;
-    }
-
-    .brand {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #FFFFFF;
-      font-size: 22px;
-      font-weight: 700;
-      letter-spacing: 2.4px;
-      margin-bottom: 8px;
-    }
-
-    .tagline {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: rgba(255, 255, 255, 0.55);
-      font-size: 13px;
-      letter-spacing: 0.3px;
-      margin-bottom: 36px;
-    }
-
-    /* Spinner */
-    .spinner {
-      width: 28px;
-      height: 28px;
-      border: 2.5px solid rgba(255, 255, 255, 0.12);
-      border-top-color: #FF6B35; /* match your AppColors.primary */
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-
-    @keyframes spin {
-      to { transform: rotate(360deg); } 
-  } -->
-  <!-- </style>
-</head>
-<body> -->
-  <!-- Branded loader – visible until Flutter is ready -->
-  <!-- <div id="loading-container">
-    <div class="logo-wrap"> -->
-      <!-- Put your logo here. Preferred: favicon.png or a small white version of the SVG -->
-      <!-- <img src="favicon.png" alt="RDX" onerror="this.style.display='none'">
-    </div>
-    <div class="brand">RDX</div>
-    <div class="tagline">Restaurant Admin</div>
-    <div class="spinner"></div>
-  </div>
-
-  <script>
-    // Hide the loader once Flutter reports it is ready
-    window.addEventListener('flutter-first-frame', function () {
-      const loader = document.getElementById('loading-container');
-      if (loader) {
-        loader.classList.add('fade-out');
-        // Remove from DOM after the fade finishes
-        setTimeout(() => loader.remove(), 500);
-      }
-    });
-  </script>
-
-  <script src="flutter_bootstrap.js" async></script>
-</body>
-</html> -->
-
-
-
-
-
 <!DOCTYPE html>
 <html>
 <head>
@@ -163,12 +17,9 @@
   <title>RDX Admin</title>
 
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
-    html,
-    body {
+    html, body {
       width: 100%;
       height: 100%;
       margin: 0;
@@ -177,56 +28,45 @@
       overflow: hidden;
     }
 
-    /* Initial Flutter loading screen */
     #loading-container {
       position: fixed;
       inset: 0;
       z-index: 9999;
-
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-
       background: #0B0B0B;
-
       opacity: 1;
       visibility: visible;
-
-      transition:
-        opacity 100ms ease-out,
-        visibility 100ms ease-out;
-
-      will-change: opacity;
+      transition: opacity 100ms ease-out, visibility 100ms ease-out;
     }
 
-    /* Hide loader after Flutter's first frame */
     #loading-container.fade-out {
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
     }
 
-    /* Logo */
+    .logo {
+      height: 150px;
+      width: auto;
+      margin-bottom: 28px;
+      object-fit: contain;
+      animation: logo-appear 350ms ease-out both;
+    }
+
     .logo-wrap {
       width: 76px;
       height: 76px;
-
       display: flex;
       align-items: center;
       justify-content: center;
-
       margin-bottom: 22px;
-
       border-radius: 20px;
-
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid rgba(255, 255, 255, 0.10);
-
-      box-shadow:
-        0 8px 32px rgba(0, 0, 0, 0.25),
-        0 0 28px rgba(255, 107, 53, 0.12);
-
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25), 0 0 28px rgba(255, 107, 53, 0.12);
       animation: logo-appear 350ms ease-out both;
     }
 
@@ -236,79 +76,44 @@
       object-fit: contain;
     }
 
-    /* Brand name */
-    .brand {
-      font-family:
-        -apple-system,
-        BlinkMacSystemFont,
-        "Segoe UI",
-        Roboto,
-        Helvetica,
-        Arial,
-        sans-serif;
+    .brand,
+    .tagline {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
 
+    .brand {
       color: #FFFFFF;
       font-size: 21px;
       font-weight: 700;
       letter-spacing: 2.2px;
-
       margin-bottom: 6px;
     }
 
-    /* Tagline */
     .tagline {
-      font-family:
-        -apple-system,
-        BlinkMacSystemFont,
-        "Segoe UI",
-        Roboto,
-        Helvetica,
-        Arial,
-        sans-serif;
-
       color: rgba(255, 255, 255, 0.55);
       font-size: 12px;
-      font-weight: 400;
       letter-spacing: 0.5px;
-
       margin-bottom: 28px;
     }
 
-    /* Lightweight loading indicator */
     .spinner {
       width: 25px;
       height: 25px;
-
       border: 2.5px solid rgba(255, 255, 255, 0.12);
       border-top-color: #FF6B35;
-
       border-radius: 50%;
-
       animation: spin 650ms linear infinite;
     }
 
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     @keyframes logo-appear {
-      from {
-        opacity: 0;
-        transform: scale(0.94);
-      }
-
-      to {
-        opacity: 1;
-        transform: scale(1);
-      }
+      from { opacity: 0; transform: scale(0.94); }
+      to   { opacity: 1; transform: scale(1); }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      *,
-      *::before,
-      *::after {
+      *, *::before, *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
       }
@@ -317,84 +122,28 @@
 </head>
 
 <body>
-
-  <!-- Initial branded loader -->
   <div id="loading-container">
-
-    <div class="logo-wrap">
-      <img
-        src="favicon.png"
-        alt="RDX Logo"
-        onerror="this.style.display='none'"
-      >
-    </div>
-
-    <div class="brand">RDX</div>
-
-    <div class="tagline">Restaurant Admin</div>
-
+    <img class="logo" src="rdx_logo.png" alt="RDX Logo" onerror="this.style.display='none'">
     <div class="spinner"></div>
-
   </div>
 
   <script>
-    // (() => {
-    //   const loader = document.getElementById('loading-container');
+    (() => {
+      const loader = document.getElementById('loading-container');
+      if (!loader) return;
 
-    //   let loaderHidden = false;
+      let hidden = false;
+      function hideLoader() {
+        if (hidden) return;
+        hidden = true;
+        loader.classList.add('fade-out');
+        setTimeout(() => loader.remove(), 150);
+      }
 
-    //   function hideLoader() {
-    //     if (loaderHidden || !loader) return;
-
-    //     loaderHidden = true;
-
-    //     loader.classList.add('fade-out');
-
-    //     // Remove after the short fade transition.
-    //     setTimeout(() => {
-    //       loader.remove();
-    //     }, 200);
-    //   }
-
-    //   // Flutter signals when its first frame is rendered.
-    //   window.addEventListener(
-    //     'flutter-first-frame',
-    //     hideLoader,
-    //     { once: true }
-    //   );
-
-    // })();
-
-(() => {
-  const loader = document.getElementById('loading-container');
-
-  if (!loader) return;
-
-  let loaderHidden = false;
-
-  function hideLoader() {
-    if (loaderHidden) return;
-
-    loaderHidden = true;
-
-    loader.classList.add('fade-out');
-
-    // Remove loader after 100ms.
-    setTimeout(() => {
-      loader.remove();
-    }, 100);
-  }
-
-  window.addEventListener(
-    'flutter-first-frame',
-    hideLoader,
-    { once: true }
-  );
-})();
-
+      window.addEventListener('flutter-first-frame', hideLoader, { once: true });
+    })();
   </script>
 
   <script src="flutter_bootstrap.js" async></script>
-
 </body>
 </html>
