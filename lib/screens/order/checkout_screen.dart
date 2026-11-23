@@ -7,7 +7,11 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../models/order_model.dart';
+import '../../models/coupon_model.dart';
+import '../../models/offer_model.dart';
 import '../../providers/cart_provider.dart';
+import '../../providers/checkout_draft_provider.dart';
+import '../../providers/offer_provider.dart';
 import '../../providers/order_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
@@ -26,18 +30,76 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final _customerName = TextEditingController();
-  final _customerPhone = TextEditingController();
-  final _deliveryAddress = TextEditingController();
-  final _orderNotes = TextEditingController();
+  late final TextEditingController _customerName;
+  late final TextEditingController _customerPhone;
+  late final TextEditingController _deliveryAddress;
+  late final TextEditingController _orderNotes;
+  late final TextEditingController _tableNumber;
 
-  OrderType _orderType = OrderType.dineIn;
+  /// Local mirror of draft.orderType so dropdown updates immediately.
+  late OrderType _orderType;
 
-  /// Table number typed by staff (digits only, max 3).
-  final _tableNumber = TextEditingController();
+  bool _hydrated = false;
+  String? _selectedFreebieOfferId;
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = ref.read(checkoutDraftProvider);
+    _customerName = TextEditingController(text: draft.customerName);
+    _customerPhone = TextEditingController(text: draft.customerPhone);
+    _deliveryAddress = TextEditingController(text: draft.deliveryAddress);
+    _orderNotes = TextEditingController(text: draft.orderNotes);
+    _tableNumber = TextEditingController(text: draft.tableNumber);
+    _orderType = draft.orderType;
+    _hydrated = true;
+    Future.microtask(() {
+      if (mounted) ref.read(offerProvider).load();
+    });
+
+    _customerName.addListener(_persistName);
+    _customerPhone.addListener(_persistPhone);
+    _deliveryAddress.addListener(_persistAddress);
+    _orderNotes.addListener(_persistNotes);
+    _tableNumber.addListener(_persistTable);
+  }
+
+  void _persistName() {
+    if (!_hydrated) return;
+    ref.read(checkoutDraftProvider.notifier).setCustomerName(_customerName.text);
+  }
+
+  void _persistPhone() {
+    if (!_hydrated) return;
+    ref
+        .read(checkoutDraftProvider.notifier)
+        .setCustomerPhone(_customerPhone.text);
+  }
+
+  void _persistAddress() {
+    if (!_hydrated) return;
+    ref
+        .read(checkoutDraftProvider.notifier)
+        .setDeliveryAddress(_deliveryAddress.text);
+  }
+
+  void _persistNotes() {
+    if (!_hydrated) return;
+    ref.read(checkoutDraftProvider.notifier).setOrderNotes(_orderNotes.text);
+  }
+
+  void _persistTable() {
+    if (!_hydrated) return;
+    ref.read(checkoutDraftProvider.notifier).setTableNumber(_tableNumber.text);
+  }
 
   @override
   void dispose() {
+    _customerName.removeListener(_persistName);
+    _customerPhone.removeListener(_persistPhone);
+    _deliveryAddress.removeListener(_persistAddress);
+    _orderNotes.removeListener(_persistNotes);
+    _tableNumber.removeListener(_persistTable);
     _customerName.dispose();
     _customerPhone.dispose();
     _deliveryAddress.dispose();
@@ -101,14 +163,45 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     // Drive the Place Order button spinner via the existing controller.
     final controller = ref.read(placeOrderControllerProvider.notifier);
+    final draft = ref.read(checkoutDraftProvider);
+    final editingOrderId = draft.editingOrderId?.trim();
+    final isEditing =
+        editingOrderId != null && editingOrderId.isNotEmpty;
 
     try {
       final orderService = ref.read(orderServiceProvider);
       controller.state = const AsyncLoading();
 
+      // Staff edit path only (app orders never set editingOrderId).
+      if (isEditing) {
+        final updated = await orderService.updateStaffOrder(
+          orderId: editingOrderId,
+          items: cleanItems,
+          orderType: _orderType.name,
+          tableNumber: tableNumber,
+          customerName: guestName,
+          customerPhone: phoneNumber,
+          deliveryAddress: deliveryAddress,
+          notes: orderNotes ?? '',
+        );
+        controller.state = AsyncData(updated.id);
+        ref.read(cartProvider.notifier).clear();
+        ref.read(checkoutDraftProvider.notifier).clear();
+        if (!mounted) return;
+        Navigator.of(context).pop(true); // Checkout
+        Navigator.of(context).pop(true); // PlaceOrderScreen
+        return;
+      }
+
       final created = await orderService.createStaffOrder(
         items: cleanItems,
         orderType: _orderType.name, // dineIn | takeaway | delivery
+        freebieOfferId: _eligibleFreebies(
+          cart,
+          ref.read(offerProvider).offers,
+        ).any((offer) => offer.id == _selectedFreebieOfferId)
+            ? _selectedFreebieOfferId
+            : null,
         tableNumber: tableNumber,
         customerName: guestName,
         customerPhone: phoneNumber,
@@ -143,7 +236,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ...item.addOns,
                 if (item.notes != null && item.notes!.trim().isNotEmpty)
                   'Note: ${item.notes}',
-              ]
+              ],
             )
         else
           // Fallback to cart display if CF returned empty items (shouldn't happen).
@@ -161,19 +254,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ...line.addOns.map((a) => a.displayLabel),
                 if (line.notes != null && line.notes!.trim().isNotEmpty)
                   'Note: ${line.notes}',
-              ]
+              ],
             ),
       ];
 
       // Subtotal from server item lines (authoritative).
-      final serverSubtotal = billItems.fold<double>(
-        0,
-        (sum, b) => sum + b.amount
-      );
+      final serverSubtotal =
+          billItems.fold<double>(0, (sum, b) => sum + b.amount);
 
       final feeSettings = ref.read(settingsProvider);
 
+      // Session complete — clear cart + checkout draft together.
       ref.read(cartProvider.notifier).clear();
+      ref.read(checkoutDraftProvider.notifier).clear();
 
       if (!mounted) return;
 
@@ -202,10 +295,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               deliveryAddress: deliveryAddress,
               sendDigitalReceipt: false,
               invoiceReference: created.id,
-              receiptDateTime: DateTime.now()
-            )
-          )
-        )
+              receiptDateTime: DateTime.now(),
+            ),
+          ),
+        ),
       );
     } catch (e) {
       controller.state = AsyncError(e, StackTrace.current);
@@ -214,9 +307,118 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       await _showNotice(
         message.isNotEmpty
             ? message
-            : 'Failed to place order. Please try again.'
+            : 'Failed to place order. Please try again.',
       );
     }
+  }
+
+  List<OfferModel> _eligibleFreebies(
+    List<CartLineItem> cart,
+    List<OfferModel> offers,
+  ) {
+    final now = DateTime.now();
+    return offers.where((offer) {
+      if (!offer.isFreebie ||
+          !offer.isActive ||
+          offer.status != CouponStatus.active ||
+          offer.audience != PromotionAudience.pos ||
+          offer.qualifyingItemId == null ||
+          offer.freeItemIds.isEmpty ||
+          (offer.usageLimit != null &&
+              offer.usageLimit! > 0 &&
+              offer.usageCount >= offer.usageLimit!)) {
+        return false;
+      }
+      if (offer.startDate != null && now.isBefore(offer.startDate!)) {
+        return false;
+      }
+      if (offer.endDate != null && now.isAfter(offer.endDate!)) {
+        return false;
+      }
+      final quantity = cart
+          .where((line) => line.menuItem.id == offer.qualifyingItemId)
+          .fold<int>(0, (sum, line) => sum + line.quantity);
+      return offer.qualifyingItemQuantity > 0 &&
+          quantity >= offer.qualifyingItemQuantity;
+    }).toList(growable: false);
+  }
+
+  Widget _freebieClaimPanel(
+    BuildContext context,
+    AppColorScheme colors,
+    List<OfferModel> offers,
+    List<CartLineItem> cart,
+  ) {
+    return _panel(
+      context,
+      colors,
+      title: 'Freebie bundles available',
+      icon: Icons.card_giftcard_outlined,
+      children: [
+        Text(
+          'Claiming a Freebie adds all of its selected gifts together.',
+          style: AppTextStyles.bodySmall(context)
+              .copyWith(color: colors.textSecondary),
+        ),
+        SizedBox(height: context.h(8)),
+        for (var index = 0; index < offers.length; index++) ...[
+          if (index > 0)
+            Divider(
+              height: context.h(16),
+              color: colors.divider,
+            ),
+          _freebieClaimRow(context, colors, offers[index], cart),
+        ],
+      ],
+    );
+  }
+
+  Widget _freebieClaimRow(
+    BuildContext context,
+    AppColorScheme colors,
+    OfferModel offer,
+    List<CartLineItem> cart,
+  ) {
+    final itemName = cart
+        .firstWhere((line) => line.menuItem.id == offer.qualifyingItemId)
+        .menuItem
+        .name;
+    final isClaimed = _selectedFreebieOfferId == offer.id;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                offer.title,
+                style: AppTextStyles.bodySemi(context)
+                    .copyWith(color: colors.textPrimary),
+              ),
+              SizedBox(height: context.h(3)),
+              Text(
+                'Buy ${offer.qualifyingItemQuantity} × $itemName to '
+                'claim all ${offer.freeItemIds.length} gift '
+                '${offer.freeItemIds.length == 1 ? 'item' : 'items'} together.',
+                style: AppTextStyles.bodySmall(context)
+                    .copyWith(color: colors.textMuted),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(width: context.w(8)),
+        RdxActionButton(
+          label: isClaimed ? 'Claimed' : 'Claim',
+          isPrimary: isClaimed,
+          onPressed: () {
+            setState(() {
+              _selectedFreebieOfferId = isClaimed ? null : offer.id;
+            });
+          },
+        ),
+      ],
+    );
   }
 
   /// Same notice-dialog pattern as [CreateCouponScreen].
@@ -233,6 +435,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final cart = ref.watch(cartProvider);
+    final offerState = ref.watch(offerProvider);
+    final eligibleFreebies = _eligibleFreebies(cart, offerState.offers);
+    final draft = ref.watch(checkoutDraftProvider);
+    final isEditingOrder = draft.editingOrderId?.trim().isNotEmpty == true;
     final subtotal = ref.watch(cartTotalProvider);
     final totalItems =
         cart.fold<int>(0, (count, line) => count + line.quantity);
@@ -254,8 +460,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final emptyOrderMessage = Text(
       'No items in the order.',
       style: AppTextStyles.body(context).copyWith(
-        color: colors.textSecondary
-      )
+        color: colors.textSecondary,
+      ),
     );
     final orderItems = LayoutBuilder(
       builder: (context, constraints) {
@@ -264,7 +470,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         final columns =
             (constraints.maxWidth / (maxCardWidth + spacing)).floor().clamp(
                   1,
-                  3
+                  3,
                 );
         final cardWidth =
             (constraints.maxWidth - spacing * (columns - 1)) / columns;
@@ -275,18 +481,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             for (final line in cart)
               SizedBox(
                 width: cardWidth,
-                child: OrderSummaryItemCard(line: line)
+                child: OrderSummaryItemCard(line: line),
               ),
-          ]
+          ],
         );
         final scrollView = SingleChildScrollView(child: cards);
 
         if (!isNarrow) return scrollView;
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: context.h(360)),
-          child: scrollView
+          child: scrollView,
         );
-      }
+      },
     );
 
     final orderSummary = OrderSummaryPanel(
@@ -300,9 +506,21 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               : orderItems,
       children: [
         if (isNarrow) cart.isEmpty ? emptyOrderMessage : orderItems,
+        if (!isEditingOrder && eligibleFreebies.isNotEmpty) ...[
+          SizedBox(height: context.h(12)),
+          _freebieClaimPanel(context, colors, eligibleFreebies, cart),
+        ],
+        if (!isEditingOrder && offerState.errorMessage != null) ...[
+          SizedBox(height: context.h(12)),
+          Text(
+            'Could not load Freebies: ${offerState.errorMessage}',
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: AppColors.danger),
+          ),
+        ],
         Divider(
           color: colors.divider,
-          height: context.h(20)
+          height: context.h(20),
         ),
         Row(
           children: [
@@ -310,15 +528,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               child: Text(
                 'Total items',
                 style: AppTextStyles.body(context)
-                    .copyWith(color: colors.textSecondary)
-              )
+                    .copyWith(color: colors.textSecondary),
+              ),
             ),
             Text(
               '$totalItems',
               style: AppTextStyles.body(context)
-                  .copyWith(color: colors.textPrimary)
+                  .copyWith(color: colors.textPrimary),
             ),
-          ]
+          ],
         ),
         SizedBox(height: context.h(6)),
         _summaryAmountRow(context, colors, 'Subtotal', subtotal),
@@ -327,7 +545,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           context,
           colors,
           'GST (${gstPercent.toStringAsFixed(0)}%)',
-          tax
+          tax,
         ),
         if (deliveryFeePreview > 0) ...[
           SizedBox(height: context.h(6)),
@@ -335,7 +553,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             context,
             colors,
             'Delivery fee',
-            deliveryFeePreview
+            deliveryFeePreview,
           ),
         ],
         SizedBox(height: context.h(10)),
@@ -344,19 +562,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             Text(
               'Total',
               style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                color: colors.textPrimary
-              )
+                color: colors.textPrimary,
+              ),
             ),
             const Spacer(),
             Text(
               '₹${total.toStringAsFixed(2)}',
               style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                color: AppColors.primary
-                )
+                color: AppColors.primary,
+              ),
             ),
-          ]
+          ],
         ),
-      ]
+      ],
     );
 
     final detailPanels = Column(
@@ -375,14 +593,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   controller: _customerName,
                   maxLength: 20,
                   label: 'Customer Name',
-                  hint: 'Enter customer name'
+                  hint: 'Enter customer name',
                 );
                 final phoneField = RdxTextField(
                   controller: _customerPhone,
                   maxLength: 10,
                   label: 'Phone Number',
                   hint: 'Enter phone number',
-                  keyboardType: TextInputType.phone
+                  keyboardType: TextInputType.phone,
                 );
                 if (stack) {
                   return Column(
@@ -390,7 +608,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       nameField,
                       SizedBox(height: context.h(14)),
                       phoneField,
-                    ]
+                    ],
                   );
                 }
                 return Row(
@@ -398,11 +616,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     Expanded(child: nameField),
                     SizedBox(width: context.w(14)),
                     Expanded(child: phoneField),
-                  ]
+                  ],
                 );
-              }
+              },
             ),
-          ]
+          ],
         ),
         SizedBox(height: context.h(16)),
         _panel(
@@ -428,7 +646,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     _deliveryAddress.clear();
                   }
                 });
-              }
+                ref.read(checkoutDraftProvider.notifier).setOrderType(value);
+              },
             ),
             if (_orderType == OrderType.dineIn) ...[
               SizedBox(height: context.h(14)),
@@ -438,7 +657,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 hint: 'Enter table number',
                 maxLength: 3,
                 keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly]
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               ),
             ],
             if (_orderType == OrderType.delivery) ...[
@@ -448,10 +667,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 maxLength: 200,
                 label: 'Delivery Address *',
                 hint: 'Enter delivery address',
-                maxLines: 3
+                maxLines: 3,
               ),
             ],
-          ]
+          ],
         ),
         SizedBox(height: context.h(16)),
         _panel(
@@ -465,11 +684,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               maxLength: 40,
               label: 'Kitchen Notes',
               hint: 'Write any special instructions for your order',
-              maxLines: 3
+              maxLines: 3,
             ),
-          ]
+          ],
         ),
-      ]
+      ],
     );
 
     return Scaffold(
@@ -478,7 +697,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         children: [
           const RdxHeader(
             title: 'Checkout',
-            showBackButton: true
+            showBackButton: true,
           ),
           Expanded(
             child: Form(
@@ -489,7 +708,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         context.w(20),
                         context.h(16),
                         context.w(20),
-                        context.h(28)
+                        context.h(28),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,15 +716,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           orderSummary,
                           SizedBox(height: context.h(16)),
                           detailPanels,
-                        ]
-                      )
+                        ],
+                      ),
                     )
                   : Padding(
                       padding: EdgeInsets.fromLTRB(
                         context.w(20),
                         context.h(16),
                         context.w(20),
-                        context.h(24)
+                        context.h(24),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -513,13 +732,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           Expanded(
                             child: SingleChildScrollView(
                               padding: EdgeInsets.only(right: context.w(20)),
-                              child: detailPanels
-                            )
+                              child: detailPanels,
+                            ),
                           ),
                           VerticalDivider(
                             width: context.w(1),
                             thickness: context.h(1),
-                            color: colors.border
+                            color: colors.border,
                           ),
                           SizedBox(width: context.w(20)),
                           SizedBox(
@@ -530,14 +749,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                 Expanded(child: orderSummary),
                                 SizedBox(height: context.h(16)),
                                 _actionButtons(
-                                    context, cart.isNotEmpty, placing),
-                              ]
-                            )
+                                  context,
+                                  cart.isNotEmpty,
+                                  placing,
+                                ),
+                              ],
+                            ),
                           ),
-                        ]
-                      )
-                    )
-            )
+                        ],
+                      ),
+                    ),
+            ),
           ),
           if (isNarrow)
             SafeArea(
@@ -547,13 +769,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   context.w(20),
                   context.h(10),
                   context.w(20),
-                  context.h(14)
+                  context.h(14),
                 ),
-                child: _actionButtons(context, cart.isNotEmpty, placing)
-              )
+                child: _actionButtons(context, cart.isNotEmpty, placing),
+              ),
             ),
-        ]
-      )
+        ],
+      ),
     );
   }
 
@@ -563,18 +785,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         Expanded(
           child: RdxActionButton.discard(
             enabled: !placing,
-            onPressed: () => Navigator.pop(context)
-          )
+            onPressed: () => Navigator.pop(context),
+          ),
         ),
         SizedBox(width: context.w(10)),
         Expanded(
           child: RdxActionButton.save(
             isLoading: placing,
             enabled: hasItems,
-            onPressed: _placeOrder
-          )
+            onPressed: _placeOrder,
+          ),
         ),
-      ]
+      ],
     );
   }
 
@@ -586,7 +808,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     BuildContext context,
     AppColorScheme colors,
     String label,
-    double amount
+    double amount,
   ) {
     return Row(
       children: [
@@ -594,17 +816,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: Text(
             label,
             style: AppTextStyles.body(context).copyWith(
-              color: colors.textSecondary
-            )
-          )
+              color: colors.textSecondary,
+            ),
+          ),
         ),
         Text(
           '₹${amount.toStringAsFixed(2)}',
           style: AppTextStyles.body(context).copyWith(
-            color: colors.textPrimary
-          )
+            color: colors.textPrimary,
+          ),
         ),
-      ]
+      ],
     );
   }
 
@@ -627,7 +849,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: colors.border)
+        border: Border.all(color: colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -640,18 +862,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 child: Text(
                   title,
                   style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                    color: colors.textPrimary
-                  )
-                )
+                    color: colors.textPrimary,
+                  ),
+                ),
               ),
               if (headerTrailing != null) headerTrailing,
-            ]
+            ],
           ),
           SizedBox(height: context.h(16)),
           if (expandedContent != null) Expanded(child: expandedContent),
           ...children,
-        ]
-      )
+        ],
+      ),
     );
   }
 }

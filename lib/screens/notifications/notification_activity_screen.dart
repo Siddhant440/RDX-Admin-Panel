@@ -4,7 +4,7 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/providers/auth_provider.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
-import 'package:rdx_admin/widgets/notification_details_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 

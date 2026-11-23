@@ -14,6 +14,8 @@ class OfferProvider extends ChangeNotifier {
   String? errorMessage;
   CouponStatus? statusFilter;
 
+  List<OfferModel> get offers => List.unmodifiable(_offers);
+
   List<OfferModel> get filteredOffers {
     if (statusFilter == null) return _offers;
     return _offers.where((offer) => offer.status == statusFilter).toList();
@@ -69,6 +71,18 @@ class OfferProvider extends ChangeNotifier {
       return true;
     } catch (_) {
       errorMessage = 'Failed to update offer.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> setOfferActive(OfferModel offer, bool isActive) async {
+    try {
+      await _service.setActive(offer, isActive);
+      await load();
+      return true;
+    } catch (e) {
+      errorMessage = 'Failed to update offer status: $e';
       notifyListeners();
       return false;
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/providers/live_orders_provider.dart';
 import 'package:rdx_admin/screens/order/bill_settlement_screen.dart';
+import 'package:rdx_admin/screens/order/create_order_screen.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
@@ -77,7 +78,7 @@ class OrderDetailsScreen extends ConsumerWidget {
     if (table != null && table.isNotEmpty) {
       return 'Table $table';
     }
-    return 'Order #${_shortId(order.id)}';
+    return 'Order Details';
   }
 }
 
@@ -556,6 +557,35 @@ class _RightOrderSummary extends ConsumerWidget {
                       onPressed: () => _openSettlement(context, ref)
                     )
                   ),
+                // Edit: staff/POS only. App orders cannot be edited.
+                if (order.orderSource != OrderSource.app &&
+                    order.status == OrderStatus.pending &&
+                    order.paymentStatus != PaymentStatus.paid) ...[
+                  SizedBox(height: context.h(10)),
+                  SizedBox(
+                    width: double.infinity,
+                    child: RdxActionButton(
+                      label: 'Edit',
+                      isPrimary: false,
+                      onPressed: () => _openEdit(context, ref),
+                    ),
+                  ),
+                ] else if (order.orderSource != OrderSource.app &&
+                    order.status != OrderStatus.pending &&
+                    order.status != OrderStatus.cancelled &&
+                    order.status != OrderStatus.delivered) ...[
+                  // Disabled Edit after kitchen starts (staff orders only).
+                  SizedBox(height: context.h(10)),
+                  SizedBox(
+                    width: double.infinity,
+                    child: RdxActionButton(
+                      label: 'Edit',
+                      isPrimary: false,
+                      enabled: false,
+                      onPressed: null,
+                    ),
+                  ),
+                ],
                 if (order.status != OrderStatus.cancelled &&
                     order.status != OrderStatus.delivered) ...[
                   SizedBox(height: context.h(10)),
@@ -610,6 +640,25 @@ class _RightOrderSummary extends ConsumerWidget {
         ),
       ]
     );
+  }
+
+
+  Future<void> _openEdit(BuildContext context, WidgetRef ref) async {
+    // App orders are never editable.
+    if (order.orderSource == OrderSource.app) return;
+    if (order.status != OrderStatus.pending) return;
+    if (order.paymentStatus == PaymentStatus.paid) return;
+
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PlaceOrderScreen(editOrder: order),
+      ),
+    );
+    if (!context.mounted) return;
+    if (updated == true) {
+      ref.invalidate(orderDetailProvider(order.id));
+      await ref.read(liveOrdersProvider).load();
+    }
   }
 
   Future<void> _openSettlement(BuildContext context, WidgetRef ref) async {

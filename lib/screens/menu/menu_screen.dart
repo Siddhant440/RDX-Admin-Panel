@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/screens/menu/widgets/menu_item_card.dart';
-import 'package:rdx_admin/widgets/reusable_widgets/dotted_border_container.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import '../../core/router/app_router.dart';
@@ -216,7 +215,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
         itemDetails: [
           Text(
             item.category,
-            style: AppTextStyles.body(context).copyWith(color: AppColors.of(context).textSecondary,
+            style: AppTextStyles.body(context).copyWith(
+              color: AppColors.of(context).textSecondary,
             ),
           ),
         ],
@@ -402,7 +402,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                       Expanded(
                         child: Text(
                           provider.errorMessage!,
-                          style: AppTextStyles.body(context).copyWith(color: AppColors.danger),
+                          style: AppTextStyles.body(context)
+                              .copyWith(color: AppColors.danger),
                         ),
                       ),
                       TextButton(
@@ -415,7 +416,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               ),
 
             if (showGrid)
-              _buildGrid(context, provider, colors, pagePad)
+              _buildGrid(context, provider, pagePad)
             else
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -453,8 +454,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               ),
               SizedBox(height: context.h(4)),
               Text(
-                'Manage your menu items, pricing and categories.',
-                style: AppTextStyles.body(context).copyWith(color: colors.textSecondary),
+                'Manage your menu items and categories.',
+                style: AppTextStyles.body(context)
+                    .copyWith(color: colors.textSecondary),
               ),
             ],
           ),
@@ -558,7 +560,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                 child: Text(
                   provider
                       .selectedCategory, // always shows "All" or selected name
-                  style: AppTextStyles.bodySemi(context).copyWith(color: isActive ? AppColors.primary : colors.textSecondary),
+                  style: AppTextStyles.bodySemi(context).copyWith(
+                      color:
+                          isActive ? AppColors.primary : colors.textSecondary),
                   overflow: TextOverflow.ellipsis,
                   maxLines: 1,
                 ),
@@ -664,11 +668,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   Widget _buildGrid(
     BuildContext context,
     MenuProvider provider,
-    AppColorScheme colors,
     EdgeInsets pagePad,
   ) {
     final items = provider.filteredItems;
-    final showAddItemTile = provider.selectedCategory == 'All';
 
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
@@ -687,24 +689,6 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               (constraints.crossAxisExtent - ((columns - 1) * spacing)) /
                   columns;
           final cards = <Widget>[];
-
-          if (showAddItemTile) {
-            cards.add(
-              SizedBox(
-                width: cardWidth,
-                child: _AddItemTile(
-                  colors: colors,
-                  onTap: () async {
-                    await Navigator.of(context)
-                        .pushNamed(AppRoutes.editMenuItem);
-                    if (context.mounted) {
-                      ref.read(menuProvider).load();
-                    }
-                  },
-                ),
-              ),
-            );
-          }
 
           for (final item in items) {
             cards.add(
@@ -775,80 +759,6 @@ class _FilterChip extends StatelessWidget {
                   .copyWith(color: colors.textSecondary),
         ),
       ),
-    );
-  }
-}
-
-// ─── Add Item Tile ────────────────────────────────────────────────────
-// Mirrors MenuItemCard structure (image aspect + content slots + bottom
-// bar) so it occupies the same height in the Wrap grid.
-
-class _AddItemTile extends ConsumerWidget {
-  final AppColorScheme colors;
-  final VoidCallback onTap;
-
-  const _AddItemTile({required this.colors, required this.onTap});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isNarrow = context.isNarrow;
-    final outerRadius = context.h(isNarrow ? 12 : 10);
-    final imageAspect = isNarrow ? 1.7 : 1.55;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final contentAreaHeight = context.h(isNarrow ? 166 : 160);
-        final totalHeight =
-            (constraints.maxWidth / imageAspect) + contentAreaHeight;
-
-        return InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(outerRadius),
-          child: SizedBox(
-            width: constraints.maxWidth,
-            height: totalHeight,
-            child: DottedBorderContainer(
-              color: colors.border,
-              radius: outerRadius,
-              dashLength: context.h(6),
-              gapLength: context.h(5),
-              strokeWidth: context.h(1.2),
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.all(context.w(10)),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: context.w(40),
-                        height: context.h(40),
-                        decoration: BoxDecoration(
-                          color: colors.surface,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Icon(
-                          Icons.add,
-                          color: colors.textMuted.withValues(alpha: 0.55),
-                          size: context.h(24),
-                        ),
-                      ),
-                      SizedBox(height: context.h(10)),
-                      Text(
-                        'Add Item',
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.bodyLargeSemi(context).copyWith(color: colors.textMuted.withValues(alpha: 0.8),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

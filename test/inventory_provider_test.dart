@@ -10,10 +10,7 @@ void main() {
 
     setUp(() {
       service = _FakeInventoryService();
-      provider = InventoryProvider(
-        service,
-        refreshInterval: const Duration(milliseconds: 25),
-      );
+      provider = InventoryProvider(service);
     });
 
     tearDown(() {

@@ -2,15 +2,48 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum DiscountType { percentage, flat }
 
-enum CouponStatus { active, scheduled, expired }
+/// Where a promotion is visible / redeemable.
+///
+/// - [pos]  → Live POS / staff walk-in orders only
+/// - [app]  → Customer user app only
+enum PromotionAudience {
+  pos,
+  app,
+}
 
-/// Shared status derivation used by both coupons and offers.
-CouponStatus deriveStatus(DateTime startDate, DateTime endDate) {
+extension PromotionAudienceX on PromotionAudience {
+  String get label {
+    switch (this) {
+      case PromotionAudience.pos:
+        return 'Live POS';
+      case PromotionAudience.app:
+        return 'User App';
+    }
+  }
+
+  static PromotionAudience fromString(String? value) {
+    final normalized = value?.trim().toLowerCase() ?? '';
+    if (normalized == 'pos' ||
+        normalized == 'staff' ||
+        normalized == 'admin' ||
+        normalized == 'walk_in' ||
+        normalized == 'walk-in') {
+      return PromotionAudience.pos;
+    }
+    return PromotionAudience.app;
+  }
+}
+
+enum CouponStatus { active, inactive, scheduled, expired }
+
+/// Shared status derivation used when dates still exist on legacy docs.
+CouponStatus deriveStatus(DateTime? startDate, DateTime? endDate) {
   final now = DateTime.now();
-  if (endDate.isBefore(now) || endDate.isAtSameMomentAs(now)) {
+  if (endDate != null &&
+      (endDate.isBefore(now) || endDate.isAtSameMomentAs(now))) {
     return CouponStatus.expired;
   }
-  if (startDate.isAfter(now)) {
+  if (startDate != null && startDate.isAfter(now)) {
     return CouponStatus.scheduled;
   }
   return CouponStatus.active;
@@ -25,9 +58,19 @@ class CouponModel {
   final double? minOrderValue;
   final int? usageLimit;
   final int usageCount;
-  final DateTime startDate;
-  final DateTime endDate;
+  final DateTime? startDate;
+
+  /// Optional dates are enforced only when provided.
+  final DateTime? endDate;
+
   final CouponStatus status;
+
+  /// Manual on/off switch (same idea as menu item availability).
+  final bool isActive;
+
+  /// Whether this coupon is for Live POS or the customer User App.
+  final PromotionAudience audience;
+
   final List<String> applicableCategories;
   final List<String> applicableSubCategories;
   final String? imageUrl;
@@ -43,9 +86,11 @@ class CouponModel {
     this.minOrderValue,
     this.usageLimit,
     this.usageCount = 0,
-    required this.startDate,
-    required this.endDate,
+    this.startDate,
+    this.endDate,
     required this.status,
+    this.isActive = true,
+    this.audience = PromotionAudience.app,
     this.applicableCategories = const [],
     this.applicableSubCategories = const [],
     this.imageUrl,
@@ -59,9 +104,26 @@ class CouponModel {
   }
 
   factory CouponModel.fromJson(Map<String, dynamic> json) {
-    final startDate = _parseTimestamp(json['start_date']) ?? DateTime.now();
-    final endDate = _parseTimestamp(json['end_date']) ??
-        DateTime.now().add(const Duration(days: 30));
+    final startDate = _parseTimestamp(json['start_date']);
+    final endDate = _parseTimestamp(json['end_date']);
+
+    final activeFlag = json['is_active'] ?? json['isActive'];
+    final rawStatus = json['status']?.toString().trim().toLowerCase();
+    final isActive = activeFlag is bool ? activeFlag : rawStatus != 'inactive';
+
+    final storedStatus = _statusFromString(json['status']);
+    final CouponStatus status;
+    if (!isActive) {
+      status = CouponStatus.inactive;
+    } else if (endDate != null && !endDate.isAfter(DateTime.now())) {
+      status = CouponStatus.expired;
+    } else if (startDate != null && startDate.isAfter(DateTime.now())) {
+      status = CouponStatus.scheduled;
+    } else if (storedStatus == CouponStatus.expired && endDate != null) {
+      status = storedStatus!;
+    } else {
+      status = CouponStatus.active;
+    }
 
     return CouponModel(
       id: _stringValue(json['id']),
@@ -76,8 +138,11 @@ class CouponModel {
       usageCount: _intOrNull(json['usage_count']) ?? 0,
       startDate: startDate,
       endDate: endDate,
-      status:
-          _statusFromString(json['status']) ?? deriveStatus(startDate, endDate),
+      status: status,
+      isActive: isActive,
+      audience: PromotionAudienceX.fromString(
+        (json['audience'] ?? json['scope'] ?? json['target']).toString(),
+      ),
       applicableCategories: _strings(json['applicable_categories']),
       applicableSubCategories: _strings(json['applicable_sub_categories']),
       imageUrl: _nullableString(json['image_url']),
@@ -95,9 +160,11 @@ class CouponModel {
         'min_order_value': minOrderValue,
         'usage_limit': usageLimit,
         'usage_count': usageCount,
-        'start_date': Timestamp.fromDate(startDate),
-        'end_date': Timestamp.fromDate(endDate),
+        if (startDate != null) 'start_date': Timestamp.fromDate(startDate!),
+        if (endDate != null) 'end_date': Timestamp.fromDate(endDate!),
         'status': status.name,
+        'is_active': isActive,
+        'audience': audience.name,
         'applicable_categories': applicableCategories,
         'applicable_sub_categories': applicableSubCategories,
         'image_url': imageUrl,
@@ -106,14 +173,17 @@ class CouponModel {
         'updated_at': FieldValue.serverTimestamp(),
       };
 
-  /// Days remaining (negative if already expired). Useful for urgency UI.
-  int get daysRemaining {
+  /// Days remaining (negative if already expired). Useful for legacy UI only.
+  int? get daysRemaining {
+    if (endDate == null) return null;
     final now = DateTime.now();
-    return endDate.difference(now).inDays;
+    return endDate!.difference(now).inDays;
   }
 
-  bool get isExpiringSoon =>
-      status == CouponStatus.active && daysRemaining >= 0 && daysRemaining <= 3;
+  bool get isExpiringSoon {
+    final remaining = daysRemaining;
+    return isActive && remaining != null && remaining >= 0 && remaining <= 3;
+  }
 
   bool get isLimited => usageLimit != null && usageLimit! > 0;
 
@@ -126,6 +196,8 @@ class CouponModel {
     if (value is! String) return null;
     final sanitized = value.trim();
     if (sanitized.isEmpty) return null;
+    // Map legacy "expired" / "scheduled" and new "inactive".
+    if (sanitized == 'inactive') return CouponStatus.inactive;
     for (final status in CouponStatus.values) {
       if (status.name == sanitized) return status;
     }

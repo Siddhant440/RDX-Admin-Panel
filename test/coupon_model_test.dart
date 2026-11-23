@@ -52,5 +52,42 @@ void main() {
       expect(coupon.usageCount, 0);
       expect(coupon.applicableCategories, isEmpty);
     });
+
+    test('serializes an expiry-free coupon with audience and manual status',
+        () {
+      final coupon = CouponModel(
+        id: 'coupon-2',
+        code: 'POS10',
+        description: '',
+        discountType: DiscountType.percentage,
+        discountValue: 10,
+        startDate: DateTime(2026, 1, 1),
+        status: CouponStatus.inactive,
+        isActive: false,
+        audience: PromotionAudience.pos,
+      );
+
+      final json = coupon.toJson();
+
+      expect(json.containsKey('end_date'), isFalse);
+      expect(json['audience'], 'pos');
+      expect(json['is_active'], isFalse);
+      expect(json['status'], 'inactive');
+    });
+
+    test('keeps missing dates optional and does not retain expired status', () {
+      final coupon = CouponModel.fromJson({
+        'id': 'coupon-3',
+        'code': 'ALWAYS',
+        'status': 'expired',
+        'is_active': true,
+      });
+
+      expect(coupon.startDate, isNull);
+      expect(coupon.endDate, isNull);
+      expect(coupon.status, CouponStatus.active);
+      expect(coupon.toJson().containsKey('start_date'), isFalse);
+      expect(coupon.toJson().containsKey('end_date'), isFalse);
+    });
   });
 }

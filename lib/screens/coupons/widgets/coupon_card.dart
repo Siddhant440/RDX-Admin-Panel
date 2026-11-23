@@ -8,11 +8,13 @@ import 'promotion_card.dart';
 class CouponCard extends StatelessWidget {
   final CouponModel coupon;
   final ValueChanged<BuildContext>? onActions;
+  final ValueChanged<bool>? onToggleActive;
 
   const CouponCard({
     super.key,
     required this.coupon,
     this.onActions,
+    this.onToggleActive,
   });
 
   @override
@@ -20,6 +22,7 @@ class CouponCard extends StatelessWidget {
     return PromotionCard.fromCoupon(
       coupon: coupon,
       onActions: onActions,
+      onToggleActive: onToggleActive,
     );
   }
 }

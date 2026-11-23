@@ -94,6 +94,8 @@ class CouponProvider extends ChangeNotifier {
         a.startDate == b.startDate &&
         a.endDate == b.endDate &&
         a.status == b.status &&
+        a.isActive == b.isActive &&
+        a.audience == b.audience &&
         a.imageUrl == b.imageUrl &&
         a.applicableSubCategoryId == b.applicableSubCategoryId &&
         a.applicableItemId == b.applicableItemId &&
@@ -147,6 +149,18 @@ class CouponProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       errorMessage = 'Failed to update coupon.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> setCouponActive(CouponModel coupon, bool isActive) async {
+    try {
+      await _service.setActive(coupon, isActive);
+      await _resumeUpdatesIfNeeded();
+      return true;
+    } catch (e) {
+      errorMessage = 'Failed to update coupon status: $e';
       notifyListeners();
       return false;
     }

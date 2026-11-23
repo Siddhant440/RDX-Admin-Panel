@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/order/checkout_screen.dart';
+import 'package:rdx_admin/providers/checkout_draft_provider.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
+import '../../models/order_model.dart';
+import '../../models/menu_item_model.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/menu_provider.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
@@ -16,7 +19,14 @@ import 'widgets/cart_panel.dart';
 import 'widgets/live_order_menu_card.dart';
 
 class PlaceOrderScreen extends ConsumerStatefulWidget {
-  const PlaceOrderScreen({super.key});
+  /// When set, edits an existing pending unpaid **staff/POS** order.
+  /// App orders must never be passed here (UI blocks them).
+  final OrderModel? editOrder;
+
+  const PlaceOrderScreen({
+    super.key,
+    this.editOrder,
+  });
 
   @override
   ConsumerState<PlaceOrderScreen> createState() => _PlaceOrderScreenState();
@@ -27,15 +37,79 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
   bool _categoryPickerOpen = false;
   final GlobalKey _categoryButtonKey = GlobalKey();
   OverlayEntry? _categoryOverlay;
+  bool _editHydrated = false;
+
+  bool get _isEditing => widget.editOrder != null;
 
   @override
   void initState() {
     super.initState();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      ref.read(menuProvider).load();
+      final menu = ref.read(menuProvider);
+      await menu.load();
+      if (!mounted) return;
+      if (_isEditing && !_editHydrated) {
+        _hydrateFromEditOrder();
+      }
     });
+  }
+
+  /// Prefill cart + checkout draft from [widget.editOrder] (staff only).
+  ///
+  /// Needs [OrderItemModel.productId] from order_model.dart
+  /// (`product_id` / `menu_item_id` in Firestore).
+  void _hydrateFromEditOrder() {
+    final order = widget.editOrder;
+    if (order == null || _editHydrated) return;
+    // Never hydrate app orders into the staff edit flow.
+    if (order.orderSource == OrderSource.app) return;
+    _editHydrated = true;
+
+    ref.read(cartProvider.notifier).clear();
+    ref.read(checkoutDraftProvider.notifier).loadFromOrder(order);
+
+    final menu = ref.read(menuProvider);
+    final List<MenuItemModel> catalog = () {
+      try {
+        final dynamic raw = (menu as dynamic).items;
+        if (raw is List<MenuItemModel>) return raw;
+      } catch (_) {}
+      return List<MenuItemModel>.from(menu.filteredItems);
+    }();
+
+    final byId = <String, MenuItemModel>{
+      for (final m in catalog) m.id: m,
+    };
+
+    final lines = <CartLineItem>[];
+    for (final item in order.items) {
+      if (item.isFreebie) continue;
+      final productId = item.productId?.trim();
+      if (productId == null || productId.isEmpty) continue;
+      final menuItem = byId[productId];
+      if (menuItem == null) continue;
+
+      lines.add(
+        CartLineItem(
+          id: '${productId}_${DateTime.now().microsecondsSinceEpoch}_${lines.length}',
+          menuItem: menuItem,
+          quantity: item.quantity,
+          size: item.size,
+          sizePrice: item.size != null ? item.price : null,
+          spiceLevel: item.spiceLevel,
+          addOns: [
+            for (final name in item.addOns) CartAddOn(name: name),
+          ],
+          notes: item.notes,
+        ),
+      );
+    }
+
+    if (lines.isNotEmpty) {
+      ref.read(cartProvider.notifier).replaceAll(lines);
+    }
   }
 
   @override
@@ -46,28 +120,29 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
   }
 
   /// Handles system back and header back.
-  ///
-  /// If the cart has items, shows a discard confirmation dialog.
-  /// On confirm: clears the cart, then pops. On cancel: stays on screen.
   Future<void> _handleBack() async {
     final cart = ref.read(cartProvider);
 
     if (cart.isEmpty) {
-      if (mounted) Navigator.of(context).pop();
+      ref.read(checkoutDraftProvider.notifier).clear();
+      if (mounted) Navigator.of(context).pop(false);
       return;
     }
 
     final discard = await RdxNoticeDialog.showConfirmation(
       context,
-      title: 'Discard cart?',
-      message: 'You have items in your cart. Do you want to discard them?',
+      title: _isEditing ? 'Discard changes?' : 'Discard cart?',
+      message: _isEditing
+          ? 'You have unsaved changes to this order. Discard them?'
+          : 'You have items in your cart. Do you want to discard them?',
       cancelButtonLabel: 'No',
-      confirmButtonLabel: 'Yes'
-);
+      confirmButtonLabel: 'Yes',
+    );
 
     if (discard == true && mounted) {
       ref.read(cartProvider.notifier).clear();
-      Navigator.of(context).pop();
+      ref.read(checkoutDraftProvider.notifier).clear();
+      Navigator.of(context).pop(false);
     }
   }
 
@@ -220,7 +295,7 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
         body: Column(
           children: [
             RdxHeader(
-              title: 'Create New Order',
+              title: _isEditing ? 'Edit Order' : 'Create New Order',
               showBackButton: true,
               onBack: _handleBack
             ),

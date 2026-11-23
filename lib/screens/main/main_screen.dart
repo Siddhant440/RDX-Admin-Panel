@@ -10,12 +10,12 @@ import 'package:rdx_admin/screens/rewards/rewards_management_screen.dart';
 import 'package:rdx_admin/screens/settings/settings_screen.dart';
 import 'package:rdx_admin/screens/settings/user_management_screen.dart';
 import 'package:rdx_admin/screens/support/support_screen.dart';
+import 'package:rdx_admin/widgets/dialogs/notification_toast_overlay.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/dialogs/rdx_notice_dialog.dart';
-import '../../widgets/notification_toast_overlay.dart';
 import 'main_side_nav.dart';
 import '../../core/router/app_router.dart';
 

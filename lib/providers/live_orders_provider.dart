@@ -261,7 +261,6 @@ class LiveOrdersProvider extends ChangeNotifier {
       if (firstItem.name != secondItem.name ||
           firstItem.quantity != secondItem.quantity ||
           firstItem.price != secondItem.price ||
-          firstItem.spiceLevel != secondItem.spiceLevel ||
           firstItem.notes != secondItem.notes ||
           !listEquals(firstItem.addOns, secondItem.addOns)) {
         return false;

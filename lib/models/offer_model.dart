@@ -2,6 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'coupon_model.dart';
 
+/// Offers share the same status / audience model as coupons.
+typedef OfferStatus = CouponStatus;
+
 class OfferModel {
   final String id;
   final String title;
@@ -9,40 +12,52 @@ class OfferModel {
   final DiscountType discountType;
   final double discountValue;
   final double? minOrderValue;
+  final double? maxOrderValue;
+  final double? maxDiscount;
   final int? usageLimit;
   final int usageCount;
-  final DateTime startDate;
-  final DateTime endDate;
+  final DateTime? startDate;
+  final DateTime? endDate;
   final CouponStatus status;
+  final bool isActive;
+  final PromotionAudience audience;
   final String? imageUrl;
   final bool autoApply;
   final bool showOnHome;
   final int homePriority;
   final String? applicableSubCategoryId;
   final String? applicableItemId;
-  final DateTime? createdAt;
-  final DateTime? updatedAt;
+  final bool isFreebie;
+  final String? qualifyingItemId;
+  final int qualifyingItemQuantity;
+  final List<String> freeItemIds;
 
-  OfferModel({
+  const OfferModel({
     required this.id,
     required this.title,
-    required this.description,
+    this.description = '',
     required this.discountType,
     required this.discountValue,
     this.minOrderValue,
+    this.maxOrderValue,
+    this.maxDiscount,
     this.usageLimit,
     this.usageCount = 0,
-    required this.startDate,
-    required this.endDate,
+    this.startDate,
+    this.endDate,
     required this.status,
+    this.isActive = true,
+    this.audience = PromotionAudience.app,
     this.imageUrl,
     this.autoApply = false,
     this.showOnHome = false,
     this.homePriority = 0,
     this.applicableSubCategoryId,
     this.applicableItemId,
-    this.createdAt,
-    this.updatedAt,
+    this.isFreebie = false,
+    this.qualifyingItemId,
+    this.qualifyingItemQuantity = 1,
+    this.freeItemIds = const [],
   });
 
   factory OfferModel.fromFirestore(DocumentSnapshot doc) {
@@ -51,34 +66,78 @@ class OfferModel {
   }
 
   factory OfferModel.fromJson(Map<String, dynamic> json) {
-    final startDate = _parseTimestamp(json['start_date']) ?? DateTime.now();
-    final endDate = _parseTimestamp(json['end_date']) ??
-        DateTime.now().add(const Duration(days: 30));
+    final startDate = _parseTimestamp(json['start_date']);
+    final endDate = _parseTimestamp(json['end_date']);
+
+    final activeFlag = json['is_active'] ?? json['isActive'];
+    final isActive = activeFlag is bool
+        ? activeFlag
+        : json['status']?.toString().trim().toLowerCase() != 'inactive';
+
+    CouponStatus? stored;
+    final raw = json['status']?.toString().trim();
+    if (raw != null && raw.isNotEmpty) {
+      for (final s in CouponStatus.values) {
+        if (s.name == raw) {
+          stored = s;
+          break;
+        }
+      }
+      if (raw == 'inactive') stored = CouponStatus.inactive;
+    }
+
+    final CouponStatus status;
+    if (!isActive) {
+      status = CouponStatus.inactive;
+    } else if (endDate != null && !endDate.isAfter(DateTime.now())) {
+      status = CouponStatus.expired;
+    } else if (startDate != null && startDate.isAfter(DateTime.now())) {
+      status = CouponStatus.scheduled;
+    } else if (stored == CouponStatus.expired && endDate != null) {
+      status = stored!;
+    } else {
+      status = CouponStatus.active;
+    }
+
+    final typeRaw =
+        (json['discount_type'] ?? json['discountType'] ?? '').toString();
+    final discountType = typeRaw.toLowerCase().contains('flat')
+        ? DiscountType.flat
+        : DiscountType.percentage;
 
     return OfferModel(
-      id: json['id'] ?? '',
-      title: json['title'] ?? '',
-      description: json['description'] ?? '',
-      discountType: json['discount_type'] == 'flat'
-          ? DiscountType.flat
-          : DiscountType.percentage,
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? json['name'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      discountType: discountType,
       discountValue: (json['discount_value'] as num?)?.toDouble() ?? 0,
       minOrderValue: (json['min_order_value'] as num?)?.toDouble(),
-      usageLimit: _intOrNull(json['usage_limit']),
-      usageCount: json['usage_count'] as int? ?? 0,
+      maxOrderValue: (json['max_order_value'] as num?)?.toDouble(),
+      maxDiscount: (json['max_discount'] as num?)?.toDouble(),
+      usageLimit: (json['usage_limit'] as num?)?.toInt(),
+      usageCount: (json['usage_count'] as num?)?.toInt() ?? 0,
       startDate: startDate,
       endDate: endDate,
-      status: _statusFromString(json['status']) ??
-          deriveStatus(startDate, endDate),
-      imageUrl: _nullableString(json['image_url']),
-      autoApply: json['auto_apply'] as bool? ?? false,
-      showOnHome: json['show_on_home'] as bool? ?? false,
-      homePriority: json['home_priority'] as int? ?? 0,
-      applicableSubCategoryId:
-          _nullableString(json['applicable_sub_category_id']),
-      applicableItemId: _nullableString(json['applicable_item_id']),
-      createdAt: _parseTimestamp(json['created_at']),
-      updatedAt: _parseTimestamp(json['updated_at']),
+      status: status,
+      isActive: isActive,
+      audience: PromotionAudienceX.fromString(
+        (json['audience'] ?? json['scope'] ?? json['target']).toString(),
+      ),
+      imageUrl: json['image_url']?.toString(),
+      autoApply: json['auto_apply'] == true,
+      showOnHome: json['show_on_home'] == true,
+      homePriority: (json['home_priority'] as num?)?.toInt() ?? 0,
+      applicableSubCategoryId: json['applicable_sub_category_id']?.toString(),
+      applicableItemId: json['applicable_item_id']?.toString(),
+      isFreebie: json['offer_type'] == 'freebie' || json['is_freebie'] == true,
+      qualifyingItemId: json['qualifying_item_id']?.toString(),
+      qualifyingItemQuantity:
+          (json['qualifying_item_quantity'] as num?)?.toInt() ?? 1,
+      freeItemIds: json['free_item_ids'] is List
+          ? (json['free_item_ids'] as List)
+              .whereType<String>()
+              .toList(growable: false)
+          : const [],
     );
   }
 
@@ -88,62 +147,107 @@ class OfferModel {
         'discount_type': discountType.name,
         'discount_value': discountValue,
         'min_order_value': minOrderValue,
+        'max_order_value': maxOrderValue,
+        'max_discount': maxDiscount,
         'usage_limit': usageLimit,
         'usage_count': usageCount,
-        'start_date': Timestamp.fromDate(startDate),
-        'end_date': Timestamp.fromDate(endDate),
+        if (startDate != null) 'start_date': Timestamp.fromDate(startDate!),
+        if (endDate != null) 'end_date': Timestamp.fromDate(endDate!),
         'status': status.name,
+        'is_active': isActive,
+        'audience': audience.name,
         'image_url': imageUrl,
         'auto_apply': autoApply,
         'show_on_home': showOnHome,
         'home_priority': homePriority,
         'applicable_sub_category_id': applicableSubCategoryId,
         'applicable_item_id': applicableItemId,
+        'offer_type': isFreebie ? 'freebie' : 'discount',
+        if (isFreebie) ...{
+          'qualifying_item_id': qualifyingItemId,
+          'qualifying_item_quantity': qualifyingItemQuantity,
+          'free_item_ids': freeItemIds,
+        },
         'updated_at': FieldValue.serverTimestamp(),
       };
 
-  int get daysRemaining {
-    final now = DateTime.now();
-    return endDate.difference(now).inDays;
-  }
-
-  bool get isExpiringSoon =>
-      status == CouponStatus.active && daysRemaining >= 0 && daysRemaining <= 3;
-
-  bool get isLimited => usageLimit != null && usageLimit! > 0;
-
-  double get usageProgress {
-    if (usageLimit == null || usageLimit == 0) return 0;
-    return (usageCount / usageLimit!).clamp(0.0, 1.0);
-  }
-
-  static CouponStatus? _statusFromString(dynamic value) {
-    if (value is! String) return null;
-    final sanitized = value.trim();
-    if (sanitized.isEmpty) return null;
-    for (final status in CouponStatus.values) {
-      if (status.name == sanitized) return status;
+  String get discountLabel {
+    if (isFreebie) return 'Free items';
+    if (discountType == DiscountType.percentage) {
+      final v = discountValue == discountValue.roundToDouble()
+          ? discountValue.toInt().toString()
+          : discountValue.toStringAsFixed(0);
+      return '$v% OFF';
     }
-    return null;
+    final v = discountValue == discountValue.roundToDouble()
+        ? discountValue.toInt().toString()
+        : discountValue.toStringAsFixed(0);
+    return '₹$v OFF';
   }
 
-  static String? _nullableString(dynamic value) {
-    if (value is String) {
-      final cleaned = value.trim();
-      return cleaned.isEmpty ? null : cleaned;
+  String? get expiry {
+    if (!isActive) return 'Inactive';
+    if (endDate == null) return null;
+    final d = endDate!;
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return 'Valid till ${d.day} ${months[d.month - 1]} ${d.year}';
+  }
+
+  double calculateDiscount(double eligibleSubtotal) {
+    if (isFreebie) return 0;
+    if (eligibleSubtotal <= 0) return 0;
+    if (minOrderValue != null && eligibleSubtotal < minOrderValue!) return 0;
+
+    double discount;
+    switch (discountType) {
+      case DiscountType.percentage:
+        final discountBase = maxOrderValue == null ||
+                maxOrderValue! >= eligibleSubtotal
+            ? eligibleSubtotal
+            : maxOrderValue!;
+        discount = discountBase * discountValue / 100;
+        if (maxDiscount != null && discount > maxDiscount!) {
+          discount = maxDiscount!;
+        }
+        break;
+      case DiscountType.flat:
+        discount = discountValue;
+        break;
     }
-    return null;
+    if (discount > eligibleSubtotal) discount = eligibleSubtotal;
+    if (discount < 0) discount = 0;
+    return discount;
   }
 
-  static int? _intOrNull(dynamic value) {
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    return null;
+  bool isUnlockedForCart(double eligibleSubtotal) {
+    if (!isActive) return false;
+    if (minOrderValue == null || minOrderValue! <= 0) return true;
+    return eligibleSubtotal >= minOrderValue!;
+  }
+
+  double remainingForCart(double cartSubtotal) {
+    if (minOrderValue == null || minOrderValue! <= 0) return 0;
+    final remaining = minOrderValue! - cartSubtotal;
+    return remaining > 0 ? remaining : 0;
   }
 
   static DateTime? _parseTimestamp(dynamic value) {
     if (value == null) return null;
     if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
     if (value is String) return DateTime.tryParse(value);
     return null;
   }

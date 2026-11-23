@@ -44,6 +44,7 @@ class OrderService {
     String customerPhone = '',
     String? deliveryAddress,
     String? couponCode,
+    String? freebieOfferId,
     String? paymentMethod, // cash | upi | card
     String? notes,
     bool applyLongDistanceFee = false,
@@ -81,6 +82,7 @@ class OrderService {
         'customer_phone': customerPhone.trim(),
         'delivery_address': deliveryAddress?.trim() ?? '',
         'coupon_code': couponCode?.trim(),
+        'freebie_offer_id': freebieOfferId?.trim(),
         'payment_method': paymentMethod?.toLowerCase().trim(),
         'notes': notes?.trim(),
         'apply_long_distance_fee': applyLongDistanceFee,
@@ -136,6 +138,72 @@ class OrderService {
       throw Exception(e.message ?? 'Failed to settle order');
     } catch (e) {
       throw Exception('Failed to settle order: $e');
+    }
+  }
+
+  /// Updates a pending unpaid staff order (details and/or items).
+  /// Server recalculates all money fields. Blocked once status is preparing+.
+  Future<OrderModel> updateStaffOrder({
+    required String orderId,
+    List<Map<String, dynamic>>? items,
+    String? orderType,
+    String? tableNumber,
+    String? customerName,
+    String? customerPhone,
+    String? deliveryAddress,
+    String? notes,
+    bool applyLongDistanceFee = false,
+  }) async {
+    if (_auth.currentUser == null) {
+      throw Exception('You must be signed in to update a staff order.');
+    }
+    if (orderId.trim().isEmpty) {
+      throw Exception('orderId is required.');
+    }
+
+    try {
+      final payload = <String, dynamic>{
+        'order_id': orderId.trim(),
+        'apply_long_distance_fee': applyLongDistanceFee,
+      };
+      if (items != null) {
+        final cleanItems = items.map((item) {
+          final productId =
+              (item['product_id'] ?? item['menu_item_id'] ?? '').toString().trim();
+          if (productId.isEmpty) {
+            throw ArgumentError('Every item must have a product_id');
+          }
+          return {
+            'product_id': productId,
+            'quantity': item['quantity'],
+            'size': item['size'] ?? item['selected_size'],
+            'notes': item['notes'],
+            'spice_level': item['spice_level'] ?? item['spiceLevel'],
+            'add_ons': item['add_ons'] ?? item['addOns'],
+          };
+        }).toList();
+        payload['items'] = cleanItems;
+      }
+      if (orderType != null) payload['order_type'] = orderType;
+      if (tableNumber != null) payload['table_number'] = tableNumber;
+      if (customerName != null) payload['customer_name'] = customerName;
+      if (customerPhone != null) payload['customer_phone'] = customerPhone;
+      if (deliveryAddress != null) {
+        payload['delivery_address'] = deliveryAddress;
+      }
+      if (notes != null) payload['notes'] = notes;
+
+      final result =
+          await _functions.httpsCallable('updateStaffOrder').call(payload);
+      final data = result.data;
+      if (data is! Map) {
+        throw StateError('updateStaffOrder returned invalid response');
+      }
+      return OrderModel.fromJson(Map<String, dynamic>.from(data));
+    } on FirebaseFunctionsException catch (e) {
+      throw Exception(e.message ?? 'Failed to update staff order');
+    } catch (e) {
+      throw Exception('Failed to update staff order: $e');
     }
   }
 

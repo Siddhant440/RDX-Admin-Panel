@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
-import 'package:rdx_admin/screens/main/main_screen.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
@@ -186,23 +185,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       return;
     }
 
-    // Success → go to MainScreen
-    _log('Step 4: login accepted; navigating to MainScreen.');
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const MainScreen(),
-        transitionsBuilder: (_, animation, __, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOut,
-            ),
-            child: child,
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 480),
-      ),
-    );
+    // Success: navigation is handled by the auth gate in main.dart,
+    // which swaps LoginScreen for MainScreen once access is granted.
+    _log('Step 4: login accepted; auth gate will open the app.');
   }
 
   Future<void> _showForgotPassword() async {
@@ -442,7 +427,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           child: SlideTransition(
             position: _titleSlide,
             child: Text(
-              'Operations\nPanel',
+              'Operations Panel',
               textAlign: isMobile ? TextAlign.center : TextAlign.left,
               style: TextStyle(
                 color: Colors.white,

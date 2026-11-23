@@ -26,10 +26,13 @@ class InventoryScreen extends ConsumerStatefulWidget {
 
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final _searchController = TextEditingController();
-  final Map<String, TextEditingController> _stockControllers = {};
-  final Map<String, TextEditingController> _portionControllers = {};
-  final Map<String, TextEditingController> _purchaseCostControllers = {};
-  InventoryStockMode _stockMode = InventoryStockMode.add;
+
+  /// Separate controllers for Add vs Use so both can be entered at once.
+  final Map<String, TextEditingController> _addStockControllers = {};
+  final Map<String, TextEditingController> _addPortionControllers = {};
+  final Map<String, TextEditingController> _useStockControllers = {};
+  final Map<String, TextEditingController> _usePortionControllers = {};
+
   bool _savingStock = false;
 
   @override
@@ -44,14 +47,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   @override
   void dispose() {
     _searchController.dispose();
-    for (final controller in _stockControllers.values) {
-      controller.dispose();
+    for (final c in _addStockControllers.values) {
+      c.dispose();
     }
-    for (final controller in _portionControllers.values) {
-      controller.dispose();
+    for (final c in _addPortionControllers.values) {
+      c.dispose();
     }
-    for (final controller in _purchaseCostControllers.values) {
-      controller.dispose();
+    for (final c in _useStockControllers.values) {
+      c.dispose();
+    }
+    for (final c in _usePortionControllers.values) {
+      c.dispose();
     }
     super.dispose();
   }
@@ -126,7 +132,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             ),
                             SizedBox(height: context.h(isMobile ? 2 : 4)),
                             Text(
-                              'Track raw materials, stock levels, and replenishment alerts',
+                              'Track materials, stock and replenishment alerts',
                               style: AppTextStyles.body(context)
                                   .copyWith(color: colors.textSecondary),
                             ),
@@ -298,57 +304,46 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     return RdxTable(
       showFooter: false,
       columns: [
-        RdxTableColumn(title: 'RAW MATERIAL', minWidth: context.w(200), flex: 1.5),
-        RdxTableColumn(title: 'CURRENT STOCK', minWidth: context.w(130), flex: 1),
         RdxTableColumn(
-          title: 'ADD / USE STOCK',
-          minWidth: context.w(250),
-          flex: 1.5,
-          header: canEdit
-              ? Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: context.w(106),
-                        child: _stockModeSelector(context),
-                      ),
-                      SizedBox(width: context.w(4)),
-                      IconButton(
-                        tooltip: 'Apply all stock changes',
-                        visualDensity: VisualDensity.compact,
-                        constraints: BoxConstraints(
-                          minWidth: context.w(34),
-                          minHeight: context.h(34),
-                        ),
-                        padding: EdgeInsets.zero,
-                        onPressed: _savingStock
-                            ? null
-                            : () => _saveStockChanges(provider),
-                        icon: Icon(
-                          Icons.check_circle_outline,
-                          size: context.h(22),
-                          color: AppColors.success,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : null,
+          title: 'RAW MATERIAL',
+          minWidth: context.w(180),
+          flex: 1.4,
         ),
-        RdxTableColumn(title: 'PURCHASE COST (₹)', minWidth: context.w(160), flex: 1),
-        RdxTableColumn(title: 'VARIANCE', minWidth: context.w(170), flex: 1),
+        RdxTableColumn(
+          title: 'CURRENT STOCK',
+          minWidth: context.w(120),
+          flex: 1,
+        ),
+        RdxTableColumn(
+          title: 'ADD STOCK',
+          minWidth: context.w(160),
+          flex: 1.2,
+        ),
+        RdxTableColumn(
+          title: 'USE STOCK',
+          minWidth: context.w(160),
+          flex: 1.2,
+        ),
+        RdxTableColumn(
+          title: 'VARIANCE',
+          minWidth: context.w(140),
+          flex: 1,
+        ),
       ],
       rows: items.map((item) {
-        final controller = _stockControllers.putIfAbsent(
+        final addController = _addStockControllers.putIfAbsent(
           item.id,
           TextEditingController.new,
         );
-        final portionController = _portionControllers.putIfAbsent(
+        final addPortionController = _addPortionControllers.putIfAbsent(
           item.id,
           TextEditingController.new,
         );
-        final purchaseCostController = _purchaseCostControllers.putIfAbsent(
+        final useController = _useStockControllers.putIfAbsent(
+          item.id,
+          TextEditingController.new,
+        );
+        final usePortionController = _usePortionControllers.putIfAbsent(
           item.id,
           TextEditingController.new,
         );
@@ -366,33 +361,40 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             overflow: TextOverflow.ellipsis,
           ),
           canEdit
-              ? _newStockField(
+              ? _stockInputField(
                   context,
                   item,
-                  controller,
-                  portionController,
+                  addController,
+                  addPortionController,
+                  isAdd: true,
                   onProcess: () => _saveStockChanges(
                     provider,
                     onlyItemId: item.id,
+                    onlyMode: InventoryStockMode.add,
                   ),
                 )
               : Text('—', style: AppTextStyles.body(context)),
-          canEdit && _stockMode == InventoryStockMode.add
-              ? _purchaseCostField(
+          canEdit
+              ? _stockInputField(
                   context,
-                  purchaseCostController,
-                  onSubmitted: (_) => _saveStockChanges(
+                  item,
+                  useController,
+                  usePortionController,
+                  isAdd: false,
+                  onProcess: () => _saveStockChanges(
                     provider,
                     onlyItemId: item.id,
+                    onlyMode: InventoryStockMode.use,
                   ),
                 )
               : Text('—', style: AppTextStyles.body(context)),
           _stockVariance(
             context,
             item,
-            controller,
-            portionController,
-            _stockMode,
+            addController,
+            addPortionController,
+            useController,
+            usePortionController,
           ),
         ];
       }).toList(),
@@ -574,15 +576,23 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     );
   }
 
-  Widget _newStockField(BuildContext context, InventoryItemModel item,
-      TextEditingController controller, TextEditingController portionController,
-      {required VoidCallback onProcess}) {
+  /// Shared input row for either Add (green) or Use (red).
+  Widget _stockInputField(
+    BuildContext context,
+    InventoryItemModel item,
+    TextEditingController controller,
+    TextEditingController portionController, {
+    required bool isAdd,
+    required VoidCallback onProcess,
+  }) {
     final hasPortions =
         item.portionSize > 0 && item.portionUnit?.isNotEmpty == true;
+    final checkColor = isAdd ? AppColors.success : AppColors.danger;
+
     return Align(
       alignment: Alignment.centerLeft,
       child: SizedBox(
-        width: context.w(204),
+        width: context.w(168),
         child: Row(
           children: [
             Expanded(
@@ -595,11 +605,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ),
             if (hasPortions) ...[
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: context.w(4)),
-                child: Text(
-                  '+',
-                  style: AppTextStyles.body(context),
-                ),
+                padding: EdgeInsets.symmetric(horizontal: context.w(3)),
+                child: Text('+', style: AppTextStyles.body(context)),
               ),
               Expanded(
                 child: _stockQuantityField(
@@ -611,69 +618,22 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ),
             ],
             IconButton(
-              tooltip: 'Apply stock change',
+              tooltip: isAdd ? 'Apply add stock' : 'Apply use stock',
               visualDensity: VisualDensity.compact,
               constraints: BoxConstraints(
-                minWidth: context.w(34),
-                minHeight: context.h(34),
+                minWidth: context.w(30),
+                minHeight: context.h(30),
               ),
               padding: EdgeInsets.zero,
               onPressed: _savingStock ? null : onProcess,
               icon: Icon(
                 Icons.check_circle_outline,
-                size: context.h(22),
-                color: AppColors.success,
+                size: context.h(20),
+                color: checkColor,
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _stockModeSelector(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Container(
-      height: context.h(30),
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(context.h(7)),
-      ),
-      child: Row(
-        children: [
-          for (final option in InventoryStockMode.values) ...[
-            if (option == InventoryStockMode.use) SizedBox(width: context.w(4)),
-            Expanded(
-              child: InkWell(
-                onTap: _savingStock
-                    ? null
-                    : () => setState(() => _stockMode = option),
-                borderRadius: BorderRadius.circular(context.h(6)),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _stockMode == option
-                        ? (option == InventoryStockMode.add
-                            ? AppColors.success
-                            : AppColors.danger)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(context.h(6)),
-                  ),
-                  child: Text(
-                    option == InventoryStockMode.add ? 'Add' : 'Use',
-                    style: AppTextStyles.bodySemi(context).copyWith(
-                      color: _stockMode == option
-                          ? AppColors.white
-                          : colors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -699,49 +659,10 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         suffixText: suffix,
         isDense: true,
         contentPadding: EdgeInsets.symmetric(
-          horizontal: context.w(6),
-          vertical: context.h(10),
+          horizontal: context.w(5),
+          vertical: context.h(9),
         ),
         suffixStyle: AppTextStyles.bodySemi(context),
-        filled: true,
-        fillColor: colors.surface,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(context.h(8)),
-          borderSide: BorderSide(color: colors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(context.h(8)),
-          borderSide: BorderSide(color: colors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(context.h(8)),
-          borderSide: const BorderSide(color: AppColors.primary),
-        ),
-      ),
-    );
-  }
-
-  Widget _purchaseCostField(
-      BuildContext context, TextEditingController controller,
-      {ValueChanged<String>? onSubmitted}) {
-    final colors = AppColors.of(context);
-    return TextField(
-      controller: controller,
-      enabled: !_savingStock,
-      textInputAction: TextInputAction.done,
-      onSubmitted: onSubmitted,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-      ],
-      style: AppTextStyles.body(context),
-      decoration: InputDecoration(
-        prefixText: '₹ ',
-        isDense: true,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: context.w(10),
-          vertical: context.h(10),
-        ),
         filled: true,
         fillColor: colors.surface,
         border: OutlineInputBorder(
@@ -763,25 +684,52 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   Widget _stockVariance(
     BuildContext context,
     InventoryItemModel item,
-    TextEditingController controller,
-    TextEditingController portionController,
-    InventoryStockMode mode,
+    TextEditingController addController,
+    TextEditingController addPortionController,
+    TextEditingController useController,
+    TextEditingController usePortionController,
   ) {
     return AnimatedBuilder(
-      animation: Listenable.merge([controller, portionController]),
+      animation: Listenable.merge([
+        addController,
+        addPortionController,
+        useController,
+        usePortionController,
+      ]),
       builder: (context, _) {
-        if (controller.text.trim().isEmpty &&
-            portionController.text.trim().isEmpty) {
+        final addAmount = _enteredStockAmount(
+          item,
+          addController,
+          addPortionController,
+        );
+        final useAmount = _enteredStockAmount(
+          item,
+          useController,
+          usePortionController,
+        );
+
+        final hasAdd = addAmount > 0;
+        final hasUse = useAmount > 0;
+
+        if (!hasAdd && !hasUse) {
           return Text('—', style: AppTextStyles.body(context));
         }
-        final amount = _enteredStockAmount(item, controller, portionController);
-        final color = mode == InventoryStockMode.add
-            ? AppColors.success
-            : AppColors.danger;
+
+        final parts = <String>[];
+        if (hasAdd) {
+          parts.add('+${_stockQuantityLabel(item, addAmount)}');
+        }
+        if (hasUse) {
+          parts.add('−${_stockQuantityLabel(item, useAmount)}');
+        }
+
         return Text(
-          '${mode == InventoryStockMode.add ? '+' : '−'}'
-          '${_stockQuantityLabel(item, amount)}',
-          style: AppTextStyles.body(context).copyWith(color: color),
+          parts.join('  '),
+          style: AppTextStyles.body(context).copyWith(
+            color: hasAdd && hasUse
+                ? AppColors.of(context).textPrimary
+                : (hasAdd ? AppColors.success : AppColors.danger),
+          ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         );
@@ -828,14 +776,17 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     return whole + (item.portionSize > 0 ? portions / item.portionSize : 0);
   }
 
-  Widget _buildStockActions(BuildContext context, InventoryProvider provider,
-      {required bool showCategorySidebar}) {
-    final canEdit = ref.watch(authProvider).permissions.canEditInventory;
+  Widget _buildStockActions(
+    BuildContext context,
+    InventoryProvider provider, {
+    required bool showCategorySidebar,
+  }) {
     return Padding(
       padding: EdgeInsets.only(top: context.h(10)),
       child: Row(
         children: [
-          if (showCategorySidebar) SizedBox(width: context.w(220) + context.w(10)),
+          if (showCategorySidebar)
+            SizedBox(width: context.w(220) + context.w(10)),
           Expanded(
             child: Row(
               children: [
@@ -869,106 +820,148 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ],
             ),
           ),
-          if (canEdit)
-            SizedBox(
-              width: context.w(150),
-              child: RdxActionButton(
-                label: _savingStock ? 'Saving...' : 'Save',
-                isPrimary: true,
-                isLoading: _savingStock,
-                onPressed:
-                    _savingStock ? null : () => _saveStockChanges(provider),
-              ),
-            ),
         ],
       ),
     );
   }
 
+  /// Parse whole + portion fields into a positive quantity, or null if empty /
+/// invalid. Shows a snackbar and returns null on validation failure.
+  double? _parseStockInput(
+    InventoryItemModel item,
+    TextEditingController? stockCtrl,
+    TextEditingController? portionCtrl, {
+    required String actionLabel,
+  }) {
+    final stockText = stockCtrl?.text.trim() ?? '';
+    final portionText = portionCtrl?.text.trim() ?? '';
+    if (stockText.isEmpty && portionText.isEmpty) return null;
+
+    final whole = stockText.isEmpty ? 0.0 : double.tryParse(stockText);
+    final portions = item.portionSize <= 0
+        ? 0.0
+        : portionText.isEmpty
+            ? 0.0
+            : double.tryParse(portionText);
+
+    if (whole == null ||
+        portions == null ||
+        whole < 0 ||
+        portions < 0 ||
+        (item.portionSize > 0 &&
+            (item.portionUnit == null || item.portionUnit!.isEmpty))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            item.portionSize > 0 &&
+                    (item.portionUnit == null || item.portionUnit!.isEmpty)
+                ? 'Set the portion unit for ${item.name} before editing stock.'
+                : 'Enter a valid $actionLabel quantity for ${item.name}.',
+          ),
+        ),
+      );
+      return null;
+    }
+
+    final quantity = item.portionSize > 0
+        ? whole + portions / item.portionSize
+        : whole;
+    return quantity > 0 ? quantity : null;
+  }
+
   Future<void> _saveStockChanges(
     InventoryProvider provider, {
     String? onlyItemId,
+    InventoryStockMode? onlyMode,
   }) async {
     final itemsById = {for (final item in provider.items) item.id: item};
-    final changes = <String, InventoryStockChange>{};
+    final addChanges = <String, InventoryStockChange>{};
+    final useChanges = <String, InventoryStockChange>{};
+
     for (final item in provider.items) {
       if (onlyItemId != null && item.id != onlyItemId) continue;
-      final stockController = _stockControllers[item.id];
-      final portionController = _portionControllers[item.id];
-      final stockText = stockController?.text.trim() ?? '';
-      final portionText = portionController?.text.trim() ?? '';
-      if (stockText.isEmpty && portionText.isEmpty) continue;
 
-      final whole = stockText.isEmpty ? 0.0 : double.tryParse(stockText);
-      final portions = item.portionSize <= 0
-          ? 0.0
-          : portionText.isEmpty
-              ? 0.0
-              : double.tryParse(portionText);
-      if (whole == null ||
-          portions == null ||
-          whole < 0 ||
-          portions < 0 ||
-          (item.portionSize > 0 &&
-              (item.portionUnit == null || item.portionUnit!.isEmpty))) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              item.portionSize > 0 &&
-                      (item.portionUnit == null || item.portionUnit!.isEmpty)
-                  ? 'Set the portion unit for ${item.name} before editing stock.'
-                  : 'Enter a valid stock quantity for ${item.name}.',
-            ),
-          ),
+      if (onlyMode == null || onlyMode == InventoryStockMode.add) {
+        final qty = _parseStockInput(
+          item,
+          _addStockControllers[item.id],
+          _addPortionControllers[item.id],
+          actionLabel: 'add',
         );
-        return;
-      }
-      final quantity =
-          item.portionSize > 0 ? whole + portions / item.portionSize : whole;
-      if (quantity <= 0) continue;
-
-      final mode = _stockMode;
-      double? purchaseCost;
-      if (mode == InventoryStockMode.add) {
-        final costText = _purchaseCostControllers[item.id]?.text.trim() ?? '';
-        purchaseCost = double.tryParse(costText);
-        if (costText.isEmpty || purchaseCost == null || purchaseCost < 0) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Enter a valid purchase cost for ${item.name}.',
-              ),
-            ),
-          );
+        // null from validation error → abort entire save
+        if (qty == null &&
+            ((_addStockControllers[item.id]?.text.trim().isNotEmpty ?? false) ||
+                (_addPortionControllers[item.id]?.text.trim().isNotEmpty ??
+                    false))) {
           return;
         }
+        if (qty != null) {
+          addChanges[item.id] = InventoryStockChange(
+            mode: InventoryStockMode.add,
+            quantity: qty,
+            purchaseCost: qty * item.unitCost,
+          );
+        }
       }
-      changes[item.id] = InventoryStockChange(
-        mode: mode,
-        quantity: quantity,
-        purchaseCost: purchaseCost,
-      );
+
+      if (onlyMode == null || onlyMode == InventoryStockMode.use) {
+        final qty = _parseStockInput(
+          item,
+          _useStockControllers[item.id],
+          _usePortionControllers[item.id],
+          actionLabel: 'use',
+        );
+        if (qty == null &&
+            ((_useStockControllers[item.id]?.text.trim().isNotEmpty ?? false) ||
+                (_usePortionControllers[item.id]?.text.trim().isNotEmpty ??
+                    false))) {
+          return;
+        }
+        if (qty != null) {
+          useChanges[item.id] = InventoryStockChange(
+            mode: InventoryStockMode.use,
+            quantity: qty,
+            purchaseCost: null,
+          );
+        }
+      }
     }
 
-    if (changes.isEmpty) {
+    if (addChanges.isEmpty && useChanges.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Enter stock to add or use before saving.')),
+          content: Text('Enter stock to add or use before saving.'),
+        ),
       );
       return;
     }
 
     setState(() => _savingStock = true);
     try {
-      final failures = await provider.applyStockChanges(changes);
+      final failures = <String, String>{};
+
+      // Apply adds first, then uses, so a same-row add+use nets correctly.
+      if (addChanges.isNotEmpty) {
+        failures.addAll(await provider.applyStockChanges(addChanges));
+      }
+      if (useChanges.isNotEmpty) {
+        failures.addAll(await provider.applyStockChanges(useChanges));
+      }
+
       if (!mounted) return;
-      for (final id in changes.keys) {
-        if (!failures.containsKey(id)) {
-          _stockControllers[id]?.clear();
-          _portionControllers[id]?.clear();
-          _purchaseCostControllers[id]?.clear();
+
+      for (final id in {...addChanges.keys, ...useChanges.keys}) {
+        if (failures.containsKey(id)) continue;
+        if (addChanges.containsKey(id)) {
+          _addStockControllers[id]?.clear();
+          _addPortionControllers[id]?.clear();
+        }
+        if (useChanges.containsKey(id)) {
+          _useStockControllers[id]?.clear();
+          _usePortionControllers[id]?.clear();
         }
       }
+
       if (failures.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Stock updated successfully.')),
@@ -1009,10 +1002,4 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       ),
     );
   }
-
-  // void _openLowStock(BuildContext context) {
-  //   Navigator.of(context).push(
-  //     MaterialPageRoute(builder: (_) => const LowStockScreen()),
-  //   );
-  // }
 }

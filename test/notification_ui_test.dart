@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/core/router/app_router.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/screens/notifications/notification_activity_screen.dart';
-import 'package:rdx_admin/widgets/notification_details_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
 
 void main() {
   final notification = NotificationModel(

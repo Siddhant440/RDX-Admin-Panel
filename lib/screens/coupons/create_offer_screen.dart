@@ -47,10 +47,13 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
+  final _formScrollController = ScrollController();
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
   final discountValueController = TextEditingController();
   final minOrderController = TextEditingController();
+  final maxOrderValueController = TextEditingController();
+  final maxDiscountController = TextEditingController();
   final usageLimitController = TextEditingController();
   final imageController = TextEditingController();
   final homePriorityController = TextEditingController(text: '1');
@@ -63,6 +66,8 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
   bool isLoading = false;
   bool autoApply = false;
   bool showOnHome = false;
+  bool isActive = true;
+  PromotionAudience audience = PromotionAudience.app;
 
   final _categoryService = CategoryService();
   final _menuService = MenuService();
@@ -179,11 +184,15 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       descriptionController.text = existing.description;
       discountValueController.text = existing.discountValue.toString();
       minOrderController.text = existing.minOrderValue?.toString() ?? '';
+      maxOrderValueController.text = existing.maxOrderValue?.toString() ?? '';
+      maxDiscountController.text = existing.maxDiscount?.toString() ?? '';
       usageLimitController.text = existing.usageLimit?.toString() ?? '';
       imageController.text = existing.imageUrl ?? '';
       discountType = existing.discountType;
       startDate = existing.startDate;
       endDate = existing.endDate;
+      isActive = existing.isActive;
+      audience = existing.audience;
       autoApply = existing.autoApply;
       showOnHome = existing.showOnHome;
       homePriorityController.text = existing.homePriority.toString();
@@ -200,6 +209,8 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       descriptionController,
       discountValueController,
       minOrderController,
+      maxOrderValueController,
+      maxDiscountController,
       usageLimitController,
       imageController,
       homePriorityController,
@@ -233,11 +244,21 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     final description = descriptionController.text.trim();
     final discountText = discountValueController.text.trim();
     final minOrderText = minOrderController.text.trim();
+    final maxOrderValueText = maxOrderValueController.text.trim();
+    final maxDiscountText = maxDiscountController.text.trim();
     final usageLimitText = usageLimitController.text.trim();
     final homePriorityText = homePriorityController.text.trim();
 
     final discountValue = double.tryParse(discountText);
     final minOrderValue = double.tryParse(minOrderText);
+    final parsedMaxOrderValue =
+        maxOrderValueText.isEmpty ? null : double.tryParse(maxOrderValueText);
+    final parsedMaxDiscount =
+        maxDiscountText.isEmpty ? null : double.tryParse(maxDiscountText);
+    final maxOrderValue =
+        discountType == DiscountType.percentage ? parsedMaxOrderValue : null;
+    final maxDiscount =
+        discountType == DiscountType.percentage ? parsedMaxDiscount : null;
     final usageLimit =
         usageLimitText.isEmpty ? null : int.tryParse(usageLimitText);
     final homePriority = int.tryParse(homePriorityText) ?? 0;
@@ -266,20 +287,30 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       await _showNotice('Minimum order value cannot be negative.');
       return;
     }
-    if (startDate == null) {
-      await _showNotice('Please select a start date.');
+    if (discountType == DiscountType.percentage &&
+        maxOrderValueText.isNotEmpty &&
+        (parsedMaxOrderValue == null || parsedMaxOrderValue <= 0)) {
+      await _showNotice('Maximum order value must be greater than 0.');
       return;
     }
-    if (endDate == null) {
-      await _showNotice('Please select an expiry date.');
+    if (discountType == DiscountType.percentage &&
+        maxDiscountText.isNotEmpty &&
+        (parsedMaxDiscount == null || parsedMaxDiscount <= 0)) {
+      await _showNotice('Maximum discount must be greater than 0.');
+      return;
+    }
+    if (maxOrderValue != null && maxOrderValue < minOrderValue) {
+      await _showNotice(
+        'Maximum order value cannot be less than the minimum order value.',
+      );
       return;
     }
     if (usageLimitText.isNotEmpty && (usageLimit == null || usageLimit <= 0)) {
       await _showNotice('Usage limit must be greater than 0 when provided.');
       return;
     }
-    if (endDate!.isBefore(startDate!)) {
-      await _showNotice('Expiry date cannot be before the start date.');
+    if (startDate != null && endDate != null && endDate!.isBefore(startDate!)) {
+      await _showNotice('End date cannot be before the start date.');
       return;
     }
     if (_selectedCategoryId != _kNoneCategoryValue &&
@@ -301,15 +332,21 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       discountType: discountType,
       discountValue: discountValue,
       minOrderValue: minOrderValue,
+      maxOrderValue: maxOrderValue,
+      maxDiscount: maxDiscount,
       usageLimit: usageLimit,
-      startDate: startDate!,
-      endDate: endDate!,
+      startDate: startDate,
+      endDate: endDate,
+      isActive: isActive,
+      audience: audience,
       imageUrl: imageController.text.trim().isEmpty
           ? null
           : imageController.text.trim(),
-      status: startDate!.isAfter(DateTime.now())
-          ? CouponStatus.scheduled
-          : CouponStatus.active,
+      status: !isActive
+          ? CouponStatus.inactive
+          : startDate?.isAfter(DateTime.now()) == true
+              ? CouponStatus.scheduled
+              : CouponStatus.active,
       autoApply: autoApply,
       showOnHome: showOnHome,
       homePriority: homePriority,
@@ -360,12 +397,15 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       descriptionController,
       discountValueController,
       minOrderController,
+      maxOrderValueController,
+      maxDiscountController,
       usageLimitController,
       imageController,
       homePriorityController,
     ]) {
       control.dispose();
     }
+    _formScrollController.dispose();
     super.dispose();
   }
 
@@ -389,15 +429,25 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       discountType: discountType,
       discountValue: parsedDiscount ?? 0,
       minOrderValue: double.tryParse(minOrderController.text.trim()),
+      maxOrderValue: discountType == DiscountType.percentage
+          ? double.tryParse(maxOrderValueController.text.trim())
+          : null,
+      maxDiscount: discountType == DiscountType.percentage
+          ? double.tryParse(maxDiscountController.text.trim())
+          : null,
       usageLimit: int.tryParse(usageLimitController.text.trim()),
-      startDate: startDate ?? DateTime.now(),
-      endDate: endDate ?? DateTime.now(),
+      startDate: startDate,
+      endDate: endDate,
+      isActive: isActive,
+      audience: audience,
       imageUrl: imageController.text.trim().isEmpty
           ? null
           : imageController.text.trim(),
-      status: startDate != null && !startDate!.isAfter(DateTime.now())
-          ? CouponStatus.active
-          : CouponStatus.scheduled,
+      status: !isActive
+          ? CouponStatus.inactive
+          : startDate?.isAfter(DateTime.now()) == true
+              ? CouponStatus.scheduled
+              : CouponStatus.active,
       autoApply: autoApply,
       showOnHome: showOnHome,
       homePriority: int.tryParse(homePriorityController.text.trim()) ?? 1,
@@ -429,38 +479,43 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
                         ((columns - 1) * spacing)) /
                     columns;
                 if (narrow) {
-                  return SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      Responsive.pageHorizontal(context),
-                      context.h(16),
-                      Responsive.pageHorizontal(context),
-                      context.h(28),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        form,
-                        SizedBox(height: context.h(20)),
-                        Center(
-                          child: Text(
-                            'Preview',
-                            style: AppTextStyles.bodyLargeSemi(context)
-                                .copyWith(color: colors.textPrimary),
-                          ),
-                        ),
-                        SizedBox(height: context.h(10)),
-                        SizedBox(
-                          width: double.infinity,
-                          child: Center(
-                            child: SizedBox(
-                              width: previewCardWidth,
-                              child: preview,
+                  return Scrollbar(
+                    controller: _formScrollController,
+                    thumbVisibility: true,
+                    child: SingleChildScrollView(
+                      controller: _formScrollController,
+                      padding: EdgeInsets.fromLTRB(
+                        Responsive.pageHorizontal(context),
+                        context.h(16),
+                        Responsive.pageHorizontal(context),
+                        context.h(28),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          form,
+                          SizedBox(height: context.h(20)),
+                          Center(
+                            child: Text(
+                              'Preview',
+                              style: AppTextStyles.bodyLargeSemi(context)
+                                  .copyWith(color: colors.textPrimary),
                             ),
                           ),
-                        ),
-                        SizedBox(height: context.h(20)),
-                        _actionButtons(context),
-                      ],
+                          SizedBox(height: context.h(10)),
+                          SizedBox(
+                            width: double.infinity,
+                            child: Center(
+                              child: SizedBox(
+                                width: previewCardWidth,
+                                child: preview,
+                              ),
+                            ),
+                          ),
+                          SizedBox(height: context.h(20)),
+                          _actionButtons(context),
+                        ],
+                      ),
                     ),
                   );
                 }
@@ -476,9 +531,14 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.only(right: context.w(22)),
-                          child: form,
+                        child: Scrollbar(
+                          controller: _formScrollController,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _formScrollController,
+                            padding: EdgeInsets.only(right: context.w(22)),
+                            child: form,
+                          ),
                         ),
                       ),
                       VerticalDivider(
@@ -524,7 +584,49 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _sectionCard(
+          context,
+          icon: Icons.visibility_outlined,
+          title: 'Promotion Channel',
+          children: [
+            RdxDropdown<String>(
+              label: 'Show On *',
+              value: audience.name,
+              items: const ['app', 'pos'],
+              labelBuilder: (value) => value == 'pos' ? 'Live POS' : 'User App',
+              hint: 'Select where this offer is available',
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  audience = PromotionAudienceX.fromString(value);
+                });
+              },
+            ),
+            SizedBox(height: context.h(16)),
+            Row(
+              children: [
+                RdxToggleButton(
+                  value: isActive,
+                  activeColor: AppColors.primary,
+                  onChanged: (value) => setState(() => isActive = value),
+                ),
+                SizedBox(width: context.w(10)),
+                Expanded(
+                  child: Text(
+                    isActive ? 'Active' : 'Inactive',
+                    style: AppTextStyles.body(context).copyWith(
+                      color: isActive
+                          ? AppColors.success
+                          : AppColors.of(context).textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
         if (widget.embedded && !isEdit) ...[
+          SizedBox(height: context.h(20)),
           _sectionCard(
             context,
             icon: Icons.tune,
@@ -533,7 +635,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
               RdxDropdown<String>(
                 label: 'What would you like to create?',
                 value: widget.promotionType,
-                items: const ['Coupons', 'Offers'],
+                items: const ['Coupons', 'Offers', 'Freebies'],
                 labelBuilder: (value) => value,
                 onChanged: (value) {
                   if (value != null) {
@@ -543,8 +645,8 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
               ),
             ],
           ),
-          SizedBox(height: context.h(20)),
         ],
+        SizedBox(height: context.h(20)),
         _sectionCard(
           context,
           icon: Icons.local_offer_outlined,
@@ -607,6 +709,17 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
                 ],
               );
             }),
+            SizedBox(height: context.h(16)),
+            RdxTextField(
+              controller: minOrderController,
+              maxLength: 8,
+              label: 'Minimum Order Value (₹) *',
+              hint: 'Enter minimum eligible order amount',
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+              ],
+            ),
           ],
         ),
         SizedBox(height: context.h(20)),
@@ -714,90 +827,107 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
           ],
         ),
         SizedBox(height: context.h(20)),
+        if (discountType == DiscountType.percentage) ...[
+          _sectionCard(
+            context,
+            icon: Icons.price_change_outlined,
+            title: 'Discount Limits (Optional)',
+            children: [
+              Text(
+                'Set a maximum order value to limit the amount used to '
+                'calculate the percentage discount. Set a maximum discount '
+                'to cap the final discount amount. Leave either field blank '
+                'for no limit.',
+                style: AppTextStyles.bodySmall(context)
+                    .copyWith(color: colors.textSecondary),
+              ),
+              SizedBox(height: context.h(16)),
+              LayoutBuilder(builder: (context, c) {
+                final stack = c.maxWidth < 420;
+                final maxOrderField = RdxTextField(
+                  controller: maxOrderValueController,
+                  maxLength: 8,
+                  label: 'Max Order Value for Discount (₹)',
+                  hint: 'Optional calculation cap',
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                  ],
+                );
+                final maxDiscountField = RdxTextField(
+                  controller: maxDiscountController,
+                  maxLength: 8,
+                  label: 'Maximum Discount (₹)',
+                  hint: 'Optional discount cap',
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                  ],
+                );
+                if (stack) {
+                  return Column(
+                    children: [
+                      maxOrderField,
+                      SizedBox(height: context.h(16)),
+                      maxDiscountField,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: maxOrderField),
+                    SizedBox(width: context.w(16)),
+                    Expanded(child: maxDiscountField),
+                  ],
+                );
+              }),
+            ],
+          ),
+          SizedBox(height: context.h(20)),
+        ],
         _sectionCard(
           context,
-          icon: Icons.rule_folder_outlined,
-          title: 'Usage Rules',
+          icon: Icons.confirmation_number_outlined,
+          title: 'Usage Limit (Optional)',
+          children: [
+            RdxTextField(
+              controller: usageLimitController,
+              maxLength: 5,
+              label: 'Usage Limit',
+              hint: 'Leave empty for unlimited uses',
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            ),
+          ],
+        ),
+        SizedBox(height: context.h(20)),
+        _sectionCard(
+          context,
+          icon: Icons.event_outlined,
+          title: 'Validity (Optional)',
           children: [
             LayoutBuilder(builder: (context, c) {
               final stack = c.maxWidth < 420;
-              final minField = RdxTextField(
-                controller: minOrderController,
-                maxLength: 5,
-                label: 'Minimum Order Value (₹) *',
-                hint: 'Enter amount',
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                ],
+              final startCol = _optionalDateField(
+                context,
+                label: 'Start Date (Optional)',
+                date: startDate,
+                onPick: (date) => setState(() {
+                  startDate = date;
+                  if (endDate != null && endDate!.isBefore(date)) {
+                    endDate = null;
+                  }
+                }),
+                onClear: () => setState(() => startDate = null),
               );
-              final limitField = RdxTextField(
-                controller: usageLimitController,
-                maxLength: 5,
-                label: 'Usage Limit',
-                hint: 'Enter usage limit',
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
-              );
-
-              if (stack) {
-                return Column(
-                  children: [
-                    minField,
-                    SizedBox(height: context.h(16)),
-                    limitField,
-                  ],
-                );
-              }
-
-              return Row(
-                children: [
-                  Expanded(child: minField),
-                  SizedBox(width: context.w(16)),
-                  Expanded(child: limitField),
-                ],
-              );
-            }),
-            SizedBox(height: context.h(16)),
-            LayoutBuilder(builder: (context, c) {
-              final stack = c.maxWidth < 420;
-              final startCol = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Start Date *',
-                    style: AppTextStyles.body(context)
-                        .copyWith(color: colors.textMuted),
-                  ),
-                  SizedBox(height: context.h(6)),
-                  _datePickerField(
-                    startDate,
-                    (d) => setState(() {
-                      startDate = d;
-                      if (endDate != null && endDate!.isBefore(d)) {
-                        endDate = null;
-                      }
-                    }),
-                  ),
-                ],
-              );
-              final endCol = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'End Date *',
-                    style: AppTextStyles.body(context)
-                        .copyWith(color: colors.textMuted),
-                  ),
-                  SizedBox(height: context.h(6)),
-                  _datePickerField(
-                    endDate,
-                    (d) => setState(() => endDate = d),
-                    firstDate: startDate ?? DateTime(2024),
-                  ),
-                ],
+              final endCol = _optionalDateField(
+                context,
+                label: 'End Date (Optional)',
+                date: endDate,
+                onPick: (date) => setState(() => endDate = date),
+                onClear: () => setState(() => endDate = null),
+                firstDate: startDate ?? DateTime(2024),
               );
 
               if (stack) {
@@ -1049,7 +1179,9 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
                 SizedBox(width: context.w(8)),
                 Text(
                   date == null ? 'Select date' : Formatters.date(date),
-                  style: AppTextStyles.body(context).copyWith(color: date == null ? colors.textMuted : colors.textPrimary),
+                  style: AppTextStyles.body(context).copyWith(
+                      color:
+                          date == null ? colors.textMuted : colors.textPrimary),
                 ),
               ],
             ),
@@ -1057,5 +1189,47 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
         ),
       );
     });
+  }
+
+  Widget _optionalDateField(
+    BuildContext context, {
+    required String label,
+    required DateTime? date,
+    required ValueChanged<DateTime> onPick,
+    required VoidCallback onClear,
+    DateTime? firstDate,
+  }) {
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTextStyles.body(context).copyWith(color: colors.textMuted),
+        ),
+        SizedBox(height: context.h(6)),
+        Row(
+          children: [
+            Expanded(
+              child: _datePickerField(
+                date,
+                onPick,
+                firstDate: firstDate,
+              ),
+            ),
+            if (date != null)
+              IconButton(
+                tooltip: 'Clear date',
+                onPressed: onClear,
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: colors.textMuted,
+                  size: context.h(18),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }

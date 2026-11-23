@@ -231,7 +231,7 @@ exports.notifyOrderPaymentChanged = functions
         orderTotal: after.total,
         adminTitle: "Payment received",
         adminMessage:
-          `Payment received for order #${orderId} via ${method}.${orderAmount(after)}`,
+          `Payment received for Id} via ${method}.${orderAmount(after)}`,
       }
     );
   });
@@ -267,12 +267,12 @@ exports.notifyOrderRefundChanged = functions
     const adminCopy = paid
       ? {
         title: "Refund eligibility update",
-        message: `Cancelled order #${orderId} is eligible for refund processing.`,
+        message: `Cancelled order id: ${orderId} is eligible for refund processing.`,
       }
       : {
         title: "Reward points refunded",
         message:
-          `${refundedPoints} reward points were refunded for cancelled order #${orderId}.`,
+          `${refundedPoints} reward points were refunded for cancelled order id: ${orderId}.`,
       };
     return publishEvent(
       "refund",
@@ -347,22 +347,40 @@ exports.submitSupportRequest = functions
 
 async function activateDuePromotions(collection) {
   const now = admin.firestore.Timestamp.now();
-  const snapshot = await db.collection(collection)
-    .where("status", "==", "scheduled")
-    .where("start_date", "<=", now)
-    .where("end_date", ">", now)
-    .limit(100)
-    .get();
+  const nowDate = now.toDate();
+  let lastDocument = null;
 
-  if (snapshot.empty) return;
-  const batch = db.batch();
-  for (const document of snapshot.docs) {
-    batch.update(document.ref, {
-      status: "active",
-      activated_at: admin.firestore.FieldValue.serverTimestamp(),
-    });
+  while (true) {
+    let query = db.collection(collection)
+      .where("status", "==", "scheduled")
+      .where("start_date", "<=", now)
+      .limit(100);
+    if (lastDocument) query = query.startAfter(lastDocument);
+
+    const snapshot = await query.get();
+    if (snapshot.empty) return;
+
+    const batch = db.batch();
+    for (const document of snapshot.docs) {
+      const data = document.data() || {};
+      const endDate = data.end_date &&
+        typeof data.end_date.toDate === "function"
+        ? data.end_date.toDate()
+        : null;
+      if (endDate && endDate <= nowDate) {
+        batch.update(document.ref, { status: "expired" });
+      } else {
+        batch.update(document.ref, {
+          status: "active",
+          activated_at: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
+    }
+    await batch.commit();
+
+    lastDocument = snapshot.docs[snapshot.docs.length - 1];
+    if (snapshot.docs.length < 100) return;
   }
-  await batch.commit();
 }
 
 exports.activateScheduledPromotions = functions

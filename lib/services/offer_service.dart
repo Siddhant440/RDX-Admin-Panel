@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/coupon_model.dart';
 import '../models/offer_model.dart';
 
 class OfferService {
@@ -10,7 +11,7 @@ class OfferService {
   Future<List<OfferModel>> fetchOffers() async {
     final snap = await _col.get();
     final offers = snap.docs.map(OfferModel.fromFirestore).toList()
-      ..sort((a, b) => b.startDate.compareTo(a.startDate));
+      ..sort((a, b) => _compareStartDates(b.startDate, a.startDate));
     return offers;
   }
 
@@ -25,11 +26,36 @@ class OfferService {
     final docId = offer.id.isEmpty ? _col.doc().id : offer.id;
     final data = offer.toJson();
     data['created_at'] = FieldValue.serverTimestamp();
+    data['start_date'] = offer.startDate == null
+        ? FieldValue.delete()
+        : Timestamp.fromDate(offer.startDate!);
+    data['end_date'] = offer.endDate == null
+        ? FieldValue.delete()
+        : Timestamp.fromDate(offer.endDate!);
     await _col.doc(docId).set(data, SetOptions(merge: true));
+  }
+
+  Future<void> setActive(OfferModel offer, bool isActive) async {
+    final status = !isActive
+        ? CouponStatus.inactive
+        : offer.startDate?.isAfter(DateTime.now()) == true
+            ? CouponStatus.scheduled
+            : CouponStatus.active;
+    await _col.doc(offer.id).update({
+      'is_active': isActive,
+      'status': status.name,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> deleteOffer(String id) async {
     if (id.trim().isEmpty) return;
     await _col.doc(id).delete();
+  }
+
+  static int _compareStartDates(DateTime? a, DateTime? b) {
+    if (a == null) return b == null ? 0 : 1;
+    if (b == null) return -1;
+    return a.compareTo(b);
   }
 }

@@ -284,6 +284,10 @@ class OrderItemModel {
   final String? spiceLevel;
   final List<String> addOns;
   final String? notes;
+  final bool isFreebie;
+
+  /// Menu product id when known (returned by createStaffOrder / updateStaffOrder).
+  final String? productId;
 
   const OrderItemModel({
     required this.name,
@@ -293,6 +297,8 @@ class OrderItemModel {
     this.spiceLevel,
     this.addOns = const [],
     this.notes,
+    this.productId,
+    this.isFreebie = false,
   });
 
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
@@ -317,6 +323,10 @@ class OrderItemModel {
       notes: _parseNullableString(
         json['notes'],
       ),
+      productId: _parseNullableString(
+        json['product_id'] ?? json['menu_item_id'],
+      ),
+      isFreebie: json['is_freebie'] == true,
     );
   }
 
@@ -329,6 +339,8 @@ class OrderItemModel {
       'spice_level': spiceLevel,
       'add_ons': addOns,
       'notes': notes,
+      if (productId != null) 'product_id': productId,
+      if (isFreebie) 'is_freebie': true,
     };
   }
 }

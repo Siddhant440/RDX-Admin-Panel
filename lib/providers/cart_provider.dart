@@ -67,6 +67,11 @@ class CartNotifier extends StateNotifier<List<CartLineItem>> {
     state = const [];
   }
 
+  /// Replace entire cart (staff order edit prefill).
+  void replaceAll(List<CartLineItem> lines) {
+    state = List<CartLineItem>.from(lines);
+  }
+
   int quantityForMenuItem(String menuItemId) {
     return state
         .where((line) => line.menuItem.id == menuItemId)

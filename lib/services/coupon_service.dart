@@ -12,14 +12,14 @@ class CouponService {
   Future<List<CouponModel>> fetchCoupons() async {
     final snap = await _col.get();
     final coupons = snap.docs.map(CouponModel.fromFirestore).toList()
-      ..sort((a, b) => b.startDate.compareTo(a.startDate));
+      ..sort((a, b) => _compareStartDates(b.startDate, a.startDate));
     return coupons;
   }
 
   Stream<List<CouponModel>> streamCoupons() {
     return _col.snapshots().map((snapshot) {
       final coupons = snapshot.docs.map(CouponModel.fromFirestore).toList()
-        ..sort((a, b) => b.startDate.compareTo(a.startDate));
+        ..sort((a, b) => _compareStartDates(b.startDate, a.startDate));
       return coupons;
     });
   }
@@ -31,10 +31,39 @@ class CouponService {
   }
 
   Future<void> updateCoupon(CouponModel coupon) async {
-    await _col.doc(coupon.id).set(coupon.toJson(), SetOptions(merge: true));
+    final data = coupon.toJson();
+    data['start_date'] = coupon.startDate == null
+        ? FieldValue.delete()
+        : Timestamp.fromDate(coupon.startDate!);
+    data['end_date'] = coupon.endDate == null
+        ? FieldValue.delete()
+        : Timestamp.fromDate(coupon.endDate!);
+    await _col.doc(coupon.id).set(data, SetOptions(merge: true));
+  }
+
+  Future<void> setActive(
+    CouponModel coupon,
+    bool isActive,
+  ) async {
+    final status = !isActive
+        ? CouponStatus.inactive
+        : coupon.startDate?.isAfter(DateTime.now()) == true
+            ? CouponStatus.scheduled
+            : CouponStatus.active;
+    await _col.doc(coupon.id).update({
+      'is_active': isActive,
+      'status': status.name,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> deleteCoupon(String id) async {
     await _col.doc(id).delete();
+  }
+
+  static int _compareStartDates(DateTime? a, DateTime? b) {
+    if (a == null) return b == null ? 0 : 1;
+    if (b == null) return -1;
+    return a.compareTo(b);
   }
 }

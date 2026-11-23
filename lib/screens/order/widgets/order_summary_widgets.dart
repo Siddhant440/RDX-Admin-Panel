@@ -98,8 +98,6 @@ class OrderSummaryItemCard extends StatelessWidget {
     final imageSize = compactLayout ? 40.0 : context.w(64);
     final sizeLabel = line.size?.trim() ?? '';
     final details = [
-      if (line.spiceLevel != null && line.spiceLevel!.trim().isNotEmpty)
-        line.spiceLevel!.trim(),
       ...line.addOns.map((addOn) => addOn.displayLabel),
       if (line.notes != null && line.notes!.trim().isNotEmpty)
         line.notes!.trim(),
@@ -272,18 +270,6 @@ class OrderSummaryItemCard extends StatelessWidget {
                               color: colors.textSecondary
                             )
                           ),
-                      if (line.spiceLevel != null &&
-                          line.spiceLevel!.trim().isNotEmpty) ...[
-                        SizedBox(height: context.h(4)),
-                        Text(
-                          line.spiceLevel!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption(context).copyWith(
-                            color: colors.textSecondary
-                          )
-                        ),
-                      ],
                       if (line.addOns.isNotEmpty) ...[
                         SizedBox(height: context.h(2)),
                         Text(

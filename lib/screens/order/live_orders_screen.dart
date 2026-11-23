@@ -140,8 +140,6 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
       final modifiers = <String>[
         if (item.size != null && item.size!.trim().isNotEmpty)
           'Size: ${item.size}',
-        if (item.spiceLevel != null && item.spiceLevel!.trim().isNotEmpty)
-          'Spice: ${item.spiceLevel}',
         ...item.addOns,
         if (item.notes != null && item.notes!.trim().isNotEmpty)
           'Note: ${item.notes}',

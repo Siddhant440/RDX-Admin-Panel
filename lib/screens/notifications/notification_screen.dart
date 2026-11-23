@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
+import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/stat_card.dart';
 import '../../core/theme/app_colors.dart';
@@ -9,7 +10,6 @@ import '../../core/utils/responsive_size.dart';
 import '../../models/notification_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
-import '../../widgets/notification_details_dialog.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
 import 'notification_activity_screen.dart';
 import 'notification_history_screen.dart';
@@ -267,7 +267,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
               ),
               SizedBox(height: context.h(6)),
               Text(
-                'Send important updates and announcements to your customer app users.',
+                'Send important updates and announcements to your app users.',
                 style: AppTextStyles.body(context),
               ),
             ],

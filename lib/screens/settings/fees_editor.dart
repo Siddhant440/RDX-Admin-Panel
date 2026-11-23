@@ -172,7 +172,6 @@ class _FeesEditorState extends ConsumerState<FeesEditor> {
         children: [
           const RdxHeader(
             title: 'Order Fees',
-            subtitle: 'Edit fees charges',
             showBackButton: true
           ),
           Expanded(

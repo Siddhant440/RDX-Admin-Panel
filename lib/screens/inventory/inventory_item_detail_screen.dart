@@ -12,6 +12,7 @@ import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/dialogs/rdx_delete_dialog.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
+import 'add_material_screen.dart';
 
 class InventoryItemDetailScreen extends ConsumerStatefulWidget {
   final InventoryItemModel item;
@@ -430,6 +431,13 @@ class _InventoryItemDetailScreenState
                       SizedBox(height: context.h(10)),
                       _ActionsSection(
                         enabled: true,
+                        onEdit: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AddMaterialScreen(existing: item),
+                            ),
+                          );
+                        },
                         onDelete: () => _deleteItem(item),
                       ),
                     ],
@@ -485,13 +493,8 @@ class _StockHistoryTile extends StatelessWidget {
       'used' => 'Stock used',
       _ => 'Stock updated',
     };
-    final icon = switch (entry.type) {
-      'initial' => Icons.inventory_2_outlined,
-      'added' => Icons.add_circle_outline,
-      'used' => Icons.remove_circle_outline,
-      _ => Icons.history,
-    };
-    final color = isAdded ? AppColors.success : AppColors.danger;
+    // Green for added / initial, red for used — bold via bodySemi.
+    final titleColor = isAdded ? AppColors.success : AppColors.danger;
     final amount = _InventoryItemDetailScreenState._formatStockQuantity(
       item,
       entry.quantity,
@@ -515,17 +518,19 @@ class _StockHistoryTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: context.h(16), color: color),
-              SizedBox(width: context.w(6)),
               Expanded(
                 child: Text(
                   title,
-                  style: AppTextStyles.body(context).copyWith(color: colors.textPrimary),
+                  style: AppTextStyles.bodySemi(context).copyWith(
+                    color: titleColor,
+                  ),
                 ),
               ),
               Text(
                 time,
-                style: AppTextStyles.bodySemi(context).copyWith(color: colors.textMuted),
+                style: AppTextStyles.bodySemi(context).copyWith(
+                  color: colors.textMuted,
+                ),
               ),
             ],
           ),
@@ -752,10 +757,12 @@ class _InventoryItemSummary extends StatelessWidget {
 
 class _ActionsSection extends StatelessWidget {
   final bool enabled;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   const _ActionsSection({
     required this.enabled,
+    required this.onEdit,
     required this.onDelete,
   });
 
@@ -769,11 +776,18 @@ class _ActionsSection extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              'Remove this item from inventory.',
-              style: AppTextStyles.body(context).copyWith(color: colors.textSecondary),
+              'Edit material details or remove this item from inventory.',
+              style: AppTextStyles.body(context)
+                  .copyWith(color: colors.textSecondary),
             ),
           ),
           SizedBox(width: context.w(12)),
+          RdxActionButton(
+            label: 'Edit',
+            isPrimary: true,
+            onPressed: enabled ? onEdit : null,
+          ),
+          SizedBox(width: context.w(10)),
           RdxActionButton.discard(
             label: 'Delete',
             onPressed: enabled ? onDelete : null,

@@ -7,6 +7,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/responsive_size.dart';
 import '../../../models/coupon_model.dart';
 import '../../../models/offer_model.dart';
+import '../../../widgets/buttons/rdx_toggle_button.dart';
 import '../../../widgets/reusable_widgets/rdx_table.dart';
 
 /// Single card used for both Coupons and Offers.
@@ -14,6 +15,7 @@ import '../../../widgets/reusable_widgets/rdx_table.dart';
 /// Layout is identical for both types. Only the data differs:
 /// - Coupon → shows code + Copy button
 /// - Offer  → shows title + optional Auto Apply / Home badges
+/// - Freebie → shows the qualifying quantity and gift count
 ///
 /// Usage limit / progress UI has been removed.
 class PromotionCard extends StatelessWidget {
@@ -22,14 +24,22 @@ class PromotionCard extends StatelessWidget {
   final DiscountType discountType;
   final double discountValue;
   final double? minOrderValue;
-  final DateTime startDate;
-  final DateTime endDate;
+  final double? maxOrderValue;
+  final double? maxDiscount;
+  final DateTime? startDate;
+  final DateTime? endDate;
   final CouponStatus status;
+  final bool isActive;
+  final PromotionAudience audience;
   final String? imageUrl;
   final bool autoApply;
   final bool showOnHome;
+  final bool isFreebie;
+  final int qualifyingItemQuantity;
+  final List<String> freeItemIds;
   final bool isCoupon;
   final ValueChanged<BuildContext>? onActions;
+  final ValueChanged<bool>? onToggleActive;
 
   const PromotionCard({
     super.key,
@@ -38,20 +48,29 @@ class PromotionCard extends StatelessWidget {
     required this.discountType,
     required this.discountValue,
     this.minOrderValue,
-    required this.startDate,
-    required this.endDate,
+    this.maxOrderValue,
+    this.maxDiscount,
+    this.startDate,
+    this.endDate,
     required this.status,
+    this.isActive = true,
+    this.audience = PromotionAudience.app,
     this.imageUrl,
     this.autoApply = false,
     this.showOnHome = false,
+    this.isFreebie = false,
+    this.qualifyingItemQuantity = 1,
+    this.freeItemIds = const [],
     this.isCoupon = false,
     this.onActions,
+    this.onToggleActive,
   });
 
   factory PromotionCard.fromCoupon({
     Key? key,
     required CouponModel coupon,
     ValueChanged<BuildContext>? onActions,
+    ValueChanged<bool>? onToggleActive,
   }) {
     return PromotionCard(
       key: key,
@@ -63,9 +82,12 @@ class PromotionCard extends StatelessWidget {
       startDate: coupon.startDate,
       endDate: coupon.endDate,
       status: coupon.status,
+      isActive: coupon.isActive,
+      audience: coupon.audience,
       imageUrl: coupon.imageUrl,
       isCoupon: true,
       onActions: onActions,
+      onToggleActive: onToggleActive,
     );
   }
 
@@ -73,6 +95,7 @@ class PromotionCard extends StatelessWidget {
     Key? key,
     required OfferModel offer,
     ValueChanged<BuildContext>? onActions,
+    ValueChanged<bool>? onToggleActive,
   }) {
     return PromotionCard(
       key: key,
@@ -80,39 +103,51 @@ class PromotionCard extends StatelessWidget {
       discountType: offer.discountType,
       discountValue: offer.discountValue,
       minOrderValue: offer.minOrderValue,
+      maxOrderValue: offer.maxOrderValue,
+      maxDiscount: offer.maxDiscount,
       startDate: offer.startDate,
       endDate: offer.endDate,
       status: offer.status,
+      isActive: offer.isActive,
+      audience: offer.audience,
       imageUrl: offer.imageUrl,
       autoApply: offer.autoApply,
       showOnHome: offer.showOnHome,
+      isFreebie: offer.isFreebie,
+      qualifyingItemQuantity: offer.qualifyingItemQuantity,
+      freeItemIds: offer.freeItemIds,
       isCoupon: false,
       onActions: onActions,
+      onToggleActive: onToggleActive,
     );
   }
 
   Color _statusColor(BuildContext context) {
+    if (!isActive) return AppColors.of(context).textMuted;
     switch (status) {
       case CouponStatus.active:
         return AppColors.success;
       case CouponStatus.scheduled:
         return AppColors.info;
       case CouponStatus.expired:
+      case CouponStatus.inactive:
         return AppColors.of(context).textMuted;
     }
   }
 
-  int get _daysRemaining {
-    final now = DateTime.now();
-    return endDate.difference(now).inDays;
+  int? get _daysRemaining => endDate?.difference(DateTime.now()).inDays;
+
+  bool get _isExpiringSoon {
+    final remaining = _daysRemaining;
+    return !isCoupon &&
+        status == CouponStatus.active &&
+        remaining != null &&
+        remaining >= 0 &&
+        remaining <= 3;
   }
 
-  bool get _isExpiringSoon =>
-      status == CouponStatus.active &&
-      _daysRemaining >= 0 &&
-      _daysRemaining <= 3;
-
   String get _discountLabel {
+    if (isFreebie) return 'FREE ITEMS';
     if (discountType == DiscountType.percentage) {
       return '${discountValue.toStringAsFixed(0)}% OFF';
     }
@@ -145,6 +180,20 @@ class PromotionCard extends StatelessWidget {
     final statusColor = _statusColor(context);
     final isExpired = status == CouponStatus.expired;
     final hasImage = imageUrl != null && imageUrl!.trim().isNotEmpty;
+    final dateSummary = [
+      if (startDate != null) 'Starts ${_formatCardDate(startDate!)}',
+      if (endDate != null) 'Ends ${_formatCardDate(endDate!)}',
+    ].join(' · ');
+    final orderRuleSummary = isFreebie
+        ? 'Buy $qualifyingItemQuantity · Get ${freeItemIds.length} free'
+        : [
+            if (minOrderValue != null)
+              'Min. order ${Formatters.currency(minOrderValue!)}',
+            if (maxOrderValue != null)
+              'Discount calculated up to ${Formatters.currency(maxOrderValue!)}',
+            if (maxDiscount != null)
+              'Max discount ${Formatters.currency(maxDiscount!)}',
+          ].join(' · ');
 
     return Container(
       width: double.infinity,
@@ -239,8 +288,7 @@ class PromotionCard extends StatelessWidget {
                               right: context.w(8),
                               child: Row(
                                 children: [
-                                  if (status != CouponStatus.scheduled)
-                                    _statusPill(context, statusColor),
+                                  _statusPill(context, statusColor),
                                   const Spacer(),
                                   if (_isExpiringSoon)
                                     _urgencyPill(
@@ -276,10 +324,11 @@ class PromotionCard extends StatelessWidget {
                           _discountLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.h3(context).copyWith(color: isExpired
-                                ? colors.textMuted
-                                : AppColors.primary,
-                            letterSpacing: -0.3),
+                          style: AppTextStyles.h3(context).copyWith(
+                              color: isExpired
+                                  ? colors.textMuted
+                                  : AppColors.primary,
+                              letterSpacing: -0.3),
                         ),
                         SizedBox(height: context.h(4)),
 
@@ -292,9 +341,11 @@ class PromotionCard extends StatelessWidget {
                                 title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.bodyLargeSemi(context).copyWith(color: isExpired
-                                      ? colors.textMuted
-                                      : colors.textPrimary),
+                                style: AppTextStyles.bodyLargeSemi(context)
+                                    .copyWith(
+                                        color: isExpired
+                                            ? colors.textMuted
+                                            : colors.textPrimary),
                               ),
                             ),
                             if (isCoupon && code != null) ...[
@@ -304,19 +355,18 @@ class PromotionCard extends StatelessWidget {
                           ],
                         ),
 
-                        // Min order
-                        if (minOrderValue != null) ...[
+                        if (orderRuleSummary.isNotEmpty) ...[
                           SizedBox(height: context.h(8)),
                           Row(
                             children: [
                               Expanded(
                                 child: Text(
-                                  'Min. order ${Formatters.currency(minOrderValue!)}',
+                                  orderRuleSummary,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   // Match menu card secondary text (ingredients / meta)
-                                  style: AppTextStyles.bodySmall(context)
-                                      .copyWith(
+                                  style:
+                                      AppTextStyles.bodySmall(context).copyWith(
                                     color: colors.textMuted,
                                   ),
                                 ),
@@ -347,23 +397,49 @@ class PromotionCard extends StatelessWidget {
                         ),
                         SizedBox(height: context.h(8)),
 
-                        // Validity + actions
+                        // Start date, audience, and manual activation
                         Row(
                           children: [
                             Expanded(
                               child: Text(
-                                '${_formatCardDate(startDate)} – '
-                                '${_formatCardDate(endDate)}',
+                                dateSummary.isEmpty
+                                    ? 'No date restrictions'
+                                    : dateSummary,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 // Match menu card secondary text
-                                style: AppTextStyles.bodySmall(context)
-                                    .copyWith(
+                                style:
+                                    AppTextStyles.bodySmall(context).copyWith(
                                   color: colors.textMuted,
                                 ),
                               ),
                             ),
-                            if (onActions != null)
+                          ],
+                        ),
+                        SizedBox(height: context.h(8)),
+                        Row(
+                          children: [
+                            if (onToggleActive != null) ...[
+                              RdxToggleButton(
+                                value: isActive,
+                                activeColor: AppColors.primary,
+                                onChanged: onToggleActive!,
+                              ),
+                              SizedBox(width: context.w(6)),
+                              Text(
+                                isActive ? 'Active' : 'Inactive',
+                                style:
+                                    AppTextStyles.bodySmall(context).copyWith(
+                                  color: isActive
+                                      ? AppColors.success
+                                      : colors.textMuted,
+                                ),
+                              ),
+                            ],
+                            const Spacer(),
+                            _infoChip(context, audience.label, colors),
+                            if (onActions != null) ...[
+                              SizedBox(width: context.w(4)),
                               Builder(
                                 builder: (buttonContext) {
                                   return RdxTableMoreButton(
@@ -372,6 +448,7 @@ class PromotionCard extends StatelessWidget {
                                   );
                                 },
                               ),
+                            ],
                           ],
                         ),
                       ],
@@ -489,7 +566,8 @@ class PromotionCard extends StatelessWidget {
               Text(
                 'Copy',
                 // Match menu card meta text
-                style: AppTextStyles.bodySmallSemi(context).copyWith(color: colors.textSecondary),
+                style: AppTextStyles.bodySmallSemi(context)
+                    .copyWith(color: colors.textSecondary),
               ),
             ],
           ),
@@ -515,7 +593,8 @@ class PromotionCard extends StatelessWidget {
       child: Text(
         label,
         // Match menu card detail chips (caption)
-        style: AppTextStyles.caption(context).copyWith(color: colors.textSecondary),
+        style: AppTextStyles.caption(context)
+            .copyWith(color: colors.textSecondary),
       ),
     );
   }

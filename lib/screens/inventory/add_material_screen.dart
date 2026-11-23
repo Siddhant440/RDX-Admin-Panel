@@ -49,6 +49,10 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
   String? _portionUnit;
   bool _saving = false;
 
+  /// How the cost field is interpreted: unit price or total price.
+  /// Only one mode is active; the other value is derived on save.
+  bool _costAsUnitPrice = false;
+
   final _categoryService = InventoryCategoryService();
   final _unitService = UnitService();
 
@@ -83,7 +87,15 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
     _portionSizeCtrl =
         TextEditingController(text: e?.portionSize.toString() ?? '');
     _portionSizeCtrl.addListener(_onPortionSizeChanged);
-    _costCtrl = TextEditingController(text: e?.unitCost.toString() ?? '');
+    // On create default to total cost; on edit default to unit cost for restocks.
+    _costAsUnitPrice = e != null && e.id.isNotEmpty;
+    _costCtrl = TextEditingController(
+      text: e == null
+          ? ''
+          : (_costAsUnitPrice
+              ? (e.unitCost == 0 ? '' : e.unitCost.toString())
+              : (e.totalCost == 0 ? '' : e.totalCost.toString())),
+    );
 
     // existing.category / existing.unit may be stored as display names.
     // After lists load we map name → id if needed.
@@ -293,24 +305,49 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
     final enteredCost = double.tryParse(costText);
     if (costText.isEmpty || enteredCost == null || enteredCost < 0) {
       await _showNotice(
-        isEdit
-            ? 'Please enter a valid unit cost for future restocks.'
-            : 'Please enter a valid total cost for the initial stock.',
+        _costAsUnitPrice
+            ? 'Please enter a valid unit cost.'
+            : 'Please enter a valid total cost.',
       );
       return;
     }
-    if (!isEdit && quantity == 0 && enteredCost > 0) {
-      await _showNotice(
-        'Initial stock cost must be zero when the initial quantity is zero.',
-      );
-      return;
+
+    // Derive unit cost and (for create) total cost from the selected mode.
+    // On edit we only update the unit cost used for future restocks; existing
+    // stock valuation and history stay unchanged.
+    double unitCost;
+    double initialTotalCost;
+    if (isEdit) {
+      if (_costAsUnitPrice) {
+        unitCost = enteredCost;
+      } else {
+        // Total → unit using current on-hand quantity (if any).
+        final currentQty = widget.existing!.quantity;
+        if (currentQty <= 0) {
+          await _showNotice(
+            'Cannot derive unit cost from total when current stock is zero. '
+            'Enter unit cost instead.',
+          );
+          return;
+        }
+        unitCost = enteredCost / currentQty;
+      }
+      initialTotalCost = widget.existing!.totalCost;
+    } else {
+      if (_costAsUnitPrice) {
+        unitCost = enteredCost;
+        initialTotalCost = quantity * unitCost;
+      } else {
+        initialTotalCost = enteredCost;
+        unitCost = quantity > 0 ? initialTotalCost / quantity : 0.0;
+      }
+      if (quantity == 0 && initialTotalCost > 0) {
+        await _showNotice(
+          'Initial stock cost must be zero when the initial quantity is zero.',
+        );
+        return;
+      }
     }
-    final initialTotalCost = isEdit ? widget.existing!.totalCost : enteredCost;
-    final unitCost = isEdit
-        ? enteredCost
-        : quantity > 0
-            ? initialTotalCost / quantity
-            : 0.0;
 
     final minimum = double.tryParse(minText);
     if (minText.isEmpty || minimum == null) {
@@ -364,8 +401,6 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
         children: [
           RdxHeader(
             title: isEdit ? 'Edit Material' : 'Add New Material',
-            subtitle:
-                'Create a new raw ingredient or packaging item in your inventory catalog.',
             showBackButton: true,
           ),
           Expanded(
@@ -528,29 +563,116 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
             ),
           ],
           SizedBox(height: context.h(16)),
+          Text(
+            'Cost entry *',
+            style: AppTextStyles.bodySemi(context)
+                .copyWith(color: colors.textPrimary),
+          ),
+          SizedBox(height: context.h(8)),
+          _costModeSelector(context, colors),
+          SizedBox(height: context.h(12)),
           RdxTextField(
             controller: _costCtrl,
             maxLength: 10,
-            label: isEdit
-                ? 'Unit Cost for Future Restocks (₹) *'
+            label: _costAsUnitPrice
+                ? 'Unit Cost (₹ / unit) *'
                 : 'Total Cost (₹) *',
-            hint: isEdit
+            hint: _costAsUnitPrice
                 ? 'Enter cost per unit'
-                : 'Enter total amount paid for initial stock',
+                : (isEdit
+                    ? 'Enter total value to derive unit cost'
+                    : 'Enter total amount paid for initial stock'),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
             ],
           ),
-          if (isEdit) ...[
-            SizedBox(height: context.h(6)),
-            Text(
-              'This sets the per-unit cost for future restocks and does not '
-              'change the cost already recorded for stock on hand.',
-              style: AppTextStyles.bodySmall(context)
-                  .copyWith(color: colors.textMuted),
+          SizedBox(height: context.h(6)),
+          Text(
+            isEdit
+                ? 'This only updates the unit cost used for future restocks. '
+                    'Existing stock value and history stay unchanged.'
+                : (_costAsUnitPrice
+                    ? 'Total cost will be calculated as quantity × unit cost.'
+                    : 'Unit cost will be calculated as total cost ÷ quantity.'),
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: colors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _costModeSelector(BuildContext context, AppColorScheme colors) {
+    return Container(
+      height: context.h(36),
+      decoration: BoxDecoration(
+        color: colors.surfaceVariant,
+        border: Border.all(color: colors.border),
+        borderRadius: BorderRadius.circular(context.h(8)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () {
+                if (_costAsUnitPrice) return;
+                setState(() {
+                  _costAsUnitPrice = true;
+                  _costCtrl.clear();
+                });
+              },
+              borderRadius: BorderRadius.circular(context.h(7)),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _costAsUnitPrice
+                      ? AppColors.primary
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(context.h(7)),
+                ),
+                child: Text(
+                  'Unit price',
+                  style: AppTextStyles.bodySemi(context).copyWith(
+                    color: _costAsUnitPrice
+                        ? AppColors.white
+                        : colors.textSecondary,
+                  ),
+                ),
+              ),
             ),
-          ],
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: () {
+                if (!_costAsUnitPrice) return;
+                setState(() {
+                  _costAsUnitPrice = false;
+                  _costCtrl.clear();
+                });
+              },
+              borderRadius: BorderRadius.circular(context.h(7)),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: !_costAsUnitPrice
+                      ? AppColors.primary
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(context.h(7)),
+                ),
+                child: Text(
+                  'Total price',
+                  style: AppTextStyles.bodySemi(context).copyWith(
+                    color: !_costAsUnitPrice
+                        ? AppColors.white
+                        : colors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

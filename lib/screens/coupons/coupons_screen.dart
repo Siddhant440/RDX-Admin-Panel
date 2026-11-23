@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/coupons/create_coupon_screen.dart';
+import 'package:rdx_admin/screens/coupons/create_freebie_screen.dart';
 import 'package:rdx_admin/screens/coupons/create_offer_screen.dart';
 import 'package:rdx_admin/screens/coupons/widgets/coupon_card.dart';
 import 'package:rdx_admin/screens/coupons/widgets/offer_card.dart';
-import 'package:rdx_admin/widgets/reusable_widgets/dotted_border_container.dart';
 
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
@@ -41,6 +41,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   String _query = '';
   bool _statsCollapsed = false;
   PromotionTypeFilter _typeFilter = PromotionTypeFilter.all;
+  PromotionAudience? _audienceFilter;
 
   @override
   void initState() {
@@ -60,18 +61,40 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     super.dispose();
   }
 
+  String _formatValidity(DateTime? startDate, DateTime? endDate) {
+    final dates = [
+      if (startDate != null) 'Starts ${Formatters.date(startDate)}',
+      if (endDate != null) 'Ends ${Formatters.date(endDate)}',
+    ];
+    return dates.isEmpty ? 'No date restrictions' : dates.join(' · ');
+  }
+
   String _selectedStatusLabel(CouponStatus? status) => switch (status) {
         CouponStatus.active => 'Active',
         CouponStatus.scheduled => 'All',
+        CouponStatus.inactive => 'Inactive',
         CouponStatus.expired => 'Expired',
         null => 'All',
       };
 
   CouponStatus? _statusForLabel(String label) => switch (label) {
         'Active' => CouponStatus.active,
+        'Inactive' => CouponStatus.inactive,
         'Expired' => CouponStatus.expired,
         _ => null,
       };
+
+  List<CouponModel> _filterCouponsByAudience(List<CouponModel> coupons) {
+    final audience = _audienceFilter;
+    if (audience == null) return coupons;
+    return coupons.where((coupon) => coupon.audience == audience).toList();
+  }
+
+  List<OfferModel> _filterOffersByAudience(List<OfferModel> offers) {
+    final audience = _audienceFilter;
+    if (audience == null) return offers;
+    return offers.where((offer) => offer.audience == audience).toList();
+  }
 
   void _showCouponActions(BuildContext buttonContext, CouponModel coupon) {
     final renderObject = buttonContext.findRenderObject();
@@ -135,6 +158,26 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     );
   }
 
+  Future<void> _setCouponActive(CouponModel coupon, bool isActive) async {
+    final success =
+        await ref.read(couponProvider).setCouponActive(coupon, isActive);
+    if (!success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update coupon status.')),
+      );
+    }
+  }
+
+  Future<void> _setOfferActive(OfferModel offer, bool isActive) async {
+    final success =
+        await ref.read(offerProvider).setOfferActive(offer, isActive);
+    if (!success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update offer status.')),
+      );
+    }
+  }
+
   Future<void> _confirmDeleteCoupon(
     BuildContext context,
     CouponModel coupon,
@@ -150,7 +193,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
               coupon.description,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.body(context).copyWith(color: AppColors.of(context).textSecondary,
+              style: AppTextStyles.body(context).copyWith(
+                color: AppColors.of(context).textSecondary,
               ),
             ),
           Row(
@@ -177,8 +221,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           ),
           RdxDeleteMetric(
             label: 'Validity',
-            value: '${Formatters.date(coupon.startDate)} - '
-                '${Formatters.date(coupon.endDate)}',
+            value: _formatValidity(coupon.startDate, coupon.endDate),
           ),
         ],
         deleteButtonLabel: 'Delete Coupon',
@@ -207,7 +250,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
               offer.description,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.body(context).copyWith(color: AppColors.of(context).textSecondary,
+              style: AppTextStyles.body(context).copyWith(
+                color: AppColors.of(context).textSecondary,
               ),
             ),
           Row(
@@ -234,8 +278,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           ),
           RdxDeleteMetric(
             label: 'Validity',
-            value: '${Formatters.date(offer.startDate)} - '
-                '${Formatters.date(offer.endDate)}',
+            value: _formatValidity(offer.startDate, offer.endDate),
           ),
         ],
         deleteButtonLabel: 'Delete Offer',
@@ -266,28 +309,15 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   }) async {
     return Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CreateOfferScreen(existing: offer),
+        builder: (_) => offer?.isFreebie == true
+            ? CreateFreebieScreen(existing: offer)
+            : CreateOfferScreen(existing: offer),
       ),
     );
   }
 
   Future<void> _createCoupon() async {
     await _openCreateCoupon(context);
-  }
-
-  Future<void> _createOffer() async {
-    final saved = await _openCreateOffer(context);
-    if (saved == true && mounted) {
-      await ref.read(offerProvider).load();
-    }
-  }
-
-  Future<void> _createPromotion() async {
-    if (_typeFilter == PromotionTypeFilter.offers) {
-      await _createOffer();
-      return;
-    }
-    await _createCoupon();
   }
 
   void _retryFailedLoads() {
@@ -301,7 +331,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
   Widget _buildPromotionGrid(
     BuildContext context,
-    AppColorScheme colors,
     List<CouponModel> coupons,
     List<OfferModel> offers,
   ) {
@@ -311,58 +340,109 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
         final spacing = context.w(16);
         final cardWidth =
             (constraints.maxWidth - ((columns - 1) * spacing)) / columns;
-        final cards = <Widget>[];
+        final couponCards = coupons
+            .map(
+              (coupon) => SizedBox(
+                width: cardWidth,
+                child: CouponCard(
+                  coupon: coupon,
+                  onToggleActive: (isActive) =>
+                      _setCouponActive(coupon, isActive),
+                  onActions: (buttonContext) {
+                    _showCouponActions(buttonContext, coupon);
+                  },
+                ),
+              ),
+            )
+            .toList();
+        final offerCards = offers
+            .map(
+              (offer) => SizedBox(
+                width: cardWidth,
+                child: OfferCard(
+                  offer: offer,
+                  onToggleActive: (isActive) =>
+                      _setOfferActive(offer, isActive),
+                  onActions: (buttonContext) {
+                    _showOfferActions(buttonContext, offer);
+                  },
+                ),
+              ),
+            )
+            .toList();
 
-        if (_query.trim().isEmpty) {
-          cards.add(
-            SizedBox(
-              width: cardWidth,
-              child: _AddPromotionTile(
-                title: switch (_typeFilter) {
-                  PromotionTypeFilter.all => 'Add Coupon',
-                  PromotionTypeFilter.coupons => 'Add Coupon',
-                  PromotionTypeFilter.offers => 'Add Offer',
-                },
-                colors: colors,
-                onTap: _createPromotion,
-              ),
-            ),
-          );
-        }
-        for (final coupon in coupons) {
-          cards.add(
-            SizedBox(
-              width: cardWidth,
-              child: CouponCard(
-                coupon: coupon,
-                onActions: (buttonContext) {
-                  _showCouponActions(buttonContext, coupon);
-                },
-              ),
-            ),
-          );
-        }
-        for (final offer in offers) {
-          cards.add(
-            SizedBox(
-              width: cardWidth,
-              child: OfferCard(
-                offer: offer,
-                onActions: (buttonContext) {
-                  _showOfferActions(buttonContext, offer);
-                },
-              ),
+        Widget horizontalRow(List<Widget> cards) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var index = 0; index < cards.length; index++) ...[
+                  if (index > 0) SizedBox(width: spacing),
+                  cards[index],
+                ],
+              ],
             ),
           );
         }
 
-        // Center cards in each row so a single Add tile (or last
-        // incomplete row) sits in the middle on narrow screens.
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          alignment: WrapAlignment.center,
-          children: cards,
+        Widget section(String title, List<Widget> cards, Color color) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(
+                  left: context.w(3),
+                  right: context.w(3),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: context.w(7),
+                      height: context.h(7),
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    SizedBox(width: context.w(9)),
+                    Flexible(
+                      child: Text(
+                        '${title.toUpperCase()} (${cards.length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodyLargeSemi(context)
+                            .copyWith(color: AppColors.primary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: context.h(12)),
+              horizontalRow(cards),
+            ],
+          );
+        }
+
+        final showCoupons =
+            _typeFilter != PromotionTypeFilter.offers && couponCards.isNotEmpty;
+        final showOffers =
+            _typeFilter != PromotionTypeFilter.coupons && offerCards.isNotEmpty;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showCoupons) section('Coupons', couponCards, AppColors.primary),
+            if (showCoupons && showOffers)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: context.h(16)),
+                child: Divider(
+                  height: context.h(1),
+                  thickness: context.h(1),
+                  color: AppColors.of(context).divider,
+                ),
+              ),
+            if (showOffers) section('Offers', offerCards, AppColors.accent),
+          ],
         );
       },
     );
@@ -378,6 +458,16 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     final colors = AppColors.of(context);
     final couponState = ref.watch(couponProvider);
     final offerState = ref.watch(offerProvider);
+    final activeOfferCount = offerState.offers
+        .where(
+          (offer) => offer.status == CouponStatus.active && !offer.isFreebie,
+        )
+        .length;
+    final activeFreebieCount = offerState.offers
+        .where(
+          (offer) => offer.status == CouponStatus.active && offer.isFreebie,
+        )
+        .length;
 
     final visibleCoupons = _query.isEmpty
         ? couponState.filteredCoupons
@@ -403,23 +493,27 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
             )
             .toList();
 
+    final audienceCoupons = _filterCouponsByAudience(visibleCoupons);
+    final audienceOffers = _filterOffersByAudience(visibleOffers);
     final filteredCoupons = switch (_typeFilter) {
-      PromotionTypeFilter.all || PromotionTypeFilter.coupons => visibleCoupons,
+      PromotionTypeFilter.all || PromotionTypeFilter.coupons => audienceCoupons,
       PromotionTypeFilter.offers => const <CouponModel>[],
     };
 
     final filteredOffers = switch (_typeFilter) {
-      PromotionTypeFilter.all || PromotionTypeFilter.offers => visibleOffers,
+      PromotionTypeFilter.all || PromotionTypeFilter.offers => audienceOffers,
       PromotionTypeFilter.coupons => const <OfferModel>[],
     };
 
-    final couponUsages = couponState.filteredCoupons.fold<int>(
-      0,
-      (sum, coupon) => sum + coupon.usageCount,
-    );
-
     final hasVisibleResults =
         filteredCoupons.isNotEmpty || filteredOffers.isNotEmpty;
+    final noPromotionsCreated = _query.isEmpty &&
+        _audienceFilter == null &&
+        _typeFilter == PromotionTypeFilter.all &&
+        couponState.statusFilter == null &&
+        offerState.statusFilter == null &&
+        couponState.filteredCoupons.isEmpty &&
+        offerState.filteredOffers.isEmpty;
     final loadErrors = [
       if (_typeFilter != PromotionTypeFilter.offers &&
           couponState.errorMessage != null)
@@ -428,7 +522,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           offerState.errorMessage != null)
         offerState.errorMessage!,
     ].join('\n');
-    final hasCreateTiles = _query.trim().isEmpty && loadErrors.isEmpty;
     final emptyMessage = switch (_typeFilter) {
       PromotionTypeFilter.coupons => 'No coupons found',
       PromotionTypeFilter.offers => 'No offers found',
@@ -462,8 +555,35 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           ),
         ),
       );
-    } else if (!hasVisibleResults &&
-        (_query.trim().isNotEmpty || loadErrors.isNotEmpty)) {
+    } else if (!hasVisibleResults && noPromotionsCreated) {
+      listBody = Center(
+        child: Padding(
+          padding: EdgeInsets.all(context.w(24)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.local_offer_outlined,
+                size: context.h(48).clamp(32.0, 56.0),
+                color: colors.textMuted,
+              ),
+              SizedBox(height: context.h(12)),
+              Text(
+                'No coupons or offers yet. Start creating your first promotion.',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.body(context),
+              ),
+              SizedBox(height: context.h(16)),
+              RdxActionButton(
+                label: 'Create Coupon or Offer',
+                onPressed: _createCoupon,
+                isPrimary: true,
+              ),
+            ],
+          ),
+        ),
+      );
+    } else if (!hasVisibleResults) {
       listBody = EmptyState(
         message: emptyMessage,
         icon: Icons.local_offer_outlined,
@@ -490,7 +610,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           ],
           _buildPromotionGrid(
             context,
-            colors,
             filteredCoupons,
             filteredOffers,
           ),
@@ -529,7 +648,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                               ),
                               SizedBox(height: context.h(4)),
                               Text(
-                                'Manage active promotions and discount codes.',
+                                'Manage active promotions.',
                                 style: AppTextStyles.body(context)
                                     .copyWith(color: colors.textSecondary),
                               ),
@@ -575,28 +694,28 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                                     minHeight: minHeight,
                                   ),
                                   StatCard(
-                                    label: 'Coupon Uses',
-                                    value: '$couponUsages',
-                                    icon: Icons.trending_up_rounded,
-                                    accentColor: AppColors.success,
+                                    label: 'Active Offers',
+                                    value: '$activeOfferCount',
+                                    icon: Icons.local_offer_outlined,
+                                    accentColor: AppColors.accent,
                                     minHeight: minHeight,
                                   ),
                                   StatCard(
-                                    label: 'Active Offers',
-                                    value: '${offerState.activeCount}',
-                                    icon: Icons.local_offer_outlined,
-                                    accentColor: AppColors.accent,
+                                    label: 'Active Freebies',
+                                    value: '$activeFreebieCount',
+                                    icon: Icons.card_giftcard_outlined,
+                                    accentColor: AppColors.success,
                                     minHeight: minHeight,
                                   ),
                                 ];
 
                                 return Row(
                                   children: [
-                                    for (var i = 0; i < cards.length; i++) ...[
-                                      Expanded(child: cards[i]),
-                                      if (i != cards.length - 1)
-                                        SizedBox(width: spacing),
-                                    ],
+                                    Expanded(child: cards[0]),
+                                    SizedBox(width: spacing),
+                                    Expanded(child: cards[1]),
+                                    SizedBox(width: spacing),
+                                    Expanded(child: cards[2]),
                                   ],
                                 );
                               },
@@ -619,7 +738,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                     // Status tabs (left)
                     RdxCategoryTabs(
                       expand: false,
-                      labels: const ['Active', 'Expired'],
+                      labels: const ['Active', 'Inactive', 'Expired'],
                       allLabel: 'All',
                       selectedLabel: _selectedStatusLabel(
                         couponState.statusFilter ?? offerState.statusFilter,
@@ -664,6 +783,29 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                         isDense: true,
                       ),
                     ),
+                    SizedBox(width: context.w(12)),
+                    SizedBox(
+                      width: context.w(130),
+                      height: RdxSearchBar.standardHeight(context),
+                      child: RdxDropdown<String>(
+                        items: const ['all', 'app', 'pos'],
+                        value: _audienceFilter?.name ?? 'all',
+                        height: RdxSearchBar.standardHeight(context),
+                        labelBuilder: (value) => switch (value) {
+                          'app' => 'User App',
+                          'pos' => 'Live POS',
+                          _ => 'All channels',
+                        },
+                        onChanged: (value) {
+                          setState(() {
+                            _audienceFilter = value == null || value == 'all'
+                                ? null
+                                : PromotionAudienceX.fromString(value);
+                          });
+                        },
+                        isDense: true,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -671,7 +813,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
             if (!couponState.isLoading &&
                 !offerState.isLoading &&
-                (hasVisibleResults || hasCreateTiles))
+                hasVisibleResults)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
@@ -699,76 +841,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _AddPromotionTile extends StatelessWidget {
-  final String title;
-  final AppColorScheme colors;
-  final VoidCallback onTap;
-
-  const _AddPromotionTile({
-    required this.title,
-    required this.colors,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = context.h(14);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = constraints.maxWidth / 2.4 + context.h(158);
-
-        return InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(radius),
-          child: SizedBox(
-            width: constraints.maxWidth,
-            height: height,
-            child: DottedBorderContainer(
-              color: colors.border,
-              radius: radius,
-              dashLength: context.h(6),
-              gapLength: context.h(5),
-              strokeWidth: context.h(1.2),
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.all(context.w(12)),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: context.w(40),
-                        height: context.h(40),
-                        decoration: BoxDecoration(
-                          color: colors.surface,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Icon(
-                          Icons.add,
-                          color: colors.textMuted.withValues(alpha: 0.55),
-                          size: context.h(24),
-                        ),
-                      ),
-                      SizedBox(height: context.h(10)),
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.bodyLargeSemi(context).copyWith(color: colors.textMuted.withValues(alpha: 0.85),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

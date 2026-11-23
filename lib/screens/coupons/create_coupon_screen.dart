@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/coupons/widgets/coupon_card.dart';
 import 'package:rdx_admin/screens/coupons/create_offer_screen.dart';
+import 'package:rdx_admin/screens/coupons/create_freebie_screen.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
@@ -16,6 +17,7 @@ import '../../providers/coupon_provider.dart';
 import '../../services/category_service.dart';
 import '../../services/menu_service.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
+import '../../widgets/buttons/rdx_toggle_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
@@ -41,6 +43,7 @@ class CreateCouponScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
+  final _formScrollController = ScrollController();
   final codeController = TextEditingController();
   final descriptionController = TextEditingController();
   final discountValueController = TextEditingController();
@@ -54,6 +57,8 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   DiscountType discountType = DiscountType.percentage;
   DateTime? startDate;
   DateTime? endDate;
+  bool isActive = true;
+  PromotionAudience audience = PromotionAudience.app;
   bool isLoading = false;
   String? errorMessage;
   String _promotionType = 'Coupons';
@@ -200,6 +205,8 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       discountType = existing.discountType;
       startDate = existing.startDate;
       endDate = existing.endDate;
+      isActive = existing.isActive;
+      audience = existing.audience;
 
       _selectedSubCategoryId =
           existing.applicableSubCategoryId ?? _kNoneSubCategoryValue;
@@ -271,15 +278,6 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       await _showNotice('Please enter a minimum order value.');
       return;
     }
-    if (startDate == null) {
-      await _showNotice('Please select a start date.');
-      return;
-    }
-    if (endDate == null) {
-      await _showNotice('Please select an expiry date.');
-      return;
-    }
-
     if (code.length > 15) {
       await _showNotice('Coupon code cannot be longer than 15 characters.');
       return;
@@ -305,8 +303,8 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       return;
     }
 
-    if (endDate!.isBefore(startDate!)) {
-      await _showNotice('Expiry date cannot be before the start date.');
+    if (startDate != null && endDate != null && endDate!.isBefore(startDate!)) {
+      await _showNotice('End date cannot be before the start date.');
       return;
     }
 
@@ -322,15 +320,19 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       discountValue: discountValue,
       minOrderValue: minOrderValue,
       usageLimit: usageLimit,
-      startDate: startDate!,
-      endDate: endDate!,
+      startDate: startDate,
+      endDate: endDate,
       imageUrl: imageController.text.trim().isEmpty
           ? null
           : imageController.text.trim(),
 
-      status: startDate!.isAfter(DateTime.now())
-          ? CouponStatus.scheduled
-          : CouponStatus.active,
+      isActive: isActive,
+      audience: audience,
+      status: !isActive
+          ? CouponStatus.inactive
+          : startDate?.isAfter(DateTime.now()) == true
+              ? CouponStatus.scheduled
+              : CouponStatus.active,
 
       applicableCategories: _selectedCategoryId == _kNoneCategoryValue
           ? const []
@@ -383,6 +385,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     minOrderController.dispose();
     usageLimitController.dispose();
     imageController.dispose();
+    _formScrollController.dispose();
     super.dispose();
   }
 
@@ -408,7 +411,13 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
           ),
           Expanded(
             child: IndexedStack(
-              index: !isEdit && _promotionType == 'Offers' ? 1 : 0,
+              index: !isEdit
+                  ? switch (_promotionType) {
+                      'Offers' => 1,
+                      'Freebies' => 2,
+                      _ => 0,
+                    }
+                  : 0,
               children: [
                 LayoutBuilder(
                   builder: (context, constraints) {
@@ -432,15 +441,18 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                           double.tryParse(minOrderController.text.trim()),
                       usageLimit:
                           int.tryParse(usageLimitController.text.trim()),
-                      startDate: startDate ?? DateTime.now(),
-                      endDate: endDate ?? DateTime.now(),
+                      startDate: startDate,
+                      endDate: endDate,
                       imageUrl: imageController.text.trim().isEmpty
                           ? null
                           : imageController.text.trim(),
-                      status: startDate != null &&
-                              !startDate!.isAfter(DateTime.now())
-                          ? CouponStatus.active
-                          : CouponStatus.scheduled,
+                      isActive: isActive,
+                      audience: audience,
+                      status: !isActive
+                          ? CouponStatus.inactive
+                          : startDate?.isAfter(DateTime.now()) == true
+                              ? CouponStatus.scheduled
+                              : CouponStatus.active,
                     );
                     final preview = CouponCard(
                       coupon: previewCoupon,
@@ -449,38 +461,43 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
 
                     // ── Narrow (mobile / tablet) ───────────────────────────────
                     if (narrow) {
-                      return SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          Responsive.pageHorizontal(context),
-                          context.h(16),
-                          Responsive.pageHorizontal(context),
-                          context.h(28),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            form,
-                            SizedBox(height: context.h(20)),
-                            Center(
-                              child: Text(
-                                'Preview',
-                                style: AppTextStyles.bodyLargeSemi(context)
-                                    .copyWith(color: colors.textPrimary),
-                              ),
-                            ),
-                            SizedBox(height: context.h(10)),
-                            SizedBox(
-                              width: double.infinity,
-                              child: Center(
-                                child: SizedBox(
-                                  width: previewCardWidth,
-                                  child: preview,
+                      return Scrollbar(
+                        controller: _formScrollController,
+                        thumbVisibility: true,
+                        child: SingleChildScrollView(
+                          controller: _formScrollController,
+                          padding: EdgeInsets.fromLTRB(
+                            Responsive.pageHorizontal(context),
+                            context.h(16),
+                            Responsive.pageHorizontal(context),
+                            context.h(28),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              form,
+                              SizedBox(height: context.h(20)),
+                              Center(
+                                child: Text(
+                                  'Preview',
+                                  style: AppTextStyles.bodyLargeSemi(context)
+                                      .copyWith(color: colors.textPrimary),
                                 ),
                               ),
-                            ),
-                            SizedBox(height: context.h(20)),
-                            _actionButtons(context),
-                          ],
+                              SizedBox(height: context.h(10)),
+                              SizedBox(
+                                width: double.infinity,
+                                child: Center(
+                                  child: SizedBox(
+                                    width: previewCardWidth,
+                                    child: preview,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: context.h(20)),
+                              _actionButtons(context),
+                            ],
+                          ),
                         ),
                       );
                     }
@@ -497,9 +514,14 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.only(right: context.w(22)),
-                              child: form,
+                            child: Scrollbar(
+                              controller: _formScrollController,
+                              thumbVisibility: true,
+                              child: SingleChildScrollView(
+                                controller: _formScrollController,
+                                padding: EdgeInsets.only(right: context.w(22)),
+                                child: form,
+                              ),
                             ),
                           ),
                           VerticalDivider(
@@ -546,6 +568,17 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                       if (mounted) Navigator.of(context).pop();
                     },
                   ),
+                if (!isEdit)
+                  CreateFreebieScreen(
+                    embedded: true,
+                    promotionType: _promotionType,
+                    onPromotionTypeChanged: (value) {
+                      setState(() => _promotionType = value);
+                    },
+                    onCreated: () {
+                      if (mounted) Navigator.of(context).pop();
+                    },
+                  ),
               ],
             ),
           ),
@@ -558,10 +591,50 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _sectionCard(
+          context,
+          icon: Icons.visibility_outlined,
+          title: 'Promotion Channel',
+          children: [
+            RdxDropdown<String>(
+              label: 'Show On *',
+              value: audience.name,
+              items: const ['app', 'pos'],
+              labelBuilder: (value) => value == 'pos' ? 'Live POS' : 'User App',
+              hint: 'Select where this coupon is available',
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  audience = PromotionAudienceX.fromString(value);
+                });
+              },
+            ),
+            SizedBox(height: context.h(16)),
+            Row(
+              children: [
+                RdxToggleButton(
+                  value: isActive,
+                  activeColor: AppColors.primary,
+                  onChanged: (value) => setState(() => isActive = value),
+                ),
+                SizedBox(width: context.w(10)),
+                Expanded(
+                  child: Text(
+                    isActive ? 'Active' : 'Inactive',
+                    style: AppTextStyles.body(context).copyWith(
+                      color: isActive ? AppColors.success : colors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
         if (!isEdit) ...[
-          _promotionTypeSection(context),
           SizedBox(height: context.h(20)),
+          _promotionTypeSection(context),
         ],
+        SizedBox(height: context.h(20)),
         _sectionCard(
           context,
           icon: Icons.local_offer_outlined,
@@ -627,6 +700,17 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                 ],
               );
             }),
+            SizedBox(height: context.h(16)),
+            RdxTextField(
+              controller: minOrderController,
+              maxLength: 8,
+              label: 'Minimum Order Value (₹) *',
+              hint: 'Enter minimum eligible order amount',
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+              ],
+            ),
           ],
         ),
         SizedBox(height: context.h(20)),
@@ -739,101 +823,60 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         SizedBox(height: context.h(20)),
         _sectionCard(
           context,
-          icon: Icons.rule_folder_outlined,
-          title: 'Usage Rules',
+          icon: Icons.confirmation_number_outlined,
+          title: 'Usage Limit (Optional)',
           children: [
-            LayoutBuilder(builder: (context, c) {
-              final stack = c.maxWidth < 420;
-              final minField = RdxTextField(
-                controller: minOrderController,
-                maxLength: 5,
-                label: 'Minimum Order Value (₹) *',
-                hint: 'Enter Amount',
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                ],
+            RdxTextField(
+              controller: usageLimitController,
+              maxLength: 5,
+              label: 'Usage Limit',
+              hint: 'Leave empty for unlimited uses',
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            ),
+          ],
+        ),
+        SizedBox(height: context.h(20)),
+        _sectionCard(
+          context,
+          icon: Icons.event_outlined,
+          title: 'Validity (Optional)',
+          children: [
+            LayoutBuilder(builder: (context, constraints) {
+              final startDateField = _optionalDateField(
+                context,
+                label: 'Start Date (Optional)',
+                date: startDate,
+                onPick: (date) => setState(() {
+                  startDate = date;
+                  if (endDate != null && endDate!.isBefore(date)) {
+                    endDate = null;
+                  }
+                }),
+                onClear: () => setState(() => startDate = null),
               );
-              final limitField = RdxTextField(
-                controller: usageLimitController,
-                maxLength: 5,
-                label: 'Usage Limit',
-                hint: 'Enter usage limit of coupon',
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
+              final endDateField = _optionalDateField(
+                context,
+                label: 'End Date (Optional)',
+                date: endDate,
+                onPick: (date) => setState(() => endDate = date),
+                onClear: () => setState(() => endDate = null),
+                firstDate: startDate ?? DateTime(2024),
               );
-              if (stack) {
+              if (constraints.maxWidth < 420) {
                 return Column(
                   children: [
-                    minField,
+                    startDateField,
                     SizedBox(height: context.h(16)),
-                    limitField,
+                    endDateField,
                   ],
                 );
               }
               return Row(
                 children: [
-                  Expanded(child: minField),
+                  Expanded(child: startDateField),
                   SizedBox(width: context.w(16)),
-                  Expanded(child: limitField),
-                ],
-              );
-            }),
-            SizedBox(height: context.h(16)),
-            LayoutBuilder(builder: (context, c) {
-              final stack = c.maxWidth < 420;
-              final startCol = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Start Date *',
-                    style: AppTextStyles.body(context)
-                        .copyWith(color: colors.textMuted),
-                  ),
-                  SizedBox(height: context.h(6)),
-                  _datePickerField(
-                    startDate,
-                    (d) => setState(() {
-                      startDate = d;
-                      if (endDate != null && endDate!.isBefore(d)) {
-                        endDate = null;
-                      }
-                    }),
-                  ),
-                ],
-              );
-              final endCol = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Expiry Date *',
-                    style: AppTextStyles.body(context)
-                        .copyWith(color: colors.textMuted),
-                  ),
-                  SizedBox(height: context.h(6)),
-                  _datePickerField(
-                    endDate,
-                    (d) => setState(() => endDate = d),
-                    firstDate: startDate ?? DateTime(2024),
-                  ),
-                ],
-              );
-              if (stack) {
-                return Column(
-                  children: [
-                    startCol,
-                    SizedBox(height: context.h(16)),
-                    endCol,
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: startCol),
-                  SizedBox(width: context.w(16)),
-                  Expanded(child: endCol),
+                  Expanded(child: endDateField),
                 ],
               );
             }),
@@ -851,7 +894,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
           RdxDropdown<String>(
             label: 'What would you like to create?',
             value: _promotionType,
-            items: const ['Coupons', 'Offers'],
+            items: const ['Coupons', 'Offers', 'Freebies'],
             labelBuilder: (value) => value,
             onChanged: (value) {
               if (value == null || value == _promotionType) return;
@@ -1021,7 +1064,9 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                 SizedBox(width: context.w(8)),
                 Text(
                   date == null ? 'Select date' : Formatters.date(date),
-                  style: AppTextStyles.body(context).copyWith(color: date == null ? colors.textMuted : colors.textPrimary),
+                  style: AppTextStyles.body(context).copyWith(
+                      color:
+                          date == null ? colors.textMuted : colors.textPrimary),
                 ),
               ],
             ),
@@ -1029,5 +1074,47 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         ),
       );
     });
+  }
+
+  Widget _optionalDateField(
+    BuildContext context, {
+    required String label,
+    required DateTime? date,
+    required ValueChanged<DateTime> onPick,
+    required VoidCallback onClear,
+    DateTime? firstDate,
+  }) {
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTextStyles.body(context).copyWith(color: colors.textMuted),
+        ),
+        SizedBox(height: context.h(6)),
+        Row(
+          children: [
+            Expanded(
+              child: _datePickerField(
+                date,
+                onPick,
+                firstDate: firstDate,
+              ),
+            ),
+            if (date != null)
+              IconButton(
+                tooltip: 'Clear date',
+                onPressed: onClear,
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: colors.textMuted,
+                  size: context.h(18),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }

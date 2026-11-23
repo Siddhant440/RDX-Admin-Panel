@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:rdx_admin/screens/auth/login_screen.dart';
-import 'package:rdx_admin/widgets/rdx_loading_screen.dart';
-
+import 'package:rdx_admin/screens/auth/rdx_loading_screen.dart';
+import 'package:rdx_admin/screens/main/main_screen.dart';
 import 'firebase_options.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
 import 'providers/auth_provider.dart';
+
+/// Lets the app navigate from outside a widget's BuildContext (e.g. on logout).
+final GlobalKey<NavigatorState> adminAppNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -115,14 +119,44 @@ class RdxAdminApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Keep the authentication provider subscribed.
-    ref.watch(authProvider);
+    final auth = ref.watch(authProvider);
+
+    // When access is lost (sign-out), close every pushed screen
+    // (detail pages, forms, dialogs) so the login screen is visible.
+    ref.listen<AuthProvider>(authProvider, (previous, next) {
+      final hadAccess = previous?.canAccessApp ?? false;
+      if (hadAccess && !next.canAccessApp) {
+        adminAppNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      }
+    });
+
+    final Widget home;
+    if (auth.canAccessApp) {
+      home = const KeyedSubtree(key: ValueKey('main'), child: MainScreen());
+    } else if (auth.isResolvingAccess && !auth.isLoading) {
+      // Existing session being verified (e.g. page reload).
+      home = const Scaffold(
+        key: ValueKey('resolving'),
+        backgroundColor: RdxLoadingScreen.backgroundColor,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: RdxLoadingScreen.primaryColor,
+          ),
+        ),
+      );
+    } else {
+      home = const KeyedSubtree(key: ValueKey('login'), child: LoginScreen());
+    }
 
     return MaterialApp(
       title: 'RDX Admin',
+      navigatorKey: adminAppNavigatorKey,
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
-      home: const LoginScreen(),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        child: home,
+      ),
       onGenerateRoute: AppRoutes.generateRoute,
     );
   }
