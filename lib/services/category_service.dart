@@ -61,6 +61,7 @@ class CategoryService {
   Future<String> createCategory({
     required String name,
     List<String> subcategoryNames = const [],
+    MenuCategoryType menuType = MenuCategoryType.main,
   }) async {
     final trimmedName = name.trim();
 
@@ -84,6 +85,7 @@ class CategoryService {
 
     await _col.doc(categorySlug).set({
       'name': trimmedName,
+      'menu_type': menuType.name,
       'subcategories': subcategories,
       'created_at': FieldValue.serverTimestamp(),
       'updated_at': FieldValue.serverTimestamp(),
@@ -99,6 +101,7 @@ class CategoryService {
 
     await _col.doc(category.id).update({
       'name': category.name,
+      'menu_type': category.menuType.name,
       'subcategories': category.subcategories.map((s) => s.toMap()).toList(),
       'updated_at': FieldValue.serverTimestamp(),
     });

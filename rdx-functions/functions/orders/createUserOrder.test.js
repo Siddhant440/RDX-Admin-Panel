@@ -328,6 +328,74 @@ test("configured extras match the most specific selected scope", () => {
   );
 });
 
+test("served-with targets match selected categories, subcategories, and items", () => {
+  const extraProduct = {
+    id: "fries",
+    name: "Fries",
+    served_with_targets: [
+      {
+        type: "category",
+        category_id: "starters",
+        category: "Starters",
+      },
+      {
+        type: "category",
+        category_id: "mains",
+        category: "Mains",
+      },
+      {
+        type: "subcategory",
+        category_id: "desserts",
+        category: "Desserts",
+        subcategory_id: "cakes",
+        subcategory: "Cakes",
+      },
+      {
+        type: "item",
+        category_id: "drinks",
+        category: "Drinks",
+        item_id: "cola",
+        item: "Cola",
+      },
+    ],
+  };
+  const scopeFor = (baseProduct) =>
+    getExtraScope({ baseProduct, extraProduct });
+
+  assert.equal(isExtraProduct(extraProduct), true);
+  assert.equal(
+    scopeFor({
+      primary_category_id: "starters",
+      category: "Starters",
+    }),
+    "category"
+  );
+  assert.equal(
+    scopeFor({
+      primary_category_id: "desserts",
+      category: "Desserts",
+      sub_category_id: "cakes",
+      sub_category: "Cakes",
+    }),
+    "subcategory"
+  );
+  assert.equal(
+    scopeFor({
+      id: "cola",
+      primary_category_id: "drinks",
+      category: "Drinks",
+    }),
+    "item"
+  );
+  assert.equal(
+    scopeFor({
+      primary_category_id: "sides",
+      category: "Sides",
+    }),
+    null
+  );
+});
+
 test("cart line consumption distinguishes extras linked to different items", () => {
   assert.deepEqual(
     planCartConsumption(

@@ -78,4 +78,63 @@ void main() {
     expect(restoredData['is_available'], isTrue);
     expect(restoredData['available'], isTrue);
   });
+
+  test('round trips a side item with multiple served-with targets', () {
+    final item = MenuItemModel(
+      id: 'fries',
+      name: 'Fries',
+      description: '',
+      itemType: MenuItemType.side,
+      servedWithTargets: const [
+        ServedWithTarget(
+          type: ServedWithTargetType.category,
+          categoryId: 'burgers',
+          categoryName: 'Burgers',
+        ),
+        ServedWithTarget(
+          type: ServedWithTargetType.subcategory,
+          categoryId: 'wraps',
+          categoryName: 'Wraps',
+          subcategoryId: 'chicken-wraps',
+          subcategoryName: 'Chicken Wraps',
+        ),
+        ServedWithTarget(
+          type: ServedWithTargetType.item,
+          categoryId: 'drinks',
+          categoryName: 'Drinks',
+          itemId: 'cola',
+          itemName: 'Cola',
+        ),
+      ],
+    );
+
+    final restored = MenuItemModel.fromJson(item.toFirestore());
+
+    expect(restored.itemType, MenuItemType.side);
+    expect(restored.servedWithTargets, item.servedWithTargets);
+  });
+
+  test('treats a legacy served-with item as a side target', () {
+    final item = MenuItemModel.fromJson({
+      'id': 'fries',
+      'name': 'Fries',
+      'description': '',
+      'served_with_category_id': 'burgers',
+      'served_with_category': 'Burgers',
+      'served_with_subcategory_id': 'chicken-burgers',
+      'served_with_subcategory': 'Chicken Burgers',
+      'served_with_item_id': '__served_all__',
+    });
+
+    expect(item.itemType, MenuItemType.side);
+    expect(item.servedWithTargets, [
+      const ServedWithTarget(
+        type: ServedWithTargetType.subcategory,
+        categoryId: 'burgers',
+        categoryName: 'Burgers',
+        subcategoryId: 'chicken-burgers',
+        subcategoryName: 'Chicken Burgers',
+      ),
+    ]);
+  });
 }

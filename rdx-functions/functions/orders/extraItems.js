@@ -123,6 +123,8 @@ function selectionMatches(selection, values) {
 }
 
 function hasConfiguredSelection(product) {
+  const targets = product && product.served_with_targets;
+  if (Array.isArray(targets) && targets.length) return true;
   return ["item", "subcategory", "category"].some(
     (scope) => selected(getSelection(product, scope)).length > 0
   );
@@ -152,6 +154,78 @@ function matchesSelectedContext(extraProduct, baseProduct) {
 }
 
 function getConfiguredExtraScope(extraProduct, baseProduct) {
+  const targets =
+    extraProduct && Array.isArray(extraProduct.served_with_targets)
+      ? extraProduct.served_with_targets
+      : [];
+  if (targets.length) {
+    const categoryValues = [
+      baseProduct.primary_category_id,
+      baseProduct.primaryCategoryId,
+      baseProduct.category,
+    ];
+    const subcategoryValues = [
+      baseProduct.sub_category_id,
+      baseProduct.subCategoryId,
+      baseProduct.sub_category,
+      baseProduct.subCategory,
+      baseProduct.subcategory,
+    ];
+    const itemValues = [baseProduct.id, baseProduct.name];
+    const scopePriority = { category: 1, subcategory: 2, item: 3 };
+    let matchedScope = null;
+    for (const target of targets) {
+      if (!target || typeof target !== "object") continue;
+      const targetCategory = selected([
+        target.category_id,
+        target.category,
+      ]);
+      if (
+        targetCategory.length &&
+        !selectionMatches(targetCategory, categoryValues)
+      ) {
+        continue;
+      }
+
+      const targetSubcategory = selected([
+        target.subcategory_id,
+        target.subcategory,
+      ]);
+      if (
+        targetSubcategory.length &&
+        !selectionMatches(targetSubcategory, subcategoryValues)
+      ) {
+        continue;
+      }
+
+      switch (target.type) {
+        case "item": {
+          const item = selected([target.item_id, target.item]);
+          if (item.length && selectionMatches(item, itemValues)) {
+            matchedScope = "item";
+          }
+          break;
+        }
+        case "subcategory":
+          if (targetSubcategory.length) {
+            if (
+              !matchedScope ||
+              scopePriority[matchedScope] < scopePriority.subcategory
+            ) {
+              matchedScope = "subcategory";
+            }
+          }
+          break;
+        case "category":
+          if (targetCategory.length) {
+            if (!matchedScope) matchedScope = "category";
+          }
+          break;
+      }
+    }
+    return matchedScope;
+  }
+
   const itemSelection = selected(getSelection(extraProduct, "item"));
   if (itemSelection.length) {
     return selectionMatches(itemSelection, [baseProduct.id, baseProduct.name]) &&

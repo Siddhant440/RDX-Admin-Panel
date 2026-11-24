@@ -244,6 +244,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   // ─── Category actions ─────────────────────────────────────────────
 
   Future<void> _createCategory() async {
+    var menuType = MenuCategoryType.main;
     final created = await CategoryEntryDialog.show<CategoryModel>(
       context,
       title: 'Create Category',
@@ -254,14 +255,20 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       // One text field at a time — user can add as many subcategories as needed.
       subItemsLabel: 'Subcategories (optional)',
       subItemHintBuilder: (_) => 'Add a subcategory and press Add',
+      selectionLabel: 'Category Type',
+      selectionOptions: const ['Main', 'Side'],
+      initialSelection: _categoryTypeLabel(menuType),
+      onSelectionChanged: (value) => menuType = _categoryTypeFromLabel(value),
       onSave: (name, subNames) async {
         final id = await _categoryService.createCategory(
           name: name,
           subcategoryNames: subNames,
+          menuType: menuType,
         );
         return CategoryModel(
           id: id,
           name: name,
+          menuType: menuType,
           subcategories: [
             for (final subName in subNames)
               SubcategoryModel(id: subName, name: subName),
@@ -277,6 +284,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   }
 
   Future<void> _editCategory(CategoryModel category) async {
+    var menuType = category.menuType;
     final updated = await CategoryEntryDialog.show<CategoryModel>(
       context,
       title: 'Create Category',
@@ -288,10 +296,15 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       // One text field at a time — user can add as many subcategories as needed.
       subItemsLabel: 'Subcategories (optional)',
       subItemHintBuilder: (_) => 'Add a subcategory and press Add',
+      selectionLabel: 'Category Type',
+      selectionOptions: const ['Main', 'Side'],
+      initialSelection: _categoryTypeLabel(menuType),
+      onSelectionChanged: (value) => menuType = _categoryTypeFromLabel(value),
       onSave: (name, subNames) async {
         final updated = CategoryModel(
           id: category.id,
           name: name,
+          menuType: menuType,
           subcategories: [
             for (final subName in subNames)
               SubcategoryModel(
@@ -327,7 +340,8 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
             : [
                 Text(
                   '${category.subcategories.length} subcategor${category.subcategories.length == 1 ? 'y' : 'ies'}',
-                  style: AppTextStyles.body(context).copyWith(color: AppColors.of(context).textSecondary,
+                  style: AppTextStyles.body(context).copyWith(
+                    color: AppColors.of(context).textSecondary,
                   ),
                 ),
               ],
@@ -705,7 +719,8 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
         ),
         child: Text(
           label,
-          style: AppTextStyles.bodySemi(context).copyWith(color: selected ? AppColors.white : colors.textPrimary),
+          style: AppTextStyles.bodySemi(context)
+              .copyWith(color: selected ? AppColors.white : colors.textPrimary),
         ),
       ),
     );
@@ -750,9 +765,58 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     BuildContext context,
     AppColorScheme colors,
   ) {
-    return _categories.isEmpty
-        ? const EmptyState(message: 'No categories yet.')
-        : _categoryTable(context, colors);
+    if (_categories.isEmpty) {
+      return const EmptyState(message: 'No categories yet.');
+    }
+
+    return ListView(
+      children: [
+        _categoryTypeTable(
+          context,
+          colors,
+          MenuCategoryType.main,
+          'Main Categories',
+        ),
+        SizedBox(height: context.h(18)),
+        _categoryTypeTable(
+          context,
+          colors,
+          MenuCategoryType.side,
+          'Side Categories',
+        ),
+      ],
+    );
+  }
+
+  Widget _categoryTypeTable(
+    BuildContext context,
+    AppColorScheme colors,
+    MenuCategoryType menuType,
+    String title,
+  ) {
+    final categories =
+        _categories.where((category) => category.menuType == menuType).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: AppTextStyles.bodyLargeSemi(context)),
+        SizedBox(height: context.h(8)),
+        if (categories.isEmpty)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: context.h(14)),
+            child: Text(
+              'No ${menuType.name} categories yet.',
+              style:
+                  AppTextStyles.body(context).copyWith(color: colors.textMuted),
+            ),
+          )
+        else
+          SizedBox(
+            height: context.h(280),
+            child: _categoryTable(context, colors, categories),
+          ),
+      ],
+    );
   }
 
   /// Case-insensitive alphabetical sort for named entities.
@@ -781,11 +845,16 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     return lines.join('\n');
   }
 
-  Widget _categoryTable(BuildContext context, AppColorScheme colors) {
+  Widget _categoryTable(
+    BuildContext context,
+    AppColorScheme colors,
+    List<CategoryModel> categories,
+  ) {
     return RdxTable(
       columns: [
         RdxTableColumn(title: 'Category', minWidth: context.w(180), flex: 2),
-        RdxTableColumn(title: 'Subcategories', minWidth: context.w(200), flex: 3),
+        RdxTableColumn(
+            title: 'Subcategories', minWidth: context.w(200), flex: 3),
         RdxTableColumn(
           title: 'Actions',
           minWidth: context.w(90),
@@ -793,7 +862,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
         ),
       ],
       rows: [
-        for (final category in _categories)
+        for (final category in categories)
           [
             Text(category.name, style: AppTextStyles.body(context)),
             Text(
@@ -812,6 +881,12 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     );
   }
 
+  String _categoryTypeLabel(MenuCategoryType type) =>
+      type == MenuCategoryType.main ? 'Main' : 'Side';
+
+  MenuCategoryType _categoryTypeFromLabel(String label) =>
+      label == 'Side' ? MenuCategoryType.side : MenuCategoryType.main;
+
   // ─── Preparation ────────────────────────────────────────────────────
 
   Widget _preparationSection(BuildContext context) {
@@ -823,7 +898,8 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   Widget _preparationTable(BuildContext context) {
     return RdxTable(
       columns: [
-        RdxTableColumn(title: 'Preparation Style', minWidth: context.w(220), flex: 3),
+        RdxTableColumn(
+            title: 'Preparation Style', minWidth: context.w(220), flex: 3),
         RdxTableColumn(
           title: 'Actions',
           minWidth: context.w(90),

@@ -3,6 +3,7 @@ import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/rdx_dropdown.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 
 /// Shared entry dialog for Category / Preparation / Regionality / Tag.
@@ -25,6 +26,10 @@ class CategoryEntryDialog<T> extends StatefulWidget {
   final int? maxSubItems;
   final String? subItemsLabel;
   final String Function(int index)? subItemHintBuilder;
+  final String? selectionLabel;
+  final List<String> selectionOptions;
+  final String? initialSelection;
+  final ValueChanged<String>? onSelectionChanged;
 
   /// Optional label for the primary action button (defaults to "Save").
   final String? saveButtonLabel;
@@ -43,6 +48,10 @@ class CategoryEntryDialog<T> extends StatefulWidget {
     this.maxSubItems,
     this.subItemsLabel,
     this.subItemHintBuilder,
+    this.selectionLabel,
+    this.selectionOptions = const [],
+    this.initialSelection,
+    this.onSelectionChanged,
     this.saveButtonLabel,
     required this.onSave,
   });
@@ -62,6 +71,10 @@ class CategoryEntryDialog<T> extends StatefulWidget {
     int? maxSubItems,
     String? subItemsLabel,
     String Function(int index)? subItemHintBuilder,
+    String? selectionLabel,
+    List<String> selectionOptions = const [],
+    String? initialSelection,
+    ValueChanged<String>? onSelectionChanged,
     String? saveButtonLabel,
     required Future<T> Function(String name, List<String> subNames) onSave,
   }) {
@@ -80,6 +93,10 @@ class CategoryEntryDialog<T> extends StatefulWidget {
         maxSubItems: maxSubItems,
         subItemsLabel: subItemsLabel,
         subItemHintBuilder: subItemHintBuilder,
+        selectionLabel: selectionLabel,
+        selectionOptions: selectionOptions,
+        initialSelection: initialSelection,
+        onSelectionChanged: onSelectionChanged,
         saveButtonLabel: saveButtonLabel,
         onSave: onSave,
       ),
@@ -94,6 +111,7 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
   late final TextEditingController _nameController;
   final TextEditingController _subItemController = TextEditingController();
   late final List<String> _subItems;
+  String? _selection;
   bool _saving = false;
 
   /// True when this dialog is being used for categories (sub-items UI).
@@ -105,15 +123,18 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
       widget.initialSubItems.isNotEmpty ||
       widget.maxSubItems != null;
 
+  bool get _showSelection =>
+      widget.selectionLabel != null && widget.selectionOptions.isNotEmpty;
+
   bool get _isEditing =>
       widget.initialName != null && widget.initialName!.trim().isNotEmpty;
 
-  /// Done is enabled only when the name is non-empty. When the subcategory
-  /// UI is shown, at least one subcategory chip is also required.
+  /// Typed subcategories must be added or cleared before the entry can save.
   bool get _canSubmit {
     final nameFilled = _nameController.text.trim().isNotEmpty;
-    if (!_showSubItems) return nameFilled;
-    return nameFilled && _subItems.isNotEmpty;
+    return nameFilled &&
+        _subItemController.text.trim().isEmpty &&
+        (!_showSelection || widget.selectionOptions.contains(_selection));
   }
 
   @override
@@ -123,6 +144,9 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
     _subItems = List<String>.from(
       widget.initialSubItems.map((s) => s.trim()).where((s) => s.isNotEmpty),
     );
+    _selection = widget.selectionOptions.contains(widget.initialSelection)
+        ? widget.initialSelection
+        : null;
   }
 
   @override
@@ -141,7 +165,7 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
     }
 
     if (_subItems.any((s) => s.toLowerCase() == value.toLowerCase())) {
-      _subItemController.clear();
+      setState(_subItemController.clear);
       return;
     }
 
@@ -217,6 +241,20 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
                 ),
               ],
               SizedBox(height: context.h(16)),
+              if (_showSelection) ...[
+                RdxDropdown<String>(
+                  label: widget.selectionLabel!,
+                  items: widget.selectionOptions,
+                  value: _selection,
+                  labelBuilder: (value) => value,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _selection = value);
+                    widget.onSelectionChanged?.call(value);
+                  },
+                ),
+                SizedBox(height: context.h(16)),
+              ],
               RdxTextField(
                 controller: _nameController,
                 maxLength: widget.nameMaxLength,
@@ -303,13 +341,11 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
                             label: widget.saveButtonLabel!,
                             isPrimary: true,
                             isLoading: _saving,
-                            onPressed:
-                                !_canSubmit || _saving ? null : _submit,
+                            onPressed: !_canSubmit || _saving ? null : _submit,
                           )
                         : RdxActionButton.save(
                             isLoading: _saving,
-                            onPressed:
-                                !_canSubmit || _saving ? null : _submit,
+                            onPressed: !_canSubmit || _saving ? null : _submit,
                           ),
                   ),
                 ],

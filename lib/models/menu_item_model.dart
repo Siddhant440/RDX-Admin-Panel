@@ -2,6 +2,67 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum DietaryType { veg, nonVeg, egg }
 
+enum MenuItemType { main, side }
+
+enum ServedWithTargetType { category, subcategory, item }
+
+class ServedWithTarget {
+  final ServedWithTargetType type;
+  final String categoryId;
+  final String categoryName;
+  final String subcategoryId;
+  final String subcategoryName;
+  final String itemId;
+  final String itemName;
+
+  const ServedWithTarget({
+    required this.type,
+    required this.categoryId,
+    required this.categoryName,
+    this.subcategoryId = '',
+    this.subcategoryName = '',
+    this.itemId = '',
+    this.itemName = '',
+  });
+
+  factory ServedWithTarget.fromJson(Map<String, dynamic> json) {
+    final type = ServedWithTargetType.values.firstWhere(
+      (value) => value.name == json['type']?.toString(),
+      orElse: () => ServedWithTargetType.category,
+    );
+    return ServedWithTarget(
+      type: type,
+      categoryId: json['category_id']?.toString() ?? '',
+      categoryName: json['category']?.toString() ?? '',
+      subcategoryId: json['subcategory_id']?.toString() ?? '',
+      subcategoryName: json['subcategory']?.toString() ?? '',
+      itemId: json['item_id']?.toString() ?? '',
+      itemName: json['item']?.toString() ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'type': type.name,
+        'category_id': categoryId,
+        'category': categoryName,
+        'subcategory_id': subcategoryId,
+        'subcategory': subcategoryName,
+        'item_id': itemId,
+        'item': itemName,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ServedWithTarget &&
+      other.type == type &&
+      other.categoryId == categoryId &&
+      other.subcategoryId == subcategoryId &&
+      other.itemId == itemId;
+
+  @override
+  int get hashCode => Object.hash(type, categoryId, subcategoryId, itemId);
+}
+
 /// A single size option with its own price (e.g. Small / ₹120).
 class MenuItemSize {
   final String name;
@@ -49,6 +110,9 @@ class MenuItemModel {
   final String subCategory;
   final String regionalityId;
   final String regionality;
+  final MenuItemType itemType;
+  final List<ServedWithTarget> servedWithTargets;
+
   /// Optional "served with" target: this item is a side/dip preferred with
   /// the selected category, subcategory, or specific menu item.
   /// Empty category id means not used. Subcategory/item may be `__all__`
@@ -83,6 +147,8 @@ class MenuItemModel {
     String? subCategory,
     this.regionalityId = '',
     String? regionality,
+    this.itemType = MenuItemType.main,
+    this.servedWithTargets = const [],
     this.servedWithCategoryId = '',
     String? servedWithCategory,
     this.servedWithSubcategoryId = '',
@@ -148,6 +214,8 @@ class MenuItemModel {
         subCategory: subCategory,
         regionalityId: regionalityId,
         regionality: regionality,
+        itemType: itemType,
+        servedWithTargets: servedWithTargets,
         servedWithCategoryId: servedWithCategoryId,
         servedWithCategory: servedWithCategory,
         servedWithSubcategoryId: servedWithSubcategoryId,
@@ -172,6 +240,7 @@ class MenuItemModel {
 
   factory MenuItemModel.fromJson(Map<String, dynamic> json) {
     final sizes = _sizes(json['sizes']);
+    final servedWithTargets = _servedWithTargets(json);
     final price = sizes.isEmpty
         ? _parseDouble(json['price'])
         : sizes.map((size) => size.price).reduce(
@@ -202,13 +271,13 @@ class MenuItemModel {
       subCategory: json['sub_category']?.toString() ?? '',
       regionalityId: json['regionality_id']?.toString() ?? '',
       regionality: json['regionality']?.toString() ?? '',
-      servedWithCategoryId:
-          json['served_with_category_id']?.toString() ?? '',
+      itemType: _menuItemType(json, servedWithTargets),
+      servedWithTargets: servedWithTargets,
+      servedWithCategoryId: json['served_with_category_id']?.toString() ?? '',
       servedWithCategory: json['served_with_category']?.toString() ?? '',
       servedWithSubcategoryId:
           json['served_with_subcategory_id']?.toString() ?? '',
-      servedWithSubcategory:
-          json['served_with_subcategory']?.toString() ?? '',
+      servedWithSubcategory: json['served_with_subcategory']?.toString() ?? '',
       servedWithItemId: json['served_with_item_id']?.toString() ?? '',
       servedWithItem: json['served_with_item']?.toString() ?? '',
       price: price,
@@ -238,6 +307,9 @@ class MenuItemModel {
         'sub_category': subCategory,
         'regionality_id': regionalityId,
         'regionality': regionality,
+        'item_type': itemType.name,
+        'served_with_targets':
+            servedWithTargets.map((target) => target.toJson()).toList(),
         'served_with_category_id': servedWithCategoryId,
         'served_with_category': servedWithCategory,
         'served_with_subcategory_id': servedWithSubcategoryId,
@@ -257,6 +329,83 @@ class MenuItemModel {
       if (item.name == value) return item;
     }
     return null;
+  }
+
+  static MenuItemType _menuItemType(
+    Map<String, dynamic> json,
+    List<ServedWithTarget> targets,
+  ) {
+    final savedType = json['item_type']?.toString();
+    for (final type in MenuItemType.values) {
+      if (type.name == savedType) return type;
+    }
+    final hasLegacyTarget =
+        (json['served_with_category_id']?.toString() ?? '').isNotEmpty;
+    return targets.isNotEmpty || hasLegacyTarget
+        ? MenuItemType.side
+        : MenuItemType.main;
+  }
+
+  static List<ServedWithTarget> _servedWithTargets(
+    Map<String, dynamic> json,
+  ) {
+    final rawTargets = json['served_with_targets'];
+    if (rawTargets is List) {
+      final targets = rawTargets
+          .whereType<Map>()
+          .map((target) =>
+              ServedWithTarget.fromJson(Map<String, dynamic>.from(target)))
+          .toList();
+      if (targets.isNotEmpty) return targets;
+    }
+
+    final categoryId = json['served_with_category_id']?.toString() ?? '';
+    if (categoryId.isEmpty) return const [];
+    final subcategoryId = json['served_with_subcategory_id']?.toString() ?? '';
+    final itemId = json['served_with_item_id']?.toString() ?? '';
+    final categoryName = json['served_with_category']?.toString() ?? '';
+    final subcategoryName = json['served_with_subcategory']?.toString() ?? '';
+    final itemName = json['served_with_item']?.toString() ?? '';
+    const all = '__served_all__';
+    const none = '__served_none__';
+
+    if (itemId.isNotEmpty && itemId != all && itemId != none) {
+      return [
+        ServedWithTarget(
+          type: ServedWithTargetType.item,
+          categoryId: categoryId,
+          categoryName: categoryName,
+          subcategoryId: subcategoryId == all || subcategoryId == none
+              ? ''
+              : subcategoryId,
+          subcategoryName: subcategoryId == all || subcategoryId == none
+              ? ''
+              : subcategoryName,
+          itemId: itemId,
+          itemName: itemName,
+        ),
+      ];
+    }
+    if (subcategoryId.isNotEmpty &&
+        subcategoryId != all &&
+        subcategoryId != none) {
+      return [
+        ServedWithTarget(
+          type: ServedWithTargetType.subcategory,
+          categoryId: categoryId,
+          categoryName: categoryName,
+          subcategoryId: subcategoryId,
+          subcategoryName: subcategoryName,
+        ),
+      ];
+    }
+    return [
+      ServedWithTarget(
+        type: ServedWithTargetType.category,
+        categoryId: categoryId,
+        categoryName: categoryName,
+      ),
+    ];
   }
 
   static double _parseDouble(dynamic value) {

@@ -227,6 +227,8 @@ class MenuProvider extends ChangeNotifier {
         first.subCategory != second.subCategory ||
         first.regionalityId != second.regionalityId ||
         first.regionality != second.regionality ||
+        first.itemType != second.itemType ||
+        !listEquals(first.servedWithTargets, second.servedWithTargets) ||
         first.servedWithCategoryId != second.servedWithCategoryId ||
         first.servedWithCategory != second.servedWithCategory ||
         first.servedWithSubcategoryId != second.servedWithSubcategoryId ||
@@ -254,6 +256,7 @@ class MenuProvider extends ChangeNotifier {
   bool _sameCategory(CategoryModel first, CategoryModel second) {
     if (first.id != second.id ||
         first.name != second.name ||
+        first.menuType != second.menuType ||
         first.subcategories.length != second.subcategories.length) {
       return false;
     }

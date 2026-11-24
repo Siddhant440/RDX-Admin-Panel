@@ -23,6 +23,7 @@ import '../../services/tag_service.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
+import '../../widgets/reusable_widgets/rdx_multi_select_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
 import '../../widgets/buttons/rdx_toggle_button.dart';
 
@@ -51,12 +52,6 @@ const String _kCreatePreparationValue = '__create_preparation__';
 /// Local-only ID for a preparation style typed but not yet persisted —
 /// same deferred-creation contract as [_kPendingRegionalityId].
 const String _kPendingPreparationId = '__pending_preparation__';
-
-/// Sentinel for "Served With" dropdowns: no selection (optional section).
-const String _kServedWithNone = '__served_none__';
-
-/// Sentinel for "Served With" subcategory/item: every entry under the parent.
-const String _kServedWithAll = '__served_all__';
 
 class CreateMenuScreen extends ConsumerStatefulWidget {
   final String? itemId;
@@ -94,12 +89,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   bool _showOnMobileApp = true;
   bool _loading = false;
 
-  /// Optional "Served With" — this item as a side/dip for a target dish.
-  /// Defaults to [_kServedWithNone]. Choosing a category sets sub + item
-  /// to [_kServedWithAll]; choosing a subcategory sets item to All.
-  String _servedWithCategory = _kServedWithNone;
-  String _servedWithSubcategory = _kServedWithNone;
-  String _servedWithItem = _kServedWithNone;
+  MenuItemType _itemType = MenuItemType.main;
+  final Set<ServedWithTarget> _servedWithTargets = {};
 
   final _categoryService = CategoryService();
   List<CategoryModel> _categories = [];
@@ -142,6 +133,16 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
 
   bool get _editing => widget.itemId != null;
 
+  MenuCategoryType get _menuCategoryType => _itemType == MenuItemType.main
+      ? MenuCategoryType.main
+      : MenuCategoryType.side;
+
+  List<CategoryModel> get _itemCategoryOptions => _categories
+      .where((category) =>
+          category.menuType == _menuCategoryType ||
+          category.id == _primaryCategory)
+      .toList();
+
   List<SubcategoryModel> get _subcategories {
     if (_primaryCategory == null) return [];
     final category =
@@ -150,52 +151,113 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     return _sortedByName(category.first.subcategories, (s) => s.name);
   }
 
-  List<SubcategoryModel> get _servedWithSubcategories {
-    if (_servedWithCategory == _kServedWithNone) return [];
-    final category =
-        _categories.where((item) => item.id == _servedWithCategory).toList();
-    if (category.isEmpty) return [];
-    return _sortedByName(category.first.subcategories, (s) => s.name);
+  List<ServedWithTarget> get _servedWithCategoryOptions => _categories
+      .where((category) => category.menuType == MenuCategoryType.main)
+      .map(
+        (category) => ServedWithTarget(
+          type: ServedWithTargetType.category,
+          categoryId: category.id,
+          categoryName: category.name,
+        ),
+      )
+      .toList();
+
+  List<ServedWithTarget> get _servedWithSubcategoryOptions {
+    final selectedCategories = _servedWithTargets
+        .where((target) => target.type == ServedWithTargetType.category)
+        .map((target) => target.categoryId)
+        .toSet();
+    return _sortedByName([
+      for (final category in _categories.where(
+        (category) => selectedCategories.contains(category.id),
+      ))
+        for (final subcategory in category.subcategories)
+          ServedWithTarget(
+            type: ServedWithTargetType.subcategory,
+            categoryId: category.id,
+            categoryName: category.name,
+            subcategoryId: subcategory.id,
+            subcategoryName: subcategory.name,
+          ),
+    ], (target) => target.subcategoryName);
   }
 
-  /// Menu items eligible as "Served With" targets for the current cascade.
-  ///
-  /// Matches category/subcategory by document id *or* denormalized name so
-  /// older menu items (and items nested under a subcategory) still appear.
-  List<MenuItemModel> _servedWithItemOptions(List<MenuItemModel> allItems) {
-    if (_servedWithCategory == _kServedWithNone) return const [];
-    final selfId = widget.itemId;
-    final categoryName =
-        _servedWithCategoryLabel(_servedWithCategory).trim().toLowerCase();
-    final filterBySub = _servedWithSubcategory != _kServedWithNone &&
-        _servedWithSubcategory != _kServedWithAll;
-    final subcategoryName = filterBySub
-        ? _servedWithSubcategoryLabel(_servedWithSubcategory)
-            .trim()
-            .toLowerCase()
-        : '';
+  List<ServedWithTarget> _servedWithItemOptions(
+    List<MenuItemModel> allItems,
+  ) {
+    final selectedCategories = _servedWithTargets
+        .where((target) => target.type == ServedWithTargetType.category)
+        .map((target) => target.categoryId)
+        .toSet();
+    if (selectedCategories.isEmpty) return const [];
 
+    final categoriesById = {
+      for (final category in _categories) category.id: category,
+    };
     return _sortedByName(
       allItems.where((item) {
-        if (selfId != null && item.id == selfId) return false;
-
-        final itemCatId = item.primaryCategoryId.trim();
-        final itemCatName = item.category.trim().toLowerCase();
-        final matchesCategory = itemCatId == _servedWithCategory ||
-            (categoryName.isNotEmpty && itemCatName == categoryName);
-        if (!matchesCategory) return false;
-
-        // Category-level (or All): include every item in the category,
-        // whether or not it has a subcategory.
-        if (!filterBySub) return true;
-
-        final itemSubId = item.subCategoryId.trim();
-        final itemSubName = item.subCategory.trim().toLowerCase();
-        return itemSubId == _servedWithSubcategory ||
-            (subcategoryName.isNotEmpty && itemSubName == subcategoryName);
+        if (item.id == widget.itemId || item.itemType != MenuItemType.main) {
+          return false;
+        }
+        final categoryId = item.primaryCategoryId.trim();
+        if (selectedCategories.contains(categoryId)) return true;
+        final itemCategory = item.category.trim().toLowerCase();
+        return selectedCategories.any(
+          (id) => categoriesById[id]?.name.trim().toLowerCase() == itemCategory,
+        );
+      }).map((item) {
+        final category = categoriesById[item.primaryCategoryId];
+        final matchedCategory = category ??
+            _categories.firstWhere(
+              (candidate) =>
+                  candidate.name.trim().toLowerCase() ==
+                  item.category.trim().toLowerCase(),
+              orElse: () => const CategoryModel(id: '', name: ''),
+            );
+        final subcategory = matchedCategory.subcategories
+            .where((value) =>
+                value.id == item.subCategoryId ||
+                value.name.trim().toLowerCase() ==
+                    item.subCategory.trim().toLowerCase())
+            .toList();
+        return ServedWithTarget(
+          type: ServedWithTargetType.item,
+          categoryId: matchedCategory.id,
+          categoryName: matchedCategory.name,
+          subcategoryId: subcategory.isEmpty ? '' : subcategory.first.id,
+          subcategoryName: subcategory.isEmpty ? '' : subcategory.first.name,
+          itemId: item.id,
+          itemName: item.name,
+        );
       }),
-      (item) => item.name,
+      (target) => target.itemName,
     );
+  }
+
+  List<ServedWithTarget> get _selectedServedWithTargets {
+    if (_itemType != MenuItemType.side) return const [];
+    return _servedWithTargets.toList();
+  }
+
+  void _updateServedWithCategories(List<ServedWithTarget> selected) {
+    final categoryIds = selected.map((target) => target.categoryId).toSet();
+    setState(() {
+      _servedWithTargets
+        ..removeWhere((target) =>
+            target.type == ServedWithTargetType.category ||
+            !categoryIds.contains(target.categoryId))
+        ..addAll(selected);
+    });
+  }
+
+  void _updateServedWithTargets(
+    ServedWithTargetType type,
+    List<ServedWithTarget> selected,
+  ) {
+    setState(() {
+      _servedWithTargets.removeWhere((target) => target.type == type);
+      _servedWithTargets.addAll(selected);
+    });
   }
 
   /// Case-insensitive alphabetical sort for named entities.
@@ -228,21 +290,18 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                       .any((subcategory) => subcategory.id == _subcategory))) {
             _subcategory = null;
           }
-          // Keep Served With cascade valid if categories change.
-          if (_servedWithCategory != _kServedWithNone &&
-              !_categories.any((c) => c.id == _servedWithCategory)) {
-            _servedWithCategory = _kServedWithNone;
-            _servedWithSubcategory = _kServedWithNone;
-            _servedWithItem = _kServedWithNone;
-          } else if (_servedWithSubcategory != _kServedWithNone &&
-              _servedWithSubcategory != _kServedWithAll &&
-              !_categories
-                  .where((c) => c.id == _servedWithCategory)
-                  .any((c) => c.subcategories
-                      .any((s) => s.id == _servedWithSubcategory))) {
-            _servedWithSubcategory = _kServedWithAll;
-            _servedWithItem = _kServedWithAll;
-          }
+          _servedWithTargets.removeWhere((target) {
+            final category = _categories
+                .where((item) => item.id == target.categoryId)
+                .toList();
+            if (category.isEmpty ||
+                category.first.menuType != MenuCategoryType.main) {
+              return true;
+            }
+            return target.type == ServedWithTargetType.subcategory &&
+                !category.first.subcategories
+                    .any((item) => item.id == target.subcategoryId);
+          });
         });
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -294,10 +353,12 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
         final id = await _categoryService.createCategory(
           name: name,
           subcategoryNames: subNames,
+          menuType: _menuCategoryType,
         );
         return CategoryModel(
           id: id,
           name: name,
+          menuType: _menuCategoryType,
           subcategories: [
             for (final subName in subNames)
               SubcategoryModel(id: subName, name: subName),
@@ -352,6 +413,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
         final updated = CategoryModel(
           id: category.id,
           name: category.name,
+          menuType: category.menuType,
           subcategories: [...category.subcategories, newSub],
         );
         await _categoryService.updateCategory(updated);
@@ -367,6 +429,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
             CategoryModel(
               id: item.id,
               name: item.name,
+              menuType: item.menuType,
               subcategories: _sortedByName(
                 [...item.subcategories, created],
                 (s) => s.name,
@@ -543,10 +606,31 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     });
   }
 
+  void _setItemType(MenuItemType value) {
+    setState(() {
+      _itemType = value;
+      if (value == MenuItemType.side) {
+        _hasSizes = false;
+      }
+      if (value == MenuItemType.main) {
+        _servedWithTargets.clear();
+      }
+
+      final selectedCategory = _categories
+          .where((category) => category.id == _primaryCategory)
+          .toList();
+      if (selectedCategory.isNotEmpty &&
+          selectedCategory.first.menuType != _menuCategoryType) {
+        _primaryCategory = null;
+        _subcategory = null;
+      }
+    });
+  }
+
   MenuItemModel get _previewItem {
     final sizes = _hasSizes ? _currentSizes : const <MenuItemSize>[];
     final price = _resolvedPrice;
-    final served = _resolvedServedWith();
+    final served = _legacyServedWith();
 
     return MenuItemModel(
       id: widget.itemId ?? 'preview',
@@ -569,6 +653,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       subCategory: _subcategory == null ? '' : _categoryLabel(_subcategory!),
       regionalityId: _regionality ?? '',
       regionality: _regionalityLabel(_regionality),
+      itemType: _itemType,
+      servedWithTargets: _selectedServedWithTargets,
       servedWithCategoryId: served.categoryId,
       servedWithCategory: served.categoryName,
       servedWithSubcategoryId: served.subcategoryId,
@@ -583,8 +669,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     );
   }
 
-  /// Resolves the optional Served With cascade into Firestore-ready ids/names.
-  /// Empty category means the section is unused.
   ({
     String categoryId,
     String categoryName,
@@ -592,8 +676,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     String subcategoryName,
     String itemId,
     String itemName,
-  }) _resolvedServedWith() {
-    if (_servedWithCategory == _kServedWithNone) {
+  }) _legacyServedWith() {
+    final targets = _selectedServedWithTargets;
+    if (targets.isEmpty) {
       return (
         categoryId: '',
         categoryName: '',
@@ -604,22 +689,17 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       );
     }
 
-    final categoryName = _servedWithCategoryLabel(_servedWithCategory);
-    final subcategoryId = _servedWithSubcategory == _kServedWithNone
-        ? ''
-        : _servedWithSubcategory;
-    final subcategoryName = _servedWithSubcategoryLabel(_servedWithSubcategory);
-    final itemId =
-        _servedWithItem == _kServedWithNone ? '' : _servedWithItem;
-    final itemName = _servedWithItemLabel(_servedWithItem);
+    final target = targets.first;
+    final hasSubcategory = target.subcategoryId.isNotEmpty;
+    final hasItem = target.type == ServedWithTargetType.item;
 
     return (
-      categoryId: _servedWithCategory,
-      categoryName: categoryName,
-      subcategoryId: subcategoryId,
-      subcategoryName: subcategoryName,
-      itemId: itemId,
-      itemName: itemName,
+      categoryId: target.categoryId,
+      categoryName: target.categoryName,
+      subcategoryId: hasSubcategory ? target.subcategoryId : '__served_all__',
+      subcategoryName: hasSubcategory ? target.subcategoryName : 'All',
+      itemId: hasItem ? target.itemId : '__served_all__',
+      itemName: hasItem ? target.itemName : 'All',
     );
   }
 
@@ -631,7 +711,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     _loadRegionalities();
     _loadPreparations();
     _loadCustomTags();
-    // Needed for the optional "Served With" item dropdown.
+    // Load menu items for the Served With item selector.
     ref.read(menuProvider).load();
     if (_editing) _load();
   }
@@ -663,16 +743,10 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       _available = item.available;
       _showOnMobileApp = item.showOnMobileApp;
 
-      // Served With (optional side/dip target)
-      _servedWithCategory = item.servedWithCategoryId.isEmpty
-          ? _kServedWithNone
-          : item.servedWithCategoryId;
-      _servedWithSubcategory = item.servedWithSubcategoryId.isEmpty
-          ? _kServedWithNone
-          : item.servedWithSubcategoryId;
-      _servedWithItem = item.servedWithItemId.isEmpty
-          ? _kServedWithNone
-          : item.servedWithItemId;
+      _itemType = item.itemType;
+      _servedWithTargets
+        ..clear()
+        ..addAll(item.servedWithTargets);
 
       // Size-based pricing
       for (final c in _sizeNameControllers) {
@@ -683,7 +757,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       }
       _sizeNameControllers.clear();
       _sizePriceControllers.clear();
-      if (item.sizes.isNotEmpty) {
+      if (item.sizes.isNotEmpty && item.itemType == MenuItemType.main) {
         _hasSizes = true;
         for (final s in item.sizes.take(_maxSizes)) {
           _sizeNameControllers.add(TextEditingController(text: s.name));
@@ -769,6 +843,13 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       return;
     }
 
+    if (_itemType == MenuItemType.side && _selectedServedWithTargets.isEmpty) {
+      await _showErrorDialog(
+        'Please select at least one Served With category, subcategory, or Main item.',
+      );
+      return;
+    }
+
     setState(() {
       _loading = true;
     });
@@ -834,7 +915,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       }
     }
 
-    final served = _resolvedServedWith();
+    final served = _legacyServedWith();
     final item = MenuItemModel(
       id: widget.itemId ?? '',
       name: _name.text.trim(),
@@ -855,6 +936,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       subCategory: _subcategory == null ? '' : _categoryLabel(_subcategory!),
       regionalityId: regionalityId,
       regionality: regionalityName,
+      itemType: _itemType,
+      servedWithTargets: _selectedServedWithTargets,
       servedWithCategoryId: served.categoryId,
       servedWithCategory: served.categoryName,
       servedWithSubcategoryId: served.subcategoryId,
@@ -1007,11 +1090,11 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                                           children: [
                                             Text(
                                               'Preview',
-                                              style:
-                                                  AppTextStyles.bodyLargeSemi(context)
-                                                      .copyWith(
-                                                          color: colors
-                                                              .textPrimary),
+                                              style: AppTextStyles
+                                                      .bodyLargeSemi(context)
+                                                  .copyWith(
+                                                      color:
+                                                          colors.textPrimary),
                                             ),
                                             SizedBox(height: context.h(10)),
                                             preview,
@@ -1068,6 +1151,18 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
         children: [
           _panel(context, colors, 'Basic Information',
               Icons.description_outlined, [
+            _dropdown<MenuItemType>(
+              'Served As',
+              _itemType,
+              MenuItemType.values,
+              (value) {
+                if (value == null) return;
+                _setItemType(value);
+              },
+              (type) => type == MenuItemType.main ? 'Main' : 'Side',
+              required: true,
+            ),
+            SizedBox(height: context.h(15)),
             LayoutBuilder(builder: (context, c) {
               final stack = c.maxWidth < 400;
               final nameField = RdxTextField(
@@ -1109,95 +1204,93 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                 Expanded(flex: 2, child: priceField),
               ]);
             }),
-            SizedBox(height: context.h(15)),
-
-            // ── Size-based pricing toggle ─────────────────────────
-            Row(
-              children: [
-                Expanded(
-                  child: _switch(
-                    context,
-                    colors,
-                    'Sizes',
-                    _hasSizes,
-                    _setHasSizes,
-                  ),
-                ),
-                if (_hasSizes)
-                  Text(
-                    '${_sizeNameControllers.length}/$_maxSizes',
-                    style: AppTextStyles.bodySmall(context)
-                        .copyWith(color: colors.textMuted),
-                  ),
-              ],
-            ),
-            if (_hasSizes) ...[
-              SizedBox(height: context.h(12)),
-              // Size rows are packed tightly (small gap only) so adding
-              // more sizes doesn't visually "spread out" the form.
-              for (var i = 0; i < _sizeNameControllers.length; i++)
-                Padding(
-                  padding: EdgeInsets.only(
-                    bottom: context.h(3),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: RdxTextField(
-                          controller: _sizeNameControllers[i],
-                          maxLength: 20,
-                          label: i == 0 ? 'Size *' : '',
-                          hint: 'Enter Size',
-                          textCapitalization: TextCapitalization.sentences,
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                      SizedBox(width: context.w(10)),
-                      Expanded(
-                        flex: 2,
-                        child: RdxTextField(
-                          controller: _sizePriceControllers[i],
-                          maxLength: 4,
-                          label: i == 0 ? 'Price *' : '',
-                          hint: 'Price',
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          textCapitalization: TextCapitalization.none,
-                          prefixText: '₹',
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              SizedBox(height: context.h(4)),
+            if (_itemType == MenuItemType.main) ...[
+              SizedBox(height: context.h(15)),
               Row(
                 children: [
-                  RdxActionButton(
-                    label: '−',
-                    onPressed: _sizeNameControllers.length <= 1
-                        ? null
-                        : _removeSizeRow,
-                    isPrimary: false,
-                    height: context.h(35).clamp(30.0, 35.0),
-                    minWidth: context.w(48).clamp(38.0, 48.0),
+                  Expanded(
+                    child: _switch(
+                      context,
+                      colors,
+                      'Sizes',
+                      _hasSizes,
+                      _setHasSizes,
+                    ),
                   ),
-                  SizedBox(width: context.w(8)),
-                  RdxActionButton(
-                    label: '+',
-                    enabled: _sizeNameControllers.length < _maxSizes &&
-                        _sizeNameControllers.last.text.trim().isNotEmpty &&
-                        _sizePriceControllers.last.text.trim().isNotEmpty,
-                    onPressed: _addSizeRow,
-                    isPrimary: true,
-                    height: context.h(35).clamp(30.0, 35.0),
-                    minWidth: context.w(48).clamp(38.0, 48.0),
-                  ),
+                  if (_hasSizes)
+                    Text(
+                      '${_sizeNameControllers.length}/$_maxSizes',
+                      style: AppTextStyles.bodySmall(context)
+                          .copyWith(color: colors.textMuted),
+                    ),
                 ],
               ),
+              if (_hasSizes) ...[
+                SizedBox(height: context.h(12)),
+                for (var i = 0; i < _sizeNameControllers.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: context.h(3),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: RdxTextField(
+                            controller: _sizeNameControllers[i],
+                            maxLength: 20,
+                            label: i == 0 ? 'Size *' : '',
+                            hint: 'Enter Size',
+                            textCapitalization: TextCapitalization.sentences,
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        SizedBox(width: context.w(10)),
+                        Expanded(
+                          flex: 2,
+                          child: RdxTextField(
+                            controller: _sizePriceControllers[i],
+                            maxLength: 4,
+                            label: i == 0 ? 'Price *' : '',
+                            hint: 'Price',
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            textCapitalization: TextCapitalization.none,
+                            prefixText: '₹',
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                SizedBox(height: context.h(4)),
+                Row(
+                  children: [
+                    RdxActionButton(
+                      label: '−',
+                      onPressed: _sizeNameControllers.length <= 1
+                          ? null
+                          : _removeSizeRow,
+                      isPrimary: false,
+                      height: context.h(35).clamp(30.0, 35.0),
+                      minWidth: context.w(48).clamp(38.0, 48.0),
+                    ),
+                    SizedBox(width: context.w(8)),
+                    RdxActionButton(
+                      label: '+',
+                      enabled: _sizeNameControllers.length < _maxSizes &&
+                          _sizeNameControllers.last.text.trim().isNotEmpty &&
+                          _sizePriceControllers.last.text.trim().isNotEmpty,
+                      onPressed: _addSizeRow,
+                      isPrimary: true,
+                      height: context.h(35).clamp(30.0, 35.0),
+                      minWidth: context.w(48).clamp(38.0, 48.0),
+                    ),
+                  ],
+                ),
+              ],
             ],
             SizedBox(height: context.h(15)),
 
@@ -1206,7 +1299,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
               children: [
                 Text(
                   'Ingredients',
-                  style: AppTextStyles.body(context).copyWith(color: colors.textMuted),
+                  style: AppTextStyles.body(context)
+                      .copyWith(color: colors.textMuted),
                 ),
                 const Spacer(),
                 Text(
@@ -1303,7 +1397,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   _primaryCategory,
                   [
                     _kCreateCategoryValue,
-                    ..._categories.map((item) => item.id),
+                    ..._itemCategoryOptions.map((item) => item.id),
                   ],
                   (value) {
                     if (value == _kCreateCategoryValue) {
@@ -1444,7 +1538,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                 children: [
                   Text(
                     'Tags',
-                    style: AppTextStyles.body(context).copyWith(color: colors.textMuted),
+                    style: AppTextStyles.body(context)
+                        .copyWith(color: colors.textMuted),
                   ),
                   SizedBox(width: context.w(6)),
                   InkWell(
@@ -1495,111 +1590,77 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
             ),
           ),
           SizedBox(height: context.h(16)),
-          _panel(
-            context,
-            colors,
-            'Served With',
-            Icons.restaurant_menu_outlined,
-            [
-              Text(
-                'Optional. Mark this item as a side dish or dip preferred with '
-                'a category, subcategory, or specific menu item. Leave as None '
-                'to skip.',
-                style: AppTextStyles.bodySmall(context).copyWith(color: colors.textMuted),
-              ),
-              SizedBox(height: context.h(14)),
-              Builder(builder: (context) {
-                final menuItems = ref.watch(menuProvider).items;
-                final itemOptions = _servedWithItemOptions(menuItems);
-
-                final categoryDropdown = _dropdown<String>(
-                  'Category',
-                  _servedWithCategory,
-                  [
-                    _kServedWithNone,
-                    ..._categories.map((c) => c.id),
-                  ],
-                  (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _servedWithCategory = value;
-                      if (value == _kServedWithNone) {
-                        _servedWithSubcategory = _kServedWithNone;
-                        _servedWithItem = _kServedWithNone;
-                      } else {
-                        // Whole category selected → sub + item become All.
-                        _servedWithSubcategory = _kServedWithAll;
-                        _servedWithItem = _kServedWithAll;
-                      }
-                    });
-                  },
-                  _servedWithCategoryLabel,
+          if (_itemType == MenuItemType.side)
+            _panel(
+              context,
+              colors,
+              'Served With *',
+              Icons.restaurant_menu_outlined,
+              [
+                Text(
+                  'Required. Choose at least one category, subcategory, or '
+                  'Main menu item this side should be served with.',
+                  style: AppTextStyles.bodySmall(context)
+                      .copyWith(color: colors.textMuted),
+                ),
+                SizedBox(height: context.h(14)),
+                RdxMultiDropdown<ServedWithTarget>(
+                  label: 'Categories',
+                  items: _servedWithCategoryOptions,
+                  value: _selectedServedWithTargets
+                      .where((target) =>
+                          target.type == ServedWithTargetType.category)
+                      .toList(),
+                  labelBuilder: _servedWithTargetLabel,
+                  onChanged: _updateServedWithCategories,
                   searchable: true,
+                  searchHint: 'Search categories...',
                   hint: _categoriesLoading
                       ? 'Loading categories...'
-                      : 'None',
-                );
-
-                final subcategoryDropdown = _dropdown<String>(
-                  'Subcategory',
-                  _servedWithSubcategory,
-                  [
-                    _kServedWithNone,
-                    if (_servedWithCategory != _kServedWithNone)
-                      _kServedWithAll,
-                    ..._servedWithSubcategories.map((s) => s.id),
-                  ],
-                  (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _servedWithSubcategory = value;
-                      if (value == _kServedWithNone) {
-                        _servedWithItem = _kServedWithNone;
-                      } else {
-                        // Subcategory (or All) chosen → item becomes All.
-                        _servedWithItem = _kServedWithAll;
-                      }
-                    });
-                  },
-                  _servedWithSubcategoryLabel,
+                      : 'Select categories',
+                ),
+                SizedBox(height: context.h(14)),
+                RdxMultiDropdown<ServedWithTarget>(
+                  label: 'Subcategories',
+                  items: _servedWithSubcategoryOptions,
+                  value: _selectedServedWithTargets
+                      .where((target) =>
+                          target.type == ServedWithTargetType.subcategory)
+                      .toList(),
+                  labelBuilder: _servedWithTargetLabel,
+                  onChanged: (selected) => _updateServedWithTargets(
+                    ServedWithTargetType.subcategory,
+                    selected,
+                  ),
+                  enabled: _servedWithSubcategoryOptions.isNotEmpty,
                   searchable: true,
-                  hint: _servedWithCategory == _kServedWithNone
-                      ? 'Select a category first'
-                      : 'None / All',
-                );
-
-                final itemDropdown = _dropdown<String>(
-                  'Item',
-                  _servedWithItem,
-                  [
-                    _kServedWithNone,
-                    if (_servedWithCategory != _kServedWithNone)
-                      _kServedWithAll,
-                    ...itemOptions.map((i) => i.id),
-                  ],
-                  (value) {
-                    if (value == null) return;
-                    setState(() => _servedWithItem = value);
-                  },
-                  (id) => _servedWithItemLabel(id, itemOptions),
-                  searchable: true,
-                  hint: _servedWithCategory == _kServedWithNone
-                      ? 'Select a category first'
-                      : 'None / All / specific item',
-                );
-
-                return Column(
-                  children: [
-                    categoryDropdown,
-                    SizedBox(height: context.h(14)),
-                    subcategoryDropdown,
-                    SizedBox(height: context.h(14)),
-                    itemDropdown,
-                  ],
-                );
-              }),
-            ],
-          ),
+                  searchHint: 'Search subcategories...',
+                  hint: 'Select categories first',
+                ),
+                SizedBox(height: context.h(14)),
+                Builder(builder: (context) {
+                  final itemOptions =
+                      _servedWithItemOptions(ref.watch(menuProvider).items);
+                  return RdxMultiDropdown<ServedWithTarget>(
+                    label: 'Menu Items',
+                    items: itemOptions,
+                    value: _selectedServedWithTargets
+                        .where((target) =>
+                            target.type == ServedWithTargetType.item)
+                        .toList(),
+                    labelBuilder: _servedWithTargetLabel,
+                    onChanged: (selected) => _updateServedWithTargets(
+                      ServedWithTargetType.item,
+                      selected,
+                    ),
+                    enabled: itemOptions.isNotEmpty,
+                    searchable: true,
+                    searchHint: 'Search menu items...',
+                    hint: 'Select categories first',
+                  );
+                }),
+              ],
+            ),
           SizedBox(height: context.h(16)),
           _panel(context, colors, 'Display Settings',
               Icons.desktop_windows_outlined, [
@@ -1738,7 +1799,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       FilterChip(
         label: Text(
           tag,
-          style: AppTextStyles.bodySemi(context).copyWith(color: _tags.contains(tag) ? AppColors.primary : colors.textPrimary,
+          style: AppTextStyles.bodySemi(context).copyWith(
+            color: _tags.contains(tag) ? AppColors.primary : colors.textPrimary,
           ),
         ),
         selected: _tags.contains(tag),
@@ -1807,41 +1869,18 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     return match.isEmpty ? id : match.first.name;
   }
 
-
-  String _servedWithCategoryLabel(String id) {
-    if (id == _kServedWithNone) return 'None';
-    if (id == _kServedWithAll) return 'All';
-    final match = _categories.where((item) => item.id == id).toList();
-    return match.isEmpty ? id : match.first.name;
-  }
-
-  String _servedWithSubcategoryLabel(String id) {
-    if (id == _kServedWithNone) return 'None';
-    if (id == _kServedWithAll) return 'All';
-    final match =
-        _servedWithSubcategories.where((item) => item.id == id).toList();
-    if (match.isNotEmpty) return match.first.name;
-    for (final category in _categories) {
-      for (final sub in category.subcategories) {
-        if (sub.id == id) return sub.name;
-      }
+  String _servedWithTargetLabel(ServedWithTarget target) {
+    switch (target.type) {
+      case ServedWithTargetType.category:
+        return target.categoryName;
+      case ServedWithTargetType.subcategory:
+        return '${target.categoryName} > ${target.subcategoryName}';
+      case ServedWithTargetType.item:
+        final parent = target.subcategoryName.isEmpty
+            ? target.categoryName
+            : '${target.categoryName} > ${target.subcategoryName}';
+        return '$parent > ${target.itemName}';
     }
-    return id;
-  }
-
-  String _servedWithItemLabel(
-    String id, [
-    List<MenuItemModel>? options,
-  ]) {
-    if (id == _kServedWithNone) return 'None';
-    if (id == _kServedWithAll) return 'All';
-    final list = options ?? ref.read(menuProvider).items;
-    final match = list.where((item) => item.id == id).toList();
-    if (match.isNotEmpty) return match.first.name;
-    // Fall back to full list (options may be filtered by cascade).
-    final all = ref.read(menuProvider).items;
-    final any = all.where((item) => item.id == id).toList();
-    return any.isEmpty ? id : any.first.name;
   }
 
   String _titleCase(String value) => value
