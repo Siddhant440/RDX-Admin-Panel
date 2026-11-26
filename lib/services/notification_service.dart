@@ -17,13 +17,14 @@ class NotificationService {
       _db.collection('notifications');
 
   Future<List<NotificationModel>> fetchHistory() async {
-    final snap =
-        await _col.orderBy('created_at', descending: true).limit(50).get();
-
-    return snap.docs
+    final snap = await _col.where('source', isEqualTo: 'admin').get();
+    final notifications = snap.docs
         .map((doc) => NotificationModel.fromFirestore(doc))
         .where((notification) => notification.shouldShowInAdminHistory)
-        .toList();
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    return notifications;
   }
 
   Stream<List<NotificationModel>> watchAdminActivity() {

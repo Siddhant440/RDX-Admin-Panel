@@ -10,6 +10,15 @@ import '../../providers/notification_provider.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 
+enum _NotificationDateFilterOption {
+  last7Days,
+  last10Days,
+  last30Days,
+  last90Days,
+  allTime,
+  customRange,
+}
+
 class NotificationHistoryScreen extends ConsumerStatefulWidget {
   const NotificationHistoryScreen({
     super.key,
@@ -23,6 +32,9 @@ class NotificationHistoryScreen extends ConsumerStatefulWidget {
 class _NotificationHistoryScreenState
     extends ConsumerState<NotificationHistoryScreen> {
   String _statusFilter = 'All Statuses';
+  _NotificationDateFilterOption _dateFilter =
+      _NotificationDateFilterOption.last7Days;
+  DateTimeRange? _customDateRange;
 
   @override
   void initState() {
@@ -38,8 +50,10 @@ class _NotificationHistoryScreenState
     final provider = ref.watch(notificationProvider);
     final colors = AppColors.of(context);
 
+    final dateFilteredNotifications =
+        _dateFilteredNotifications(provider.history);
     final filteredNotifications = _filteredNotifications(
-      provider.history,
+      dateFilteredNotifications,
     );
 
     return Scaffold(
@@ -91,7 +105,8 @@ class _NotificationHistoryScreenState
                                 bottom: context.h(16),
                               ),
                               child: Text(
-                                'Showing ${filteredNotifications.length} of ${provider.history.length} notifications',
+                                'Showing ${filteredNotifications.length} of '
+                                '${dateFilteredNotifications.length} notifications',
                                 style: AppTextStyles.label(context)
                                     .copyWith(color: colors.textMuted),
                               ),
@@ -123,11 +138,7 @@ class _NotificationHistoryScreenState
           Row(
             children: [
               Expanded(
-                child: _filterButton(
-                  colors,
-                  'Last 7 Days',
-                  Icons.calendar_today_outlined,
-                ),
+                child: _dateFilterDropdown(),
               ),
               SizedBox(width: context.w(8)),
               Expanded(
@@ -145,11 +156,7 @@ class _NotificationHistoryScreenState
         runSpacing: context.h(8),
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          _filterButton(
-            colors,
-            'Last 7 Days',
-            Icons.calendar_today_outlined,
-          ),
+          _dateFilterDropdown(width: context.w(210)),
           _statusDropdown(colors),
         ],
       );
@@ -157,11 +164,7 @@ class _NotificationHistoryScreenState
 
     return Row(
       children: [
-        _filterButton(
-          colors,
-          'Last 7 Days',
-          Icons.calendar_today_outlined,
-        ),
+        _dateFilterDropdown(width: context.w(210)),
         SizedBox(width: context.w(8)),
         _statusDropdown(colors),
       ],
@@ -172,41 +175,177 @@ class _NotificationHistoryScreenState
   // DATE FILTER
   // ============================================================
 
-  Widget _filterButton(
-    AppColorScheme colors,
-    String text,
-    IconData icon,
-  ) {
+  Widget _dateFilterDropdown({double? width}) {
     return SizedBox(
-      height: context.h(40),
-      child: OutlinedButton.icon(
-        onPressed: () {},
-        icon: Icon(
-          icon,
-          size: context.h(15),
-          color: colors.textSecondary,
-        ),
-        label: Text(text,
-            style: AppTextStyles.body(context)
-                .copyWith(color: colors.textSecondary)),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: colors.textSecondary,
-          backgroundColor: colors.surface,
-          side: BorderSide(
-            color: colors.border,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: context.w(12),
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(context.h(7)),
-          ),
-          minimumSize: Size(0, context.h(40)),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
+      width: width,
+      child: RdxDropdown<_NotificationDateFilterOption>(
+        value: _dateFilter,
+        items: _NotificationDateFilterOption.values,
+        isDense: true,
+        width: width == null ? null : double.infinity,
+        maxMenuHeight: context.h(320),
+        labelBuilder: _dateFilterOptionLabel,
+        onChanged: (option) {
+          if (option != null) _selectDateFilter(option);
+        },
       ),
     );
   }
+
+  String _dateFilterOptionLabel(_NotificationDateFilterOption option) {
+    if (option == _NotificationDateFilterOption.customRange &&
+        _customDateRange != null) {
+      final range = _customDateRange!;
+      final start = range.start;
+      final end = range.end;
+      if (start.year == end.year) {
+        return '${_month(start.month)} ${start.day} - '
+            '${_month(end.month)} ${end.day}, ${end.year}';
+      }
+      return '${_formatDate(start)} - ${_formatDate(end)}';
+    }
+
+    return switch (option) {
+      _NotificationDateFilterOption.last7Days => 'Last 7 Days',
+      _NotificationDateFilterOption.last10Days => 'Last 10 Days',
+      _NotificationDateFilterOption.last30Days => 'Last 30 Days',
+      _NotificationDateFilterOption.last90Days => 'Last 90 Days',
+      _NotificationDateFilterOption.allTime => 'All Time',
+      _NotificationDateFilterOption.customRange => 'Custom Date Range',
+    };
+  }
+
+  Future<void> _selectDateFilter(
+    _NotificationDateFilterOption option,
+  ) async {
+    if (option == _NotificationDateFilterOption.customRange) {
+      final today = _startOfDay(DateTime.now());
+      final colors = AppColors.of(context);
+      final selectedRange = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2100),
+        initialDateRange: _customDateRange ??
+            DateTimeRange(
+              start: _addCalendarDays(today, -6),
+              end: today,
+            ),
+        helpText: 'Select notification date range',
+        confirmText: 'Apply',
+        builder: (context, child) {
+          final theme = Theme.of(context);
+          final media = MediaQuery.of(context);
+          final dialogWidth =
+              media.size.width > 784 ? 760.0 : media.size.width - 24;
+          final dialogHeight =
+              media.size.height > 584 ? 560.0 : media.size.height - 24;
+
+          return Center(
+            child: SizedBox(
+              width: dialogWidth,
+              height: dialogHeight,
+              child: MediaQuery(
+                data: media.copyWith(
+                  size: Size(dialogWidth, dialogHeight),
+                ),
+                child: Theme(
+                  data: theme.copyWith(
+                    colorScheme: theme.colorScheme.copyWith(
+                      primary: colors.primary,
+                      onPrimary: AppColors.white,
+                      surface: colors.surface,
+                      onSurface: colors.textPrimary,
+                    ),
+                    datePickerTheme: DatePickerThemeData(
+                      backgroundColor: colors.surface,
+                      surfaceTintColor: Colors.transparent,
+                      headerBackgroundColor: colors.primary,
+                      headerForegroundColor: AppColors.white,
+                      rangeSelectionBackgroundColor:
+                          colors.primary.withValues(alpha: 0.12),
+                      todayBackgroundColor: WidgetStatePropertyAll(
+                        colors.primary.withValues(alpha: 0.12),
+                      ),
+                      todayForegroundColor:
+                          WidgetStatePropertyAll(colors.primary),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(context.h(16)),
+                      ),
+                    ),
+                    dialogTheme: DialogThemeData(
+                      backgroundColor: colors.surface,
+                      surfaceTintColor: Colors.transparent,
+                      elevation: 10,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(context.h(16)),
+                      ),
+                    ),
+                  ),
+                  child: child!,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+      if (!mounted || selectedRange == null) return;
+      setState(() {
+        _dateFilter = _NotificationDateFilterOption.customRange;
+        _customDateRange = selectedRange;
+      });
+      return;
+    }
+
+    setState(() {
+      _dateFilter = option;
+      _customDateRange = null;
+    });
+  }
+
+  List<NotificationModel> _dateFilteredNotifications(
+    List<NotificationModel> notifications,
+  ) {
+    if (_dateFilter == _NotificationDateFilterOption.allTime) {
+      return notifications;
+    }
+
+    final today = _startOfDay(DateTime.now());
+    final customRange = _dateFilter == _NotificationDateFilterOption.customRange
+        ? _customDateRange
+        : null;
+    final days = switch (_dateFilter) {
+      _NotificationDateFilterOption.last7Days => 7,
+      _NotificationDateFilterOption.last10Days => 10,
+      _NotificationDateFilterOption.last30Days => 30,
+      _NotificationDateFilterOption.last90Days => 90,
+      _NotificationDateFilterOption.allTime => 0,
+      _NotificationDateFilterOption.customRange => 0,
+    };
+    if (customRange == null &&
+        _dateFilter == _NotificationDateFilterOption.customRange) {
+      return notifications;
+    }
+
+    final start = customRange == null
+        ? _addCalendarDays(today, -(days - 1))
+        : _startOfDay(customRange.start);
+    final endExclusive = customRange == null
+        ? _addCalendarDays(today, 1)
+        : _addCalendarDays(_startOfDay(customRange.end), 1);
+
+    return notifications.where((notification) {
+      final date = notification.scheduledAt ??
+          notification.sentAt ??
+          notification.createdAt;
+      return !date.isBefore(start) && date.isBefore(endExclusive);
+    }).toList(growable: false);
+  }
+
+  DateTime _startOfDay(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+
+  DateTime _addCalendarDays(DateTime date, int days) =>
+      DateTime(date.year, date.month, date.day + days);
 
   // ============================================================
   // STATUS DROPDOWN

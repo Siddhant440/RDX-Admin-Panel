@@ -51,7 +51,7 @@ void main() {
     expect(notification.toJson()['order_total'], 134.5);
   });
 
-  test('admin history excludes customer-only automatic notifications', () {
+  test('admin history includes only broadcasts sent to app users', () {
     final customerStatus = NotificationModel.fromJson({
       'id': 'customer-status-1',
       'title': 'Order Preparing',
@@ -65,6 +65,7 @@ void main() {
       'title': 'Order placed successfully',
       'message': 'A customer placed order 123.',
       'audience': 'admin',
+      'category': 'order',
       'source': 'automatic',
       'created_at': DateTime.utc(2026, 11, 20),
     });
@@ -76,9 +77,19 @@ void main() {
       'source': 'admin',
       'created_at': DateTime.utc(2026, 11, 20),
     });
+    final adminTargetedNotification = NotificationModel.fromJson({
+      'id': 'admin-targeted-1',
+      'title': 'Admin update',
+      'message': 'An admin-only notification.',
+      'audience': 'admin',
+      'category': 'broadcast',
+      'source': 'admin',
+      'created_at': DateTime.utc(2026, 11, 20),
+    });
 
     expect(customerStatus.shouldShowInAdminHistory, isFalse);
-    expect(adminOrder.shouldShowInAdminHistory, isTrue);
+    expect(adminOrder.shouldShowInAdminHistory, isFalse);
     expect(adminBroadcast.shouldShowInAdminHistory, isTrue);
+    expect(adminTargetedNotification.shouldShowInAdminHistory, isFalse);
   });
 }

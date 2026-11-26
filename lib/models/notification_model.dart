@@ -95,7 +95,9 @@ class NotificationModel {
   bool isReadBy(String uid) => readBy.contains(uid);
 
   bool get shouldShowInAdminHistory =>
-      source != 'automatic' || audience == NotificationAudience.admin;
+      source == 'admin' &&
+      audience == NotificationAudience.allApp &&
+      category == 'broadcast';
 
   NotificationModel withReadBy(String uid) {
     if (isReadBy(uid)) return this;
