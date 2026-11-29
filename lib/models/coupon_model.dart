@@ -22,16 +22,42 @@ extension PromotionAudienceX on PromotionAudience {
   }
 
   static PromotionAudience fromString(String? value) {
-    final normalized = value?.trim().toLowerCase() ?? '';
-    if (normalized == 'pos' ||
-        normalized == 'staff' ||
-        normalized == 'admin' ||
-        normalized == 'walk_in' ||
-        normalized == 'walk-in') {
+    final normalized =
+        value?.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_') ?? '';
+    if (_isLivePosLabel(normalized)) {
       return PromotionAudience.pos;
     }
     return PromotionAudience.app;
   }
+
+  static PromotionAudience fromJson(Map<String, dynamic> json) {
+    const audienceKeys = [
+      'audience',
+      'scope',
+      'target',
+      'promotion_channel',
+      'channel',
+    ];
+    for (final key in audienceKeys) {
+      final value = json[key];
+      if (value is String) {
+        final normalized =
+            value.trim().toLowerCase().replaceAll(RegExp(r'[\s-]+'), '_');
+        if (_isLivePosLabel(normalized)) return PromotionAudience.pos;
+      }
+    }
+    return PromotionAudience.app;
+  }
+
+  static bool _isLivePosLabel(String normalized) =>
+      const {
+        'pos',
+        'live_pos',
+        'staff',
+        'admin',
+        'walk_in',
+        'offline',
+      }.contains(normalized);
 }
 
 enum CouponStatus { active, inactive, scheduled, expired }
@@ -140,9 +166,7 @@ class CouponModel {
       endDate: endDate,
       status: status,
       isActive: isActive,
-      audience: PromotionAudienceX.fromString(
-        (json['audience'] ?? json['scope'] ?? json['target']).toString(),
-      ),
+      audience: PromotionAudienceX.fromJson(json),
       applicableCategories: _strings(json['applicable_categories']),
       applicableSubCategories: _strings(json['applicable_sub_categories']),
       imageUrl: _nullableString(json['image_url']),

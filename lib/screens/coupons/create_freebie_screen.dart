@@ -26,6 +26,8 @@ class CreateFreebieScreen extends ConsumerStatefulWidget {
   final bool embedded;
   final String promotionType;
   final ValueChanged<String>? onPromotionTypeChanged;
+  final PromotionAudience? sharedAudience;
+  final ValueChanged<PromotionAudience>? onAudienceChanged;
 
   const CreateFreebieScreen({
     super.key,
@@ -34,6 +36,8 @@ class CreateFreebieScreen extends ConsumerStatefulWidget {
     this.embedded = false,
     this.promotionType = 'Freebies',
     this.onPromotionTypeChanged,
+    this.sharedAudience,
+    this.onAudienceChanged,
   });
 
   @override
@@ -84,6 +88,9 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       _audience = existing.audience;
       _isActive = existing.isActive;
     }
+    if (existing == null && widget.sharedAudience != null) {
+      _audience = widget.sharedAudience!;
+    }
 
     _loadMenuItems();
     for (final controller in [_titleController, _descriptionController]) {
@@ -93,6 +100,17 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
 
   void _refreshPreview() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant CreateFreebieScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final sharedAudience = widget.sharedAudience;
+    if (sharedAudience != null &&
+        sharedAudience != oldWidget.sharedAudience &&
+        _audience != sharedAudience) {
+      _audience = sharedAudience;
+    }
   }
 
   Future<void> _loadMenuItems() async {
@@ -439,6 +457,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
                   setState(() {
                     _audience = PromotionAudienceX.fromString(value);
                   });
+                  widget.onAudienceChanged?.call(_audience);
                 }
               },
             ),

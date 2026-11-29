@@ -561,6 +561,10 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                   CreateOfferScreen(
                     embedded: true,
                     promotionType: _promotionType,
+                    sharedAudience: audience,
+                    onAudienceChanged: (value) {
+                      setState(() => audience = value);
+                    },
                     onPromotionTypeChanged: (value) {
                       setState(() => _promotionType = value);
                     },
@@ -572,6 +576,10 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                   CreateFreebieScreen(
                     embedded: true,
                     promotionType: _promotionType,
+                    sharedAudience: audience,
+                    onAudienceChanged: (value) {
+                      setState(() => audience = value);
+                    },
                     onPromotionTypeChanged: (value) {
                       setState(() => _promotionType = value);
                     },

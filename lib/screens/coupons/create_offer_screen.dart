@@ -32,6 +32,8 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
   final bool embedded;
   final String promotionType;
   final ValueChanged<String>? onPromotionTypeChanged;
+  final PromotionAudience? sharedAudience;
+  final ValueChanged<PromotionAudience>? onAudienceChanged;
 
   const CreateOfferScreen({
     super.key,
@@ -40,6 +42,8 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
     this.embedded = false,
     this.promotionType = 'Offers',
     this.onPromotionTypeChanged,
+    this.sharedAudience,
+    this.onAudienceChanged,
   });
 
   @override
@@ -200,6 +204,9 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
           existing.applicableSubCategoryId ?? _kNoneSubCategoryValue;
       _selectedItemId = existing.applicableItemId ?? _kNoneItemValue;
     }
+    if (existing == null && widget.sharedAudience != null) {
+      audience = widget.sharedAudience!;
+    }
 
     _loadCategories();
     _loadMenuItems();
@@ -219,6 +226,17 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     }
 
     discountValueController.addListener(_clampPercentage);
+  }
+
+  @override
+  void didUpdateWidget(covariant CreateOfferScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final sharedAudience = widget.sharedAudience;
+    if (sharedAudience != null &&
+        sharedAudience != oldWidget.sharedAudience &&
+        audience != sharedAudience) {
+      audience = sharedAudience;
+    }
   }
 
   void _clampPercentage() {
@@ -600,6 +618,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
                 setState(() {
                   audience = PromotionAudienceX.fromString(value);
                 });
+                widget.onAudienceChanged?.call(audience);
               },
             ),
             SizedBox(height: context.h(16)),

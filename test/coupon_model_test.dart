@@ -2,6 +2,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/models/coupon_model.dart';
 
 void main() {
+  test('normalizes Live POS audience labels from stored promotions', () {
+    expect(PromotionAudienceX.fromString('Live POS'), PromotionAudience.pos);
+    expect(PromotionAudienceX.fromString('live_pos'), PromotionAudience.pos);
+    expect(PromotionAudienceX.fromString('User App'), PromotionAudience.app);
+  });
+
+  test('reads legacy audience aliases from coupon documents', () {
+    final coupon = CouponModel.fromJson({
+      'audience': 'app',
+      'promotion_channel': 'Live POS',
+    });
+
+    expect(coupon.audience, PromotionAudience.pos);
+  });
+
+  test('keeps Live POS coupons out of the User App audience', () {
+    final posCoupon = CouponModel.fromJson({
+      'id': 'pos-coupon',
+      'code': 'LOCAL10',
+      'audience': 'Live POS',
+      'status': 'active',
+    });
+    final appCoupon = CouponModel.fromJson({
+      'id': 'app-coupon',
+      'code': 'APP10',
+      'audience': 'User App',
+      'status': 'active',
+    });
+
+    expect(posCoupon.audience, PromotionAudience.pos);
+    expect(appCoupon.audience, PromotionAudience.app);
+  });
+
   group('CouponModel', () {
     test('parses coupon fields after backend numeric type changes', () {
       final startDate = DateTime.utc(2025, 1, 1);

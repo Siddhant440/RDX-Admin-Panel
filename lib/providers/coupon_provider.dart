@@ -16,6 +16,8 @@ class CouponProvider extends ChangeNotifier {
   StreamSubscription<List<CouponModel>>? _subscription;
   bool _hasReceivedSnapshot = false;
 
+  List<CouponModel> get coupons => List.unmodifiable(_coupons);
+
   List<CouponModel> get filteredCoupons {
     if (statusFilter == null) return _coupons;
     return _coupons.where((c) => c.status == statusFilter).toList();

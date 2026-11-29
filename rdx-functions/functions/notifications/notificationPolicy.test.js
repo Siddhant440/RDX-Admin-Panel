@@ -13,6 +13,7 @@ const {
   createFcmMessage,
   isMenuItemVisible,
   isPromotionActive,
+  isLivePosPromotion,
 } = require("./notificationPolicy");
 
 test("FCM message targets the customer topic with string data values", () => {
@@ -91,6 +92,16 @@ test("promotions are sent only while their effective dates are active", () => {
     }, now),
     false
   );
+});
+
+test("Live POS promotions are not customer-app promotions", () => {
+  for (const audience of ["pos", "Live POS", "live_pos", "walk-in", "staff"]) {
+    assert.equal(isLivePosPromotion({ audience }), true);
+  }
+  assert.equal(isLivePosPromotion({ channel: "Live POS" }), true);
+  assert.equal(isLivePosPromotion({ promotion_channel: "live_pos" }), true);
+  assert.equal(isLivePosPromotion({ audience: "app" }), false);
+  assert.equal(isLivePosPromotion({}), false);
 });
 
 test("admin order notification has a stable ID and correct order details", () => {

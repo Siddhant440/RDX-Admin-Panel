@@ -71,6 +71,22 @@ void main() {
       expect(json['status'], 'inactive');
     });
 
+    test('parses Live POS labels for offers and freebies', () {
+      final offer = OfferModel.fromJson({
+        'audience': 'Live POS',
+        'offer_type': 'freebie',
+      });
+
+      expect(offer.audience, PromotionAudience.pos);
+      expect(offer.isFreebie, isTrue);
+    });
+
+    test('reads legacy channel aliases from offer documents', () {
+      final offer = OfferModel.fromJson({'channel': 'offline'});
+
+      expect(offer.audience, PromotionAudience.pos);
+    });
+
     test('keeps missing dates optional and does not retain expired status', () {
       final offer = OfferModel.fromJson({
         'id': 'offer-4',

@@ -53,8 +53,7 @@ class OfferProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await _service.createOffer(offer);
-      isLoading = false;
-      notifyListeners();
+      await load();
       return true;
     } catch (_) {
       errorMessage = 'Failed to create offer.';

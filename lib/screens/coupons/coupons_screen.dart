@@ -458,12 +458,19 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     final colors = AppColors.of(context);
     final couponState = ref.watch(couponProvider);
     final offerState = ref.watch(offerProvider);
-    final activeOfferCount = offerState.offers
+    final channelCouponsForStats =
+        _filterCouponsByAudience(couponState.coupons);
+    final channelOffersForStats =
+        _filterOffersByAudience(offerState.offers);
+    final activeCouponCount = channelCouponsForStats
+        .where((coupon) => coupon.status == CouponStatus.active)
+        .length;
+    final activeOfferCount = channelOffersForStats
         .where(
           (offer) => offer.status == CouponStatus.active && !offer.isFreebie,
         )
         .length;
-    final activeFreebieCount = offerState.offers
+    final activeFreebieCount = channelOffersForStats
         .where(
           (offer) => offer.status == CouponStatus.active && offer.isFreebie,
         )
@@ -689,7 +696,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                                 final cards = [
                                   StatCard(
                                     label: 'Active Coupons',
-                                    value: '${couponState.activeCount}',
+                                    value: '$activeCouponCount',
                                     icon: Icons.local_offer_outlined,
                                     minHeight: minHeight,
                                   ),

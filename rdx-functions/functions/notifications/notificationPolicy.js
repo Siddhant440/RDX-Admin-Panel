@@ -127,6 +127,21 @@ function isPromotionActive(data = {}, now = new Date()) {
   return (!startDate || startDate <= now) && (!endDate || endDate > now);
 }
 
+function isLivePosPromotion(data = {}) {
+  const audience = [
+    data.audience,
+    data.scope,
+    data.target,
+    data.promotion_channel,
+    data.channel,
+  ]
+    .map((value) =>
+      String(value || "").trim().toLowerCase().replace(/[\s-]+/g, "_")
+    )
+    .find(Boolean);
+  return ["pos", "live_pos", "staff", "admin", "walk_in"].includes(audience);
+}
+
 function createFcmMessage({
   notificationId,
   title,
@@ -163,4 +178,5 @@ module.exports = {
   createFcmMessage,
   isMenuItemVisible,
   isPromotionActive,
+  isLivePosPromotion,
 };

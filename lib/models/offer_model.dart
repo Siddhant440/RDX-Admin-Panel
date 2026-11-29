@@ -120,9 +120,7 @@ class OfferModel {
       endDate: endDate,
       status: status,
       isActive: isActive,
-      audience: PromotionAudienceX.fromString(
-        (json['audience'] ?? json['scope'] ?? json['target']).toString(),
-      ),
+      audience: PromotionAudienceX.fromJson(json),
       imageUrl: json['image_url']?.toString(),
       autoApply: json['auto_apply'] == true,
       showOnHome: json['show_on_home'] == true,
