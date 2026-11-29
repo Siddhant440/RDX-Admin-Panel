@@ -68,11 +68,11 @@ service cloud.firestore {
 
     match /coupons/{couponId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isRestaurantUser();
     }
     match /offers/{offerId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isRestaurantUser();
     }
 
     match /inventory/{itemId} {
@@ -85,10 +85,10 @@ service cloud.firestore {
       allow write: if false;
     }
     match /inventory_categories/{categoryId} {
-      allow read, write: if isAdmin();
+      allow read, write: if isRestaurantUser();
     }
     match /inventory_units/{unitId} {
-      allow read, write: if isAdmin();
+      allow read, write: if isRestaurantUser();
     }
 
     match /settings/{settingId} {

@@ -18,7 +18,7 @@ class RolePermissions {
   bool get canViewDashboard => isRestaurantUser;
   bool get canViewOrders => isRestaurantUser;
   bool get canViewMenu => isAdmin;
-  bool get canViewCoupons => isAdmin;
+  bool get canViewCoupons => isRestaurantUser;
   bool get canViewInventory => isRestaurantUser;
   bool get canViewSettings => isRestaurantUser;
   bool get canViewRewards => isAdmin;
@@ -31,8 +31,8 @@ class RolePermissions {
   bool get canCreateOrders => isRestaurantUser;
   bool get canEditSettings => isAdmin;
   bool get canEditMenu => isAdmin;
-  bool get canEditCoupons => isAdmin;
-  bool get canEditInventory => isAdmin;
+  bool get canEditCoupons => isRestaurantUser;
+  bool get canEditInventory => isRestaurantUser;
 
   String get homeRoute {
     if (canViewDashboard) return '/dashboard';

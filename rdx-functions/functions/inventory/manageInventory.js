@@ -7,7 +7,7 @@
 const functions = require("firebase-functions");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
-const { requireAdmin, requireRestaurantUser } = require("../auth/roles");
+const { requireRestaurantUser } = require("../auth/roles");
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -833,7 +833,6 @@ const manageInventory = functions
         return result;
       }
       if (action === "saveItem") {
-        requireAdmin(context);
         const result = await saveInventoryItem(data.item);
         logger.info("Inventory item saved", {
           uid,
@@ -843,7 +842,6 @@ const manageInventory = functions
         return result;
       }
       if (action === "addStock" || action === "useStock") {
-        requireAdmin(context);
         await changeStock(
           action,
           data.id,
@@ -859,7 +857,6 @@ const manageInventory = functions
         return { ok: true };
       }
       if (action === "deleteItem") {
-        requireAdmin(context);
         await deleteInventoryItem(data.id);
         logger.info("Inventory item deleted", {
           uid,
