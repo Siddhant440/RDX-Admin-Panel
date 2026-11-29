@@ -371,21 +371,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
             )
             .toList();
 
-        Widget horizontalRow(List<Widget> cards) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var index = 0; index < cards.length; index++) ...[
-                  if (index > 0) SizedBox(width: spacing),
-                  cards[index],
-                ],
-              ],
-            ),
-          );
-        }
-
         Widget section(String title, List<Widget> cards, Color color) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -419,7 +404,12 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                 ),
               ),
               SizedBox(height: context.h(12)),
-              horizontalRow(cards),
+              Wrap(
+                spacing: spacing,
+                runSpacing: context.h(16),
+                crossAxisAlignment: WrapCrossAlignment.start,
+                children: cards,
+              ),
             ],
           );
         }
