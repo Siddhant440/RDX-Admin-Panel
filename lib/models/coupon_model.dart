@@ -49,8 +49,7 @@ extension PromotionAudienceX on PromotionAudience {
     return PromotionAudience.app;
   }
 
-  static bool _isLivePosLabel(String normalized) =>
-      const {
+  static bool _isLivePosLabel(String normalized) => const {
         'pos',
         'live_pos',
         'staff',
@@ -82,6 +81,7 @@ class CouponModel {
   final DiscountType discountType;
   final double discountValue;
   final double? minOrderValue;
+  final double? maxDiscount;
   final int? usageLimit;
   final int usageCount;
   final DateTime? startDate;
@@ -110,6 +110,7 @@ class CouponModel {
     required this.discountType,
     required this.discountValue,
     this.minOrderValue,
+    this.maxDiscount,
     this.usageLimit,
     this.usageCount = 0,
     this.startDate,
@@ -130,8 +131,8 @@ class CouponModel {
   }
 
   factory CouponModel.fromJson(Map<String, dynamic> json) {
-    final startDate = _parseTimestamp(json['start_date']);
-    final endDate = _parseTimestamp(json['end_date']);
+    final startDate = _parseTimestamp(json['start_date'] ?? json['startDate']);
+    final endDate = _parseTimestamp(json['end_date'] ?? json['endDate']);
 
     final activeFlag = json['is_active'] ?? json['isActive'];
     final rawStatus = json['status']?.toString().trim().toLowerCase();
@@ -155,24 +156,46 @@ class CouponModel {
       id: _stringValue(json['id']),
       code: _stringValue(json['code']).toUpperCase(),
       description: _stringValue(json['description']),
-      discountType: _stringValue(json['discount_type']).toLowerCase() == 'flat'
+      discountType: _stringValue(
+                json['discount_type'] ?? json['discountType'],
+              ).toLowerCase() ==
+              'flat'
           ? DiscountType.flat
           : DiscountType.percentage,
-      discountValue: _doubleOrNull(json['discount_value']) ?? 0,
-      minOrderValue: _doubleOrNull(json['min_order_value']),
-      usageLimit: _intOrNull(json['usage_limit']),
-      usageCount: _intOrNull(json['usage_count']) ?? 0,
+      discountValue:
+          _doubleOrNull(json['discount_value'] ?? json['discountValue']) ?? 0,
+      minOrderValue:
+          _doubleOrNull(json['min_order_value'] ?? json['minOrderValue']),
+      maxDiscount: _doubleOrNull(json['max_discount'] ?? json['maxDiscount']),
+      usageLimit: _intOrNull(json['usage_limit'] ?? json['usageLimit']),
+      usageCount: _intOrNull(json['usage_count'] ?? json['usageCount']) ?? 0,
       startDate: startDate,
       endDate: endDate,
       status: status,
       isActive: isActive,
       audience: PromotionAudienceX.fromJson(json),
-      applicableCategories: _strings(json['applicable_categories']),
-      applicableSubCategories: _strings(json['applicable_sub_categories']),
+      applicableCategories: _strings(
+        json['applicable_categories'] ??
+            json['applicableCategories'] ??
+            json['applicable_category_ids'] ??
+            json['applicableCategoryIds'] ??
+            json['applicable_category_id'] ??
+            json['applicableCategoryId'] ??
+            json['applicable_category'] ??
+            json['applicableCategory'] ??
+            json['category_id'] ??
+            json['categoryId'],
+      ),
+      applicableSubCategories: _strings(
+        json['applicable_sub_categories'] ?? json['applicableSubCategories'],
+      ),
       imageUrl: _nullableString(json['image_url']),
-      applicableSubCategoryId:
-          _nullableString(json['applicable_sub_category_id']),
-      applicableItemId: _nullableString(json['applicable_item_id']),
+      applicableSubCategoryId: _nullableString(
+        json['applicable_sub_category_id'] ?? json['applicableSubCategoryId'],
+      ),
+      applicableItemId: _nullableString(
+        json['applicable_item_id'] ?? json['applicableItemId'],
+      ),
     );
   }
 
@@ -182,6 +205,7 @@ class CouponModel {
         'discount_type': discountType.name,
         'discount_value': discountValue,
         'min_order_value': minOrderValue,
+        'max_discount': maxDiscount,
         'usage_limit': usageLimit,
         'usage_count': usageCount,
         if (startDate != null) 'start_date': Timestamp.fromDate(startDate!),
@@ -230,7 +254,24 @@ class CouponModel {
 
   static List<String> _strings(dynamic value) {
     if (value is! List) return const [];
-    return value.whereType<String>().toList();
+    return value
+        .expand<String>((entry) {
+          if (entry is String) return [entry];
+          if (entry is! Map) return const [];
+          return [
+            entry['id'],
+            entry['category_id'],
+            entry['categoryId'],
+            entry['subcategory_id'],
+            entry['subCategoryId'],
+            entry['value'],
+            entry['name'],
+            entry['category_name'],
+            entry['subcategory_name'],
+          ].whereType<String>();
+        })
+        .where((value) => value.trim().isNotEmpty)
+        .toList();
   }
 
   static String? _nullableString(dynamic value) {

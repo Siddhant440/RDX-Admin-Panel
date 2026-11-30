@@ -17,7 +17,7 @@ void main() {
     expect(coupon.audience, PromotionAudience.pos);
   });
 
-  test('keeps Live POS coupons out of the User App audience', () {
+  test('keeps Live Coupons out of the User App audience', () {
     final posCoupon = CouponModel.fromJson({
       'id': 'pos-coupon',
       'code': 'LOCAL10',
@@ -47,6 +47,7 @@ void main() {
         'discount_type': 'flat',
         'discount_value': '25.5',
         'min_order_value': '100',
+        'max_discount': '40',
         'usage_limit': '20',
         'usage_count': 3.0,
         'start_date': startDate.toIso8601String(),
@@ -60,6 +61,7 @@ void main() {
       expect(coupon.discountType, DiscountType.flat);
       expect(coupon.discountValue, 25.5);
       expect(coupon.minOrderValue, 100);
+      expect(coupon.maxDiscount, 40);
       expect(coupon.usageLimit, 20);
       expect(coupon.usageCount, 3);
       expect(coupon.startDate, startDate);

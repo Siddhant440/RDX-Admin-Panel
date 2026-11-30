@@ -11,9 +11,12 @@ import '../../models/coupon_model.dart';
 import '../../models/offer_model.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/checkout_draft_provider.dart';
+import '../../providers/coupon_provider.dart';
+import '../../providers/menu_provider.dart';
 import '../../providers/offer_provider.dart';
 import '../../providers/order_providers.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/pos_promotion_rules.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
@@ -35,12 +38,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   late final TextEditingController _deliveryAddress;
   late final TextEditingController _orderNotes;
   late final TextEditingController _tableNumber;
+  late final TextEditingController _couponCode;
 
   /// Local mirror of draft.orderType so dropdown updates immediately.
   late OrderType _orderType;
 
   bool _hydrated = false;
   String? _selectedFreebieOfferId;
+  String? _appliedCouponCode;
+  String? _selectedDiscountOfferId;
+  String? _promotionMessage;
+  bool _showAllPromotions = false;
+  final Set<String> _expandedPromotionCards = {};
 
   @override
   void initState() {
@@ -51,10 +60,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     _deliveryAddress = TextEditingController(text: draft.deliveryAddress);
     _orderNotes = TextEditingController(text: draft.orderNotes);
     _tableNumber = TextEditingController(text: draft.tableNumber);
+    _couponCode = TextEditingController();
     _orderType = draft.orderType;
     _hydrated = true;
     Future.microtask(() {
-      if (mounted) ref.read(offerProvider).load();
+      if (!mounted) return;
+      ref.read(offerProvider).load();
+      ref.read(couponProvider).load();
     });
 
     _customerName.addListener(_persistName);
@@ -66,7 +78,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   void _persistName() {
     if (!_hydrated) return;
-    ref.read(checkoutDraftProvider.notifier).setCustomerName(_customerName.text);
+    ref
+        .read(checkoutDraftProvider.notifier)
+        .setCustomerName(_customerName.text);
   }
 
   void _persistPhone() {
@@ -105,6 +119,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     _deliveryAddress.dispose();
     _orderNotes.dispose();
     _tableNumber.dispose();
+    _couponCode.dispose();
     super.dispose();
   }
 
@@ -119,6 +134,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     if (cart.isEmpty) {
       await _showNotice('Your order is empty. Please add items first.');
+      return;
+    }
+
+    if (_appliedCouponCode != null && _currentlyAppliedCoupon(cart) == null) {
+      await _showNotice(
+        'The selected coupon no longer matches this order. Remove it or choose another promotion.',
+      );
+      return;
+    }
+    if (_selectedDiscountOfferId != null &&
+        _currentlyAppliedDiscountOffer(cart) == null) {
+      await _showNotice(
+        'The selected offer no longer matches this order. Remove it or choose another promotion.',
+      );
       return;
     }
 
@@ -165,8 +194,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final controller = ref.read(placeOrderControllerProvider.notifier);
     final draft = ref.read(checkoutDraftProvider);
     final editingOrderId = draft.editingOrderId?.trim();
-    final isEditing =
-        editingOrderId != null && editingOrderId.isNotEmpty;
+    final isEditing = editingOrderId != null && editingOrderId.isNotEmpty;
 
     try {
       final orderService = ref.read(orderServiceProvider);
@@ -196,10 +224,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       final created = await orderService.createStaffOrder(
         items: cleanItems,
         orderType: _orderType.name, // dineIn | takeaway | delivery
-        freebieOfferId: _eligibleFreebies(
-          cart,
+        couponCode: _currentlyAppliedCoupon(cart)?.code,
+        offerId: _currentlyAppliedDiscountOffer(cart)?.id,
+        freebieOfferId: _availableFreebies(
           ref.read(offerProvider).offers,
-        ).any((offer) => offer.id == _selectedFreebieOfferId)
+        ).any((offer) =>
+                offer.id == _selectedFreebieOfferId &&
+                _canClaimFreebie(offer, cart))
             ? _selectedFreebieOfferId
             : null,
         tableNumber: tableNumber,
@@ -290,6 +321,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               subtotal: serverSubtotal,
               // GST is always applied — never gated by orderFeesEnabled.
               taxPercentage: feeSettings.gstPercent,
+              discount: created.couponDiscount,
+              discountLabel: _appliedCouponCode ??
+                  _selectedDiscountOffer(
+                    ref.read(offerProvider).offers,
+                  )?.title,
               guestName: guestName,
               phoneNumber: phoneNumber,
               deliveryAddress: deliveryAddress,
@@ -312,10 +348,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
   }
 
-  List<OfferModel> _eligibleFreebies(
-    List<CartLineItem> cart,
-    List<OfferModel> offers,
-  ) {
+  List<OfferModel> _availableFreebies(List<OfferModel> offers) {
     final now = DateTime.now();
     return offers.where((offer) {
       if (!offer.isFreebie ||
@@ -335,41 +368,558 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (offer.endDate != null && now.isAfter(offer.endDate!)) {
         return false;
       }
-      final quantity = cart
-          .where((line) => line.menuItem.id == offer.qualifyingItemId)
-          .fold<int>(0, (sum, line) => sum + line.quantity);
-      return offer.qualifyingItemQuantity > 0 &&
-          quantity >= offer.qualifyingItemQuantity;
+      return offer.qualifyingItemId!.trim().isNotEmpty &&
+          offer.qualifyingItemQuantity > 0;
     }).toList(growable: false);
   }
 
-  Widget _freebieClaimPanel(
+  bool _canClaimFreebie(OfferModel offer, List<CartLineItem> cart) {
+    final qualifyingItemId = offer.qualifyingItemId?.trim();
+    if (qualifyingItemId == null || qualifyingItemId.isEmpty) return false;
+    final quantity = cart
+        .where((line) => line.menuItem.id == qualifyingItemId)
+        .fold<int>(0, (sum, line) => sum + line.quantity);
+    final subtotal =
+        cart.fold<double>(0, (total, line) => total + line.subtotal);
+    return quantity >= offer.qualifyingItemQuantity &&
+        (offer.minOrderValue == null || subtotal >= offer.minOrderValue!);
+  }
+
+  OfferModel? _selectedDiscountOffer(List<OfferModel> offers) {
+    final id = _selectedDiscountOfferId;
+    if (id == null) return null;
+    for (final offer in offers) {
+      if (offer.id == id) return offer;
+    }
+    return null;
+  }
+
+  CouponModel? _currentlyAppliedCoupon(List<CartLineItem> cart) {
+    final code = _appliedCouponCode;
+    if (code == null) return null;
+    for (final coupon in ref.read(couponProvider).coupons) {
+      if (coupon.code == code &&
+          coupon.audience == PromotionAudience.pos &&
+          PosPromotionRules.couponBlockReason(coupon, cart) == null) {
+        return coupon;
+      }
+    }
+    return null;
+  }
+
+  OfferModel? _currentlyAppliedDiscountOffer(List<CartLineItem> cart) {
+    final offer = _selectedDiscountOffer(ref.read(offerProvider).offers);
+    if (offer == null ||
+        offer.audience != PromotionAudience.pos ||
+        PosPromotionRules.offerBlockReason(offer, cart) != null) {
+      return null;
+    }
+    return offer;
+  }
+
+  Future<void> _applyCouponCode() async {
+    final code = _couponCode.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      setState(() => _promotionMessage = 'Enter a coupon code.');
+      return;
+    }
+    final coupons = ref.read(couponProvider).coupons;
+    CouponModel? coupon;
+    for (final candidate in coupons) {
+      if (candidate.code == code) {
+        coupon = candidate;
+        break;
+      }
+    }
+    if (coupon == null || coupon.audience != PromotionAudience.pos) {
+      setState(() {
+        _appliedCouponCode = null;
+        _promotionMessage = 'No Live Coupon matches that code.';
+      });
+      return;
+    }
+    final reason = PosPromotionRules.couponBlockReason(
+      coupon,
+      ref.read(cartProvider),
+    );
+    if (reason != null) {
+      setState(() {
+        _appliedCouponCode = null;
+        _promotionMessage = reason;
+      });
+      return;
+    }
+    setState(() {
+      _appliedCouponCode = coupon!.code;
+      _selectedDiscountOfferId = null;
+      _promotionMessage = null;
+    });
+  }
+
+  Widget _promotionsPanel(
     BuildContext context,
     AppColorScheme colors,
-    List<OfferModel> offers,
     List<CartLineItem> cart,
+    List<CouponModel> coupons,
+    List<OfferModel> offers,
+    List<OfferModel> freebies,
+    bool isLoading,
   ) {
+    final usableCoupons = coupons.where((coupon) {
+      return coupon.audience == PromotionAudience.pos &&
+          PosPromotionRules.isCurrentlyUsable(
+            isActive: coupon.isActive,
+            status: coupon.status,
+            usageLimit: coupon.usageLimit,
+            usageCount: coupon.usageCount,
+            startDate: coupon.startDate,
+            endDate: coupon.endDate,
+          );
+    }).toList();
+    final usableOffers = offers.where((offer) {
+      return !offer.isFreebie &&
+          offer.audience == PromotionAudience.pos &&
+          PosPromotionRules.isCurrentlyUsable(
+            isActive: offer.isActive,
+            status: offer.status,
+            usageLimit: offer.usageLimit,
+            usageCount: offer.usageCount,
+            startDate: offer.startDate,
+            endDate: offer.endDate,
+          );
+    }).toList();
+
+    final progressLines = _promotionProgressLines(
+      cart,
+      usableCoupons,
+      usableOffers,
+      freebies,
+    );
+    final promotionRows = <Widget>[
+      for (final coupon in usableCoupons)
+        _couponPromotionRow(context, colors, coupon, cart),
+      for (final offer in usableOffers)
+        _offerPromotionRow(context, colors, offer, cart),
+      for (final offer in freebies)
+        _freebieClaimRow(context, colors, offer, cart),
+    ];
+    final hasPromotionLoadError =
+        ref.watch(couponProvider).errorMessage != null ||
+            ref.watch(offerProvider).errorMessage != null;
+    final showPromotionList = promotionRows.isNotEmpty;
+
     return _panel(
       context,
       colors,
-      title: 'Freebie bundles available',
-      icon: Icons.card_giftcard_outlined,
+      title: 'Apply Coupons & Offers',
+      icon: Icons.local_offer_outlined,
       children: [
         Text(
-          'Claiming a Freebie adds all of its selected gifts together.',
-          style: AppTextStyles.bodySmall(context)
-              .copyWith(color: colors.textSecondary),
+          'Coupon code',
+          style: AppTextStyles.body(context).copyWith(color: colors.textMuted),
+        ),
+        SizedBox(height: context.h(6).clamp(4.0, 6.0)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: RdxTextField(
+                controller: _couponCode,
+                textCapitalization: TextCapitalization.characters,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9_-]')),
+                  _UpperCaseTextFormatter(),
+                ],
+                hint: 'Enter code',
+                onSubmitted: (_) => _applyCouponCode(),
+              ),
+            ),
+            SizedBox(width: context.w(8)),
+            RdxActionButton(
+              label: 'Apply',
+              isPrimary: true,
+              onPressed: _applyCouponCode,
+            ),
+          ],
         ),
         SizedBox(height: context.h(8)),
-        for (var index = 0; index < offers.length; index++) ...[
-          if (index > 0)
-            Divider(
-              height: context.h(16),
-              color: colors.divider,
+        if (progressLines.isEmpty)
+          Text(
+            isLoading
+                ? 'Loading Live POS promotions…'
+                : 'No active POS promotions are available currently.',
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: colors.textSecondary),
+          )
+        else
+          for (final line in progressLines.take(3)) ...[
+            SizedBox(height: context.h(4)),
+            Text(
+              line,
+              style: AppTextStyles.bodySmallSemi(context).copyWith(
+                color: line.startsWith('Eligible')
+                    ? AppColors.success
+                    : colors.textSecondary,
+              ),
             ),
-          _freebieClaimRow(context, colors, offers[index], cart),
+          ],
+        if (_promotionMessage != null) ...[
+          SizedBox(height: context.h(6)),
+          Text(
+            _promotionMessage!,
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: AppColors.danger),
+          ),
+        ],
+        if (hasPromotionLoadError) ...[
+          SizedBox(height: context.h(6)),
+          Text(
+            'Some promotions could not be loaded. Please retry checkout.',
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: AppColors.danger),
+          ),
+        ],
+        if (showPromotionList) ...[
+          SizedBox(height: context.h(8)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () {
+                setState(() => _showAllPromotions = !_showAllPromotions);
+              },
+              icon: Icon(
+                _showAllPromotions
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+              ),
+              label: Text(
+                _showAllPromotions
+                    ? 'Hide POS promotions'
+                    : 'See all POS offers, coupons & freebies',
+              ),
+            ),
+          ),
+        ],
+        if (showPromotionList && _showAllPromotions) ...[
+          // SizedBox(height: context.h(6)),
+          // Text(
+          //   'Apply one coupon or discount offer per order. Freebies can be claimed separately.',
+          //   style: AppTextStyles.bodySmall(context)
+          //       .copyWith(color: colors.textSecondary),
+          // ),
+          if (isLoading) ...[
+            SizedBox(height: context.h(10)),
+            Text(
+              'Loading Live POS promotions…',
+              style: AppTextStyles.bodySmall(context)
+                  .copyWith(color: colors.textMuted),
+            ),
+          ],
+          SizedBox(height: context.h(4)),
+          if (promotionRows.isEmpty && !isLoading && !hasPromotionLoadError)
+            _noPromotionsText(context, colors, 'No active POS promotions.')
+          else if (promotionRows.isNotEmpty)
+            ...promotionRows,
         ],
       ],
+    );
+  }
+
+  List<String> _promotionProgressLines(
+    List<CartLineItem> cart,
+    List<CouponModel> coupons,
+    List<OfferModel> offers,
+    List<OfferModel> freebies,
+  ) {
+    final couponLines = <String>[];
+    final offerLines = <String>[];
+    final freebieLines = <String>[];
+    final appliedCoupon = _currentlyAppliedCoupon(cart);
+    if (appliedCoupon != null) {
+      final discount =
+          PosPromotionRules.calculateCouponDiscount(appliedCoupon, cart);
+      couponLines.add(
+        'Eligible — ${appliedCoupon.code} applied; save ₹${discount.toStringAsFixed(2)}.',
+      );
+    }
+
+    final appliedOffer = _currentlyAppliedDiscountOffer(cart);
+    if (appliedOffer != null) {
+      final discount =
+          PosPromotionRules.calculateOfferDiscount(appliedOffer, cart);
+      offerLines.add(
+        'Eligible — ${appliedOffer.title} applied; save ₹${discount.toStringAsFixed(2)}.',
+      );
+    }
+
+    for (final coupon in coupons) {
+      if (coupon.code == _appliedCouponCode) continue;
+      final reason = PosPromotionRules.couponBlockReason(coupon, cart);
+      if (reason == null) {
+        final discount =
+            PosPromotionRules.calculateCouponDiscount(coupon, cart);
+        couponLines.add(
+          'Eligible for coupon ${coupon.code} — save ₹${discount.toStringAsFixed(2)}.',
+        );
+      } else if (reason.startsWith('Add ₹')) {
+        couponLines.add('$reason to use coupon ${coupon.code}.');
+      } else if (reason.startsWith('Add matching')) {
+        couponLines.add('Add matching items to use coupon ${coupon.code}.');
+      }
+    }
+
+    for (final offer in offers) {
+      if (offer.id == _selectedDiscountOfferId) continue;
+      final reason = PosPromotionRules.offerBlockReason(offer, cart);
+      if (reason == null) {
+        final discount = PosPromotionRules.calculateOfferDiscount(offer, cart);
+        offerLines.add(
+          'Eligible for ${offer.title} — save ₹${discount.toStringAsFixed(2)}.',
+        );
+      } else if (reason.startsWith('Add ₹')) {
+        offerLines.add('$reason to unlock ${offer.title}.');
+      } else if (reason.startsWith('Add matching')) {
+        offerLines.add('Add matching items to unlock ${offer.title}.');
+      }
+    }
+
+    for (final offer in freebies) {
+      final qualifyingItemId = offer.qualifyingItemId?.trim() ?? '';
+      final quantity = cart
+          .where((line) => line.menuItem.id == qualifyingItemId)
+          .fold<int>(0, (total, line) => total + line.quantity);
+      final missingQuantity =
+          (offer.qualifyingItemQuantity - quantity).clamp(0, 999);
+      final subtotal =
+          cart.fold<double>(0, (total, line) => total + line.subtotal);
+      final missingOrderValue = offer.minOrderValue == null
+          ? 0.0
+          : (offer.minOrderValue! - subtotal).clamp(0.0, double.infinity);
+      if (missingQuantity == 0 && missingOrderValue == 0) {
+        final isClaimed = offer.id == _selectedFreebieOfferId;
+        freebieLines.add(isClaimed
+            ? 'Eligible — Freebie ${offer.title} claimed; gifts added to the order.'
+            : 'Eligible for Freebie ${offer.title} — claim it to add the gifts.');
+      } else {
+        final requirements = [
+          if (missingQuantity > 0)
+            '$missingQuantity more qualifying ${missingQuantity == 1 ? 'item' : 'items'}',
+          if (missingOrderValue > 0)
+            '₹${missingOrderValue.toStringAsFixed(0)} more to the order',
+        ];
+        freebieLines
+            .add('Add ${requirements.join(' and ')} to unlock ${offer.title}.');
+      }
+    }
+    return [
+      if (couponLines.isNotEmpty) couponLines.first,
+      if (offerLines.isNotEmpty) offerLines.first,
+      if (freebieLines.isNotEmpty) freebieLines.first,
+    ];
+  }
+
+  Widget _couponPromotionRow(
+    BuildContext context,
+    AppColorScheme colors,
+    CouponModel coupon,
+    List<CartLineItem> cart,
+  ) {
+    final reason = PosPromotionRules.couponBlockReason(coupon, cart);
+    final isApplied = _appliedCouponCode == coupon.code;
+    final eligibleSubtotal =
+        PosPromotionRules.couponEligibleSubtotal(coupon, cart);
+    final discount = reason == null
+        ? PosPromotionRules.calculateCouponDiscount(coupon, cart)
+        : 0.0;
+    return _promotionRow(
+      context,
+      colors,
+      promotionKey: 'coupon:${coupon.code}',
+      title: 'Coupon: ${coupon.code}',
+      subtitle: coupon.description.isEmpty
+          ? coupon.discountType == DiscountType.percentage
+              ? '${coupon.discountValue.toStringAsFixed(0)}% off'
+              : '₹${coupon.discountValue.toStringAsFixed(0)} off'
+          : coupon.description,
+      detail: reason ??
+          'Eligible items: ₹${eligibleSubtotal.toStringAsFixed(2)} · Save ₹${discount.toStringAsFixed(2)}',
+      isUnavailable: reason != null,
+      isApplied: isApplied,
+      onPressed: reason != null && !isApplied
+          ? null
+          : () {
+              setState(() {
+                if (isApplied) {
+                  _appliedCouponCode = null;
+                  _promotionMessage = null;
+                  _couponCode.clear();
+                } else {
+                  _appliedCouponCode = coupon.code;
+                  _selectedDiscountOfferId = null;
+                  _couponCode.text = coupon.code;
+                  _promotionMessage = null;
+                }
+              });
+            },
+    );
+  }
+
+  Widget _offerPromotionRow(
+    BuildContext context,
+    AppColorScheme colors,
+    OfferModel offer,
+    List<CartLineItem> cart,
+  ) {
+    final reason = PosPromotionRules.offerBlockReason(offer, cart);
+    final isApplied = _selectedDiscountOfferId == offer.id;
+    final eligibleSubtotal = PosPromotionRules.offerEligibleSubtotal(
+      offer,
+      cart,
+    );
+    final discount = reason == null
+        ? PosPromotionRules.calculateOfferDiscount(offer, cart)
+        : 0.0;
+    return _promotionRow(
+      context,
+      colors,
+      promotionKey: 'offer:${offer.id}',
+      title: 'Offer: ${offer.title}',
+      subtitle: offer.discountLabel,
+      detail: reason ??
+          'Eligible items: ₹${eligibleSubtotal.toStringAsFixed(2)} · Save ₹${discount.toStringAsFixed(2)}',
+      isUnavailable: reason != null,
+      isApplied: isApplied,
+      onPressed: reason != null && !isApplied
+          ? null
+          : () {
+              setState(() {
+                if (isApplied) {
+                  _selectedDiscountOfferId = null;
+                  _promotionMessage = null;
+                } else {
+                  _selectedDiscountOfferId = offer.id;
+                  _appliedCouponCode = null;
+                  _couponCode.clear();
+                  _promotionMessage = null;
+                }
+              });
+            },
+    );
+  }
+
+  Widget _promotionRow(
+    BuildContext context,
+    AppColorScheme colors, {
+    required String promotionKey,
+    required String title,
+    required String subtitle,
+    required String detail,
+    required bool isUnavailable,
+    required bool isApplied,
+    required VoidCallback? onPressed,
+  }) {
+    final isExpanded = _expandedPromotionCards.contains(promotionKey);
+    return Padding(
+      padding: EdgeInsets.only(top: context.h(8)),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.background,
+          borderRadius: BorderRadius.circular(context.h(8)),
+          border: Border.all(color: colors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(context.h(8)),
+              onTap: () {
+                setState(() {
+                  if (isExpanded) {
+                    _expandedPromotionCards.remove(promotionKey);
+                  } else {
+                    _expandedPromotionCards.add(promotionKey);
+                  }
+                });
+              },
+              child: Padding(
+                padding: EdgeInsets.all(context.h(10)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: AppTextStyles.bodySemi(context)
+                                .copyWith(color: colors.textPrimary),
+                          ),
+                          Text(
+                            subtitle,
+                            style: AppTextStyles.bodySmall(context)
+                                .copyWith(color: colors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: context.w(8)),
+                    Icon(
+                      isExpanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: colors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (isExpanded) ...[
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  context.w(10),
+                  0,
+                  context.w(10),
+                  context.h(4),
+                ),
+                child: Text(
+                  detail,
+                  style: AppTextStyles.bodySmall(context).copyWith(
+                    color: isUnavailable ? AppColors.danger : AppColors.success,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.only(
+                  right: context.w(4),
+                  bottom: context.h(4),
+                ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: onPressed,
+                    child: Text(isApplied ? 'Remove' : 'Apply'),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _noPromotionsText(
+    BuildContext context,
+    AppColorScheme colors,
+    String message,
+  ) {
+    return Padding(
+      padding: EdgeInsets.only(top: context.h(6)),
+      child: Text(
+        message,
+        style:
+            AppTextStyles.bodySmall(context).copyWith(color: colors.textMuted),
+      ),
     );
   }
 
@@ -379,45 +929,59 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     OfferModel offer,
     List<CartLineItem> cart,
   ) {
-    final itemName = cart
-        .firstWhere((line) => line.menuItem.id == offer.qualifyingItemId)
-        .menuItem
-        .name;
+    final qualifyingItemId = offer.qualifyingItemId?.trim() ?? '';
+    final qualifyingLines =
+        cart.where((line) => line.menuItem.id == qualifyingItemId);
+    final catalogItems = ref
+        .read(menuProvider)
+        .items
+        .where((item) => item.id == qualifyingItemId);
+    final itemName = qualifyingLines.isNotEmpty
+        ? qualifyingLines.first.menuItem.name
+        : catalogItems.isNotEmpty
+            ? catalogItems.first.name
+            : 'qualifying item';
+    final qualifyingQuantity = qualifyingLines.fold<int>(
+      0,
+      (sum, line) => sum + line.quantity,
+    );
+    final missingQuantity =
+        (offer.qualifyingItemQuantity - qualifyingQuantity).clamp(0, 999);
+    final subtotal =
+        cart.fold<double>(0, (total, line) => total + line.subtotal);
+    final missingOrderValue = offer.minOrderValue == null
+        ? 0.0
+        : (offer.minOrderValue! - subtotal).clamp(0.0, double.infinity);
+    final canClaim = _canClaimFreebie(offer, cart);
     final isClaimed = _selectedFreebieOfferId == offer.id;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                offer.title,
-                style: AppTextStyles.bodySemi(context)
-                    .copyWith(color: colors.textPrimary),
-              ),
-              SizedBox(height: context.h(3)),
-              Text(
-                'Buy ${offer.qualifyingItemQuantity} × $itemName to '
-                'claim all ${offer.freeItemIds.length} gift '
-                '${offer.freeItemIds.length == 1 ? 'item' : 'items'} together.',
-                style: AppTextStyles.bodySmall(context)
-                    .copyWith(color: colors.textMuted),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(width: context.w(8)),
-        RdxActionButton(
-          label: isClaimed ? 'Claimed' : 'Claim',
-          isPrimary: isClaimed,
-          onPressed: () {
-            setState(() {
-              _selectedFreebieOfferId = isClaimed ? null : offer.id;
-            });
-          },
-        ),
-      ],
+    final requirements = [
+      if (missingQuantity > 0)
+        'Add $missingQuantity more ${missingQuantity == 1 ? 'item' : 'items'}.',
+      if (missingOrderValue > 0)
+        'Add ₹${missingOrderValue.toStringAsFixed(0)} more to the order.',
+    ];
+    final detail = canClaim
+        ? isClaimed
+            ? 'Freebie is applied to this order.'
+            : 'Eligible to claim all ${offer.freeItemIds.length} gift '
+                '${offer.freeItemIds.length == 1 ? 'item' : 'items'}.'
+        : requirements.join(' ');
+    return _promotionRow(
+      context,
+      colors,
+      promotionKey: 'freebie:${offer.id}',
+      title: 'Freebie: ${offer.title}',
+      subtitle: 'Buy ${offer.qualifyingItemQuantity} × $itemName',
+      detail: detail,
+      isUnavailable: !canClaim,
+      isApplied: isClaimed,
+      onPressed: !canClaim && !isClaimed
+          ? null
+          : () {
+              setState(() {
+                _selectedFreebieOfferId = isClaimed ? null : offer.id;
+              });
+            },
     );
   }
 
@@ -436,7 +1000,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final colors = AppColors.of(context);
     final cart = ref.watch(cartProvider);
     final offerState = ref.watch(offerProvider);
-    final eligibleFreebies = _eligibleFreebies(cart, offerState.offers);
+    final couponState = ref.watch(couponProvider);
+    final availableFreebies = _availableFreebies(offerState.offers);
     final draft = ref.watch(checkoutDraftProvider);
     final isEditingOrder = draft.editingOrderId?.trim().isNotEmpty == true;
     final subtotal = ref.watch(cartTotalProvider);
@@ -446,14 +1011,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     // Preview only — authoritative totals come from createStaffOrder CF.
     // Late-night / long-distance fees are added later on the bill screen.
     final gstPercent = settings.gstPercent;
-    final tax = subtotal * (gstPercent / 100);
+    final appliedCoupon = _currentlyAppliedCoupon(cart);
+    final appliedOffer = _currentlyAppliedDiscountOffer(cart);
+    final promotionDiscount = isEditingOrder
+        ? 0.0
+        : appliedCoupon != null
+            ? PosPromotionRules.calculateCouponDiscount(appliedCoupon, cart)
+            : appliedOffer != null
+                ? PosPromotionRules.calculateOfferDiscount(appliedOffer, cart)
+                : 0.0;
+    final taxableSubtotal = (subtotal - promotionDiscount).clamp(0, subtotal);
+    final tax = taxableSubtotal * (gstPercent / 100);
     final deliveryFeePreview = _orderType == OrderType.delivery
         ? (settings.freeDeliveryAbove > 0 &&
                 subtotal >= settings.freeDeliveryAbove
             ? 0.0
             : settings.deliveryFee)
         : 0.0;
-    final total = subtotal + tax + deliveryFeePreview;
+    final total = taxableSubtotal + tax + deliveryFeePreview;
     final placing = ref.watch(placeOrderControllerProvider).isLoading;
     final isNarrow = MediaQuery.sizeOf(context).width < 900;
 
@@ -506,18 +1081,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               : orderItems,
       children: [
         if (isNarrow) cart.isEmpty ? emptyOrderMessage : orderItems,
-        if (!isEditingOrder && eligibleFreebies.isNotEmpty) ...[
-          SizedBox(height: context.h(12)),
-          _freebieClaimPanel(context, colors, eligibleFreebies, cart),
-        ],
-        if (!isEditingOrder && offerState.errorMessage != null) ...[
-          SizedBox(height: context.h(12)),
-          Text(
-            'Could not load Freebies: ${offerState.errorMessage}',
-            style: AppTextStyles.bodySmall(context)
-                .copyWith(color: AppColors.danger),
-          ),
-        ],
         Divider(
           color: colors.divider,
           height: context.h(20),
@@ -540,6 +1103,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ),
         SizedBox(height: context.h(6)),
         _summaryAmountRow(context, colors, 'Subtotal', subtotal),
+        if (promotionDiscount > 0) ...[
+          SizedBox(height: context.h(6)),
+          _summaryAmountRow(
+            context,
+            colors,
+            'Promotion discount',
+            -promotionDiscount,
+          ),
+        ],
         SizedBox(height: context.h(6)),
         _summaryAmountRow(
           context,
@@ -672,22 +1244,45 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             ],
           ],
         ),
-        SizedBox(height: context.h(16)),
-        _panel(
-          context,
-          colors,
-          title: 'Order Notes',
-          icon: Icons.sticky_note_2_outlined,
-          children: [
-            RdxTextField(
-              controller: _orderNotes,
-              maxLength: 40,
-              label: 'Kitchen Notes',
-              hint: 'Write any special instructions for your order',
-              maxLines: 3,
-            ),
-          ],
+      ],
+    );
+
+    final orderNotesPanel = _panel(
+      context,
+      colors,
+      title: 'Order Notes',
+      icon: Icons.sticky_note_2_outlined,
+      children: [
+        RdxTextField(
+          controller: _orderNotes,
+          maxLength: 40,
+          label: 'Kitchen Notes',
+          hint: 'Write any special instructions for your order',
+          maxLines: 3,
         ),
+      ],
+    );
+    final promotionsPanel = isEditingOrder
+        ? const SizedBox.shrink()
+        : _promotionsPanel(
+            context,
+            colors,
+            cart,
+            couponState.coupons,
+            offerState.offers,
+            availableFreebies,
+            couponState.isLoading || offerState.isLoading,
+          );
+    final checkoutDetails = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        detailPanels,
+        SizedBox(height: context.h(16)),
+        orderNotesPanel,
+        if (!isEditingOrder) ...[
+          SizedBox(height: context.h(8)),
+          promotionsPanel,
+        ],
       ],
     );
 
@@ -715,7 +1310,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         children: [
                           orderSummary,
                           SizedBox(height: context.h(16)),
-                          detailPanels,
+                          checkoutDetails,
                         ],
                       ),
                     )
@@ -732,7 +1327,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           Expanded(
                             child: SingleChildScrollView(
                               padding: EdgeInsets.only(right: context.w(20)),
-                              child: detailPanels,
+                              child: checkoutDetails,
                             ),
                           ),
                           VerticalDivider(
@@ -747,7 +1342,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Expanded(child: orderSummary),
-                                SizedBox(height: context.h(16)),
+                                SizedBox(height: context.h(10)),
                                 _actionButtons(
                                   context,
                                   cart.isNotEmpty,
@@ -874,6 +1469,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ...children,
         ],
       ),
+    );
+  }
+}
+
+class _UpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(
+      text: newValue.text.toUpperCase(),
+      selection: newValue.selection,
+      composing: TextRange.empty,
     );
   }
 }

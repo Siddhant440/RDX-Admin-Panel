@@ -28,53 +28,35 @@ class OrderSummaryPanel extends StatelessWidget {
     final colors = AppColors.of(context);
 
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(14)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: context.h(18), color: AppColors.primary),
-              SizedBox(width: context.w(8)),
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                    color: colors.textPrimary
-                  )
-                )
-              ),
-              Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(14)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(8)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: context.h(18), color: AppColors.primary),
+            SizedBox(width: context.w(8)),
+            Expanded(
+                child: Text(title,
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary))),
+            Container(
                 padding: EdgeInsets.symmetric(
-                  horizontal: context.w(7),
-                  vertical: context.h(2)
-                ),
+                    horizontal: context.w(7), vertical: context.h(2)),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(context.h(20))
-                ),
-                child: Text(
-                  '$itemCount',
-                  style: AppTextStyles.caption(context).copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700
-                  )
-                )
-              ),
-            ]
-          ),
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(context.h(20))),
+                child: Text('$itemCount',
+                    style: AppTextStyles.caption(context).copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700))),
+          ]),
           SizedBox(height: context.h(16)),
           if (expandedContent != null) Expanded(child: expandedContent!),
           ...children,
-        ]
-      )
-    );
+        ]));
   }
 }
 
@@ -104,217 +86,153 @@ class OrderSummaryItemCard extends StatelessWidget {
     ];
 
     return Container(
-      padding: EdgeInsets.all(context.w(compactLayout ? 5 : 10)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(color: colors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.04),
-            blurRadius: context.h(10),
-            offset: Offset(0, context.h(3))
-          ),
-        ]
-      ),
-      child: compactLayout
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
+        padding: EdgeInsets.all(context.w(compactLayout ? 5 : 10)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border),
+            boxShadow: [
+              BoxShadow(
+                  color: AppColors.black.withValues(alpha: 0.04),
+                  blurRadius: context.h(10),
+                  offset: Offset(0, context.h(3))),
+            ]),
+        child: compactLayout
+            ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(context.h(6)),
-                  child: SizedBox(
-                    width: imageSize,
-                    height: imageSize,
-                    child: imageUrl.isEmpty
-                        ? _thumbnailPlaceholder(context, colors)
-                        : Image.network(
-                            imageUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                _thumbnailPlaceholder(context, colors)
-                          )
-                  )
-                ),
+                    borderRadius: BorderRadius.circular(context.h(6)),
+                    child: SizedBox(
+                        width: imageSize,
+                        height: imageSize,
+                        child: imageUrl.isEmpty
+                            ? _thumbnailPlaceholder(context, colors)
+                            : Image.network(imageUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    _thumbnailPlaceholder(context, colors)))),
                 SizedBox(width: context.w(compactLayout ? 10 : 4)),
                 Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                       // Size sits on the name row as a small pill so the
                       // compact card keeps the same height (no overflow).
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              line.menuItem.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption(context).copyWith(
-                                fontSize: 13,
-                                color: colors.textPrimary,
-                                fontWeight: FontWeight.w600
-                              )
-                            )
-                          ),
-                          if (sizeLabel.isNotEmpty) ...[
-                            const SizedBox(width: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(4)
-                              ),
-                              child: Text(
-                                sizeLabel,
+                      Row(children: [
+                        Expanded(
+                            child: Text(line.menuItem.name,
                                 maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.caption(context).copyWith(
-                                  fontSize: 10,
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w700
-                                )
-                              )
-                            ),
-                          ],
-                        ]
-                      ),
+                                    fontSize: 13,
+                                    color: colors.textPrimary,
+                                    fontWeight: FontWeight.w600))),
+                        if (sizeLabel.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                  color:
+                                      AppColors.primary.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(4)),
+                              child: Text(sizeLabel,
+                                  maxLines: 1,
+                                  style: AppTextStyles.caption(context)
+                                      .copyWith(
+                                          fontSize: 10,
+                                          color: AppColors.primary,
+                                          fontWeight: FontWeight.w700))),
+                        ],
+                      ]),
                       if (details.isNotEmpty)
-                        Text(
-                          details.join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption(context).copyWith(
-                            fontSize: 12,
-                            color: colors.textSecondary
-                          )
-                        ),
+                        Text(details.join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption(context).copyWith(
+                                fontSize: 12, color: colors.textSecondary)),
                       SizedBox(height: context.h(5)),
                       if (quantityControlBuilder != null)
                         quantityControlBuilder!(context, line.quantity)
                       else
-                        Text(
-                          'Qty: ${line.quantity}',
-                          style: AppTextStyles.caption(context).copyWith(
-                            color: colors.textSecondary
-                          )
-                        ),
-                    ]
-                  )
-                ),
-              ]
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+                        Text('Qty: ${line.quantity}',
+                            style: AppTextStyles.caption(context)
+                                .copyWith(color: colors.textSecondary)),
+                    ])),
+              ])
+            : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(context.h(8)),
-                  child: SizedBox(
-                    width: imageSize,
-                    height: imageSize,
-                    child: imageUrl.isEmpty
-                        ? _thumbnailPlaceholder(context, colors)
-                        : Image.network(
-                            imageUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                _thumbnailPlaceholder(context, colors)
-                          )
-                  )
-                ),
+                    borderRadius: BorderRadius.circular(context.h(8)),
+                    child: SizedBox(
+                        width: imageSize,
+                        height: imageSize,
+                        child: imageUrl.isEmpty
+                            ? _thumbnailPlaceholder(context, colors)
+                            : Image.network(imageUrl,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    _thumbnailPlaceholder(context, colors)))),
                 SizedBox(width: context.w(10)),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              line.menuItem.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                                color: colors.textPrimary
-                              )
-                            )
-                          ),
-                          SizedBox(width: context.w(8)),
-                          Text(
-                            '₹${line.subtotal.toStringAsFixed(2)}',
-                            style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                              color: colors.textPrimary
-                            )
-                          ),
-                        ]
-                      ),
-                      SizedBox(height: context.h(2)),
+                      Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                                child: Text(line.menuItem.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.bodyLargeSemi(context)
+                                        .copyWith(color: colors.textPrimary))),
+                            SizedBox(width: context.w(8)),
+                            Text('₹${line.subtotal.toStringAsFixed(2)}',
+                                style: AppTextStyles.bodyLargeSemi(context)
+                                    .copyWith(color: colors.textPrimary)),
+                          ]),
+                      SizedBox(height: context.h(6)),
                       Text(
-                        '${line.size != null ? '${line.size} · ' : ''}'
-                        '₹${line.unitPrice.toStringAsFixed(2)} each',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption(context).copyWith(
-                          color: AppColors.primary
-                        )
-                      ),
+                          '${line.size != null ? '${line.size} · ' : ''}'
+                          '₹${line.unitPrice.toStringAsFixed(2)} each',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySmall(context)
+                              .copyWith(color: AppColors.primary)),
                       SizedBox(height: context.h(6)),
                       quantityControlBuilder?.call(context, line.quantity) ??
-                          Text(
-                            'Qty: ${line.quantity}',
-                            style: AppTextStyles.caption(context).copyWith(
-                              color: colors.textSecondary
-                            )
-                          ),
+                          Text('Qty: ${line.quantity}',
+                              style: AppTextStyles.bodySmall(context)
+                                  .copyWith(color: colors.textSecondary)),
                       if (line.addOns.isNotEmpty) ...[
                         SizedBox(height: context.h(2)),
                         Text(
-                          line.addOns
-                              .map((addOn) => addOn.displayLabel)
-                              .join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption(context).copyWith(
-                            color: colors.textSecondary
-                          )
-                        ),
+                            line.addOns
+                                .map((addOn) => addOn.displayLabel)
+                                .join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption(context)
+                                .copyWith(color: colors.textSecondary)),
                       ],
                       if (line.notes != null &&
                           line.notes!.trim().isNotEmpty) ...[
                         SizedBox(height: context.h(2)),
-                        Text(
-                          line.notes!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.caption(context).copyWith(
-                            color: colors.textMuted,
-                            fontStyle: FontStyle.italic
-                          )
-                        ),
+                        Text(line.notes!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption(context).copyWith(
+                                color: colors.textMuted,
+                                fontStyle: FontStyle.italic)),
                       ],
-                    ]
-                  )
-                ),
-              ]
-            )
-    );
+                    ])),
+              ]));
   }
 
-  Widget _thumbnailPlaceholder(
-    BuildContext context,
-    AppColorScheme colors
-  ) {
+  Widget _thumbnailPlaceholder(BuildContext context, AppColorScheme colors) {
     return Container(
-      color: colors.surfaceVariant,
-      child: Icon(
-        Icons.restaurant_outlined,
-        color: colors.textMuted,
-        size: context.h(22)
-      )
-    );
+        color: colors.surfaceVariant,
+        child: Icon(Icons.restaurant_outlined,
+            color: colors.textMuted, size: context.h(22)));
   }
 }

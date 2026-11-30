@@ -30,6 +30,8 @@ class BillSettlementData {
   final String? paymentMethod;
   final String? cardLastFour;
   final double subtotal;
+  final double discount;
+  final String? discountLabel;
   final double taxPercentage;
   final double lateNightFee;
   final double longDistanceFee;
@@ -55,6 +57,8 @@ class BillSettlementData {
     this.paymentMethod,
     this.cardLastFour,
     required this.subtotal,
+    this.discount = 0,
+    this.discountLabel,
     required this.taxPercentage,
     this.lateNightFee = 0,
     this.longDistanceFee = 0,
@@ -71,35 +75,39 @@ class BillSettlementData {
     required double longDistanceFee,
   }) {
     return BillSettlementData(
-      orderNumber: orderNumber,
-      restaurantName: restaurantName,
-      orderType: orderType,
-      tableNumber: tableNumber,
-      billingMode: billingMode,
-      cashier: cashier,
-      server: server,
-      kitchenName: kitchenName,
-      sequence: sequence,
-      covers: covers,
-      items: items,
-      paymentMethod: paymentMethod,
-      cardLastFour: cardLastFour,
-      subtotal: subtotal,
-      taxPercentage: taxPercentage,
-      lateNightFee: lateNightFee,
-      longDistanceFee: longDistanceFee,
-      guestName: guestName,
-      phoneNumber: phoneNumber,
-      deliveryAddress: deliveryAddress,
-      sendDigitalReceipt: sendDigitalReceipt,
-      invoiceReference: invoiceReference,
-      receiptDateTime: receiptDateTime
-    );
+        orderNumber: orderNumber,
+        restaurantName: restaurantName,
+        orderType: orderType,
+        tableNumber: tableNumber,
+        billingMode: billingMode,
+        cashier: cashier,
+        server: server,
+        kitchenName: kitchenName,
+        sequence: sequence,
+        covers: covers,
+        items: items,
+        paymentMethod: paymentMethod,
+        cardLastFour: cardLastFour,
+        subtotal: subtotal,
+        discount: discount,
+        discountLabel: discountLabel,
+        taxPercentage: taxPercentage,
+        lateNightFee: lateNightFee,
+        longDistanceFee: longDistanceFee,
+        guestName: guestName,
+        phoneNumber: phoneNumber,
+        deliveryAddress: deliveryAddress,
+        sendDigitalReceipt: sendDigitalReceipt,
+        invoiceReference: invoiceReference,
+        receiptDateTime: receiptDateTime);
   }
 
-  double get taxAmount => subtotal * taxPercentage / 100;
+  double get discountedSubtotal => (subtotal - discount).clamp(0, subtotal);
 
-  double get total => subtotal + taxAmount + lateNightFee + longDistanceFee;
+  double get taxAmount => discountedSubtotal * taxPercentage / 100;
+
+  double get total =>
+      discountedSubtotal + taxAmount + lateNightFee + longDistanceFee;
 
   int get totalQuantity => items.fold(0, (sum, item) => sum + item.quantity);
 }
@@ -169,10 +177,8 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
             ? widget.bill.longDistanceFee
             : settings.longDistanceFee)
         : 0.0;
-    return widget.bill.withFees(
-      lateNightFee: lateNight,
-      longDistanceFee: longDistance
-    );
+    return widget.bill
+        .withFees(lateNightFee: lateNight, longDistanceFee: longDistance);
   }
 
   void _close() {
@@ -215,11 +221,10 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     try {
       // Secure path — marks paid + applies optional per-order fees server-side.
       final settledOrder = await ref.read(orderServiceProvider).settleOrder(
-            orderId: widget.bill.orderNumber,
-            paymentMethod: method,
-            applyLateNightFee: _applyLateNightFee,
-            applyLongDistanceFee: _applyLongDistanceFee
-          );
+          orderId: widget.bill.orderNumber,
+          paymentMethod: method,
+          applyLateNightFee: _applyLateNightFee,
+          applyLongDistanceFee: _applyLongDistanceFee);
       widget.onSettled?.call(settledOrder);
 
       if (!mounted) return;
@@ -227,11 +232,9 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     } catch (e) {
       if (!mounted) return;
       final message = e.toString().replaceFirst('Exception: ', '');
-      await _showNotice(
-        message.isNotEmpty
-            ? message
-            : 'Failed to complete payment. Please try again.'
-      );
+      await _showNotice(message.isNotEmpty
+          ? message
+          : 'Failed to complete payment. Please try again.');
     } finally {
       if (mounted) setState(() => _isSettling = false);
     }
@@ -261,141 +264,112 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     final narrow = MediaQuery.sizeOf(context).width < 900;
 
     return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        children: [
+        backgroundColor: colors.background,
+        body: Column(children: [
           const RdxHeader(
-            title: 'Bill & Receipt settlement',
-            showBackButton: true
-          ),
+              title: 'Bill & Receipt settlement', showBackButton: true),
           Expanded(
-            child: narrow
-                ? SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      context.w(20),
-                      context.h(12),
-                      context.w(20),
-                      context.h(24)
-                    ),
-                    child: Column(
-                      children: [
+              child: narrow
+                  ? SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(context.w(20), context.h(12),
+                          context.w(20), context.h(24)),
+                      child: Column(children: [
                         _ServiceCustomerPanel(bill: bill),
                         SizedBox(height: context.h(14)),
                         _PaymentMethodPanel(
-                          selected: _selectedPayment,
-                          total: bill.total,
-                          onSelected: (v) =>
-                              setState(() => _selectedPayment = v)
-                        ),
+                            selected: _selectedPayment,
+                            total: bill.total,
+                            onSelected: (v) =>
+                                setState(() => _selectedPayment = v)),
                         SizedBox(height: context.h(14)),
                         _ExtraFeesPanel(
-                          applyLateNight: _applyLateNightFee,
-                          applyLongDistance: _applyLongDistanceFee,
-                          lateNightAmount: settings.lateNightFee > 0
-                              ? settings.lateNightFee
-                              : widget.bill.lateNightFee,
-                          longDistanceAmount: settings.longDistanceFee > 0
-                              ? settings.longDistanceFee
-                              : widget.bill.longDistanceFee,
-                          enabled: !_isSettling,
-                          onLateNightChanged: (v) =>
-                              setState(() => _applyLateNightFee = v),
-                          onLongDistanceChanged: (v) =>
-                              setState(() => _applyLongDistanceFee = v)
-                        ),
+                            applyLateNight: _applyLateNightFee,
+                            applyLongDistance: _applyLongDistanceFee,
+                            lateNightAmount: settings.lateNightFee > 0
+                                ? settings.lateNightFee
+                                : widget.bill.lateNightFee,
+                            longDistanceAmount: settings.longDistanceFee > 0
+                                ? settings.longDistanceFee
+                                : widget.bill.longDistanceFee,
+                            enabled: !_isSettling,
+                            onLateNightChanged: (v) =>
+                                setState(() => _applyLateNightFee = v),
+                            onLongDistanceChanged: (v) =>
+                                setState(() => _applyLongDistanceFee = v)),
                         SizedBox(height: context.h(14)),
                         _BillingPanel(bill: bill),
                         SizedBox(height: context.h(14)),
                         SizedBox(
-                          height: context.h(420),
-                          child: _ReceiptPanel(
-                            bill: bill,
-                            selectedPayment: _selectedPayment
-                          )
-                        ),
+                            height: context.h(420),
+                            child: _ReceiptPanel(
+                                bill: bill, selectedPayment: _selectedPayment)),
                         SizedBox(height: context.h(14)),
                         _actionButtons(context),
-                      ]
-                    )
-                  )
-                : Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      context.w(20),
-                      context.h(12),
-                      context.w(20),
-                      context.h(16)
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: EdgeInsets.only(right: context.w(18)),
-                            child: Column(
-                              children: [
-                                _ServiceCustomerPanel(bill: bill),
-                                SizedBox(height: context.h(14)),
-                                _PaymentMethodPanel(
-                                  selected: _selectedPayment,
-                                  total: bill.total,
-                                  onSelected: (v) =>
-                                      setState(() => _selectedPayment = v)
-                                ),
-                                SizedBox(height: context.h(14)),
-                                _ExtraFeesPanel(
-                                  applyLateNight: _applyLateNightFee,
-                                  applyLongDistance: _applyLongDistanceFee,
-                                  lateNightAmount: settings.lateNightFee > 0
-                                      ? settings.lateNightFee
-                                      : widget.bill.lateNightFee,
-                                  longDistanceAmount:
-                                      settings.longDistanceFee > 0
-                                          ? settings.longDistanceFee
-                                          : widget.bill.longDistanceFee,
-                                  enabled: !_isSettling,
-                                  onLateNightChanged: (v) =>
-                                      setState(() => _applyLateNightFee = v),
-                                  onLongDistanceChanged: (v) => setState(
-                                      () => _applyLongDistanceFee = v)
-                                ),
-                                SizedBox(height: context.h(14)),
-                                _BillingPanel(bill: bill),
-                              ]
-                            )
-                          )
-                        ),
-                        VerticalDivider(
-                          width: context.w(1),
-                          thickness: 1,
-                          color: colors.border
-                        ),
-                        // Right column — receipt + actions (like create menu preview)
-                        SizedBox(
-                          width: context.w(340),
-                          child: Padding(
-                            padding: EdgeInsets.only(left: context.w(18)),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: _ReceiptPanel(
-                                    bill: bill,
-                                    selectedPayment: _selectedPayment
-                                  )
-                                ),
-                                SizedBox(height: context.h(12)),
-                                _actionButtons(context),
-                              ]
-                            )
-                          )
-                        ),
-                      ]
-                    )
-                  )
-          ),
-        ]
-      )
-    );
+                      ]))
+                  : Padding(
+                      padding: EdgeInsets.fromLTRB(context.w(20), context.h(12),
+                          context.w(20), context.h(16)),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                                child: SingleChildScrollView(
+                                    padding:
+                                        EdgeInsets.only(right: context.w(18)),
+                                    child: Column(children: [
+                                      _ServiceCustomerPanel(bill: bill),
+                                      SizedBox(height: context.h(14)),
+                                      _PaymentMethodPanel(
+                                          selected: _selectedPayment,
+                                          total: bill.total,
+                                          onSelected: (v) => setState(
+                                              () => _selectedPayment = v)),
+                                      SizedBox(height: context.h(14)),
+                                      _ExtraFeesPanel(
+                                          applyLateNight: _applyLateNightFee,
+                                          applyLongDistance:
+                                              _applyLongDistanceFee,
+                                          lateNightAmount:
+                                              settings.lateNightFee > 0
+                                                  ? settings.lateNightFee
+                                                  : widget.bill.lateNightFee,
+                                          longDistanceAmount:
+                                              settings.longDistanceFee > 0
+                                                  ? settings.longDistanceFee
+                                                  : widget.bill.longDistanceFee,
+                                          enabled: !_isSettling,
+                                          onLateNightChanged: (v) => setState(
+                                              () => _applyLateNightFee = v),
+                                          onLongDistanceChanged: (v) =>
+                                              setState(() =>
+                                                  _applyLongDistanceFee = v)),
+                                      SizedBox(height: context.h(14)),
+                                      _BillingPanel(bill: bill),
+                                    ]))),
+                            VerticalDivider(
+                                width: context.w(1),
+                                thickness: 1,
+                                color: colors.border),
+                            // Right column — receipt + actions (like create menu preview)
+                            SizedBox(
+                                width: context.w(340),
+                                child: Padding(
+                                    padding:
+                                        EdgeInsets.only(left: context.w(18)),
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(
+                                              child: _ReceiptPanel(
+                                                  bill: bill,
+                                                  selectedPayment:
+                                                      _selectedPayment)),
+                                          SizedBox(height: context.h(12)),
+                                          _actionButtons(context),
+                                        ]))),
+                          ]))),
+        ]));
   }
 
   /// Stacked under the receipt (desktop right column / mobile below receipt).
@@ -403,34 +377,28 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     final hasPayment =
         _selectedPayment != null && _selectedPayment!.trim().isNotEmpty;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        RdxActionButton(
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      RdxActionButton(
           label: 'Print bill & receipt',
           leadingIcon: Icons.print_outlined,
           isPrimary: true,
           // Print only after a payment method is chosen
           enabled: !_isSettling && hasPayment,
-          onPressed: _printBill
-        ),
-        SizedBox(height: context.h(10)),
-        RdxActionButton(
+          onPressed: _printBill),
+      SizedBox(height: context.h(10)),
+      RdxActionButton(
           label: _isSettling ? 'Processing…' : 'Mark paid & complete',
           leadingIcon: Icons.check_circle_outline,
           isPrimary: true,
           enabled: !_isSettling && hasPayment,
-          onPressed: _markPaidAndComplete
-        ),
-        SizedBox(height: context.h(10)),
-        RdxActionButton(
+          onPressed: _markPaidAndComplete),
+      SizedBox(height: context.h(10)),
+      RdxActionButton(
           label: 'Close',
           isPrimary: false,
           enabled: !_isSettling,
-          onPressed: _close
-        ),
-      ]
-    );
+          onPressed: _close),
+    ]);
   }
 }
 
@@ -452,56 +420,32 @@ class _ServiceCustomerPanel extends StatelessWidget {
     final hasAddress = bill.deliveryAddress.trim().isNotEmpty;
 
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(14)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.receipt_long_outlined,
-                size: context.h(18),
-                color: AppColors.primary
-              ),
-              SizedBox(width: context.w(8)),
-              Text(
-                'Service & customer',
-                style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                  color: colors.textPrimary
-                )
-              ),
-            ]
-          ),
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(14)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(8)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.receipt_long_outlined,
+                size: context.h(18), color: AppColors.primary),
+            SizedBox(width: context.w(8)),
+            Text('Service & customer',
+                style: AppTextStyles.bodyLargeSemi(context)
+                    .copyWith(color: colors.textPrimary)),
+          ]),
           SizedBox(height: context.h(16)),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final stack = constraints.maxWidth < 400;
-              final orderIdField = _serviceInfoField(
-                context,
-                colors,
-                'Order ID',
-                bill.orderNumber
-              );
-              final serviceField = _serviceInfoField(
-                context,
-                colors,
-                'Service option',
-                bill.orderType
-              );
-              final orderTimeField = _serviceInfoField(
-                context,
-                colors,
-                'Order Time',
-                _formatOrderTime(bill.receiptDateTime)
-              );
-              if (stack) {
-                return Column(
+          LayoutBuilder(builder: (context, constraints) {
+            final stack = constraints.maxWidth < 400;
+            final orderIdField = _serviceInfoField(
+                context, colors, 'Order ID', bill.orderNumber);
+            final serviceField = _serviceInfoField(
+                context, colors, 'Service option', bill.orderType);
+            final orderTimeField = _serviceInfoField(context, colors,
+                'Order Time', _formatOrderTime(bill.receiptDateTime));
+            if (stack) {
+              return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     orderIdField,
@@ -509,60 +453,41 @@ class _ServiceCustomerPanel extends StatelessWidget {
                     serviceField,
                     SizedBox(height: context.h(14)),
                     orderTimeField,
-                  ]
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: orderIdField),
-                  SizedBox(width: context.w(14)),
-                  Expanded(child: serviceField),
-                  SizedBox(width: context.w(14)),
-                  Expanded(child: orderTimeField),
-                ]
-              );
+                  ]);
             }
-          ),
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: orderIdField),
+              SizedBox(width: context.w(14)),
+              Expanded(child: serviceField),
+              SizedBox(width: context.w(14)),
+              Expanded(child: orderTimeField),
+            ]);
+          }),
           SizedBox(height: context.h(16)),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final stack = constraints.maxWidth < 400;
-              final table = _serviceInfoField(
+          LayoutBuilder(builder: (context, constraints) {
+            final stack = constraints.maxWidth < 400;
+            final table = _serviceInfoField(
                 context,
                 colors,
                 'Table',
                 hasTable
                     ? 'Table ${bill.tableNumber!.trim()}'
-                    : 'No table / counter'
-              );
-              final customer = Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: _serviceInfoField(
-                      context,
-                      colors,
-                      'Customer',
-                      customerName
-                    )
-                  ),
-                  if (hasPhone) ...[
-                    SizedBox(width: context.w(12)),
-                    Expanded(
-                      child: _serviceInfoField(
-                        context,
-                        colors,
-                        'Mobile number',
-                        bill.phoneNumber.trim()
-                      )
-                    ),
-                  ],
-                ]
-              );
+                    : 'No table / counter');
+            final customer =
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                  child: _serviceInfoField(
+                      context, colors, 'Customer', customerName)),
+              if (hasPhone) ...[
+                SizedBox(width: context.w(12)),
+                Expanded(
+                    child: _serviceInfoField(context, colors, 'Mobile number',
+                        bill.phoneNumber.trim())),
+              ],
+            ]);
 
-              if (stack) {
-                return Column(
+            if (stack) {
+              return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (isDineIn) ...[
@@ -570,61 +495,35 @@ class _ServiceCustomerPanel extends StatelessWidget {
                       SizedBox(height: context.h(14)),
                     ],
                     customer,
-                  ]
-                );
-              }
-              if (!isDineIn) return customer;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: table),
-                  SizedBox(width: context.w(14)),
-                  Expanded(child: customer),
-                ]
-              );
+                  ]);
             }
-          ),
+            if (!isDineIn) return customer;
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: table),
+              SizedBox(width: context.w(14)),
+              Expanded(child: customer),
+            ]);
+          }),
           if (hasAddress) ...[
             SizedBox(height: context.h(14)),
-            _serviceInfoField(
-              context,
-              colors,
-              'Delivery address',
-              bill.deliveryAddress.trim()
-            ),
+            _serviceInfoField(context, colors, 'Delivery address',
+                bill.deliveryAddress.trim()),
           ],
-        ]
-      )
-    );
+        ]));
   }
 
   Widget _serviceInfoField(
-    BuildContext context,
-    AppColorScheme colors,
-    String label,
-    String value
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppTextStyles.body(context).copyWith(
-            color: colors.textMuted
-          )
-        ),
-        SizedBox(height: context.h(6)),
-        Text(
-          value,
+      BuildContext context, AppColorScheme colors, String label, String value) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label,
+          style: AppTextStyles.body(context).copyWith(color: colors.textMuted)),
+      SizedBox(height: context.h(6)),
+      Text(value,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.body(context).copyWith(
-            color: colors.textPrimary,
-            fontWeight: FontWeight.w500
-          )
-        ),
-      ]
-    );
+              color: colors.textPrimary, fontWeight: FontWeight.w500)),
+    ]);
   }
 
   String _formatOrderTime(DateTime dateTime) {
@@ -675,107 +574,76 @@ class _PaymentMethodPanel extends StatelessWidget {
 
     final methods = [
       _Method(
-        id: 'Cash',
-        title: 'Cash',
-        // subtitle: '',
-        icon: Icons.payments_outlined
-      ),
+          id: 'Cash',
+          title: 'Cash',
+          // subtitle: '',
+          icon: Icons.payments_outlined),
       _Method(
-        id: 'Card',
-        title: 'Credit / Debit',
-        // subtitle: 'Credit / Debit',
-        icon: Icons.credit_card_outlined
-      ),
+          id: 'Card',
+          title: 'Credit / Debit',
+          // subtitle: 'Credit / Debit',
+          icon: Icons.credit_card_outlined),
       _Method(
-        id: 'UPI',
-        title: 'UPI / QR',
-        // subtitle: 'Instant scan',
-        icon: Icons.qr_code_scanner
-      ),
+          id: 'UPI',
+          title: 'UPI / QR',
+          // subtitle: 'Instant scan',
+          icon: Icons.qr_code_scanner),
     ];
 
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(14)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.payment_outlined,
-                size: context.h(18),
-                color: AppColors.primary
-              ),
-              SizedBox(width: context.w(8)),
-              Text(
-                'Payment method',
-                style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                  color: colors.textPrimary
-                )
-              ),
-            ]
-          ),
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(14)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.payment_outlined,
+                size: context.h(18), color: AppColors.primary),
+            SizedBox(width: context.w(8)),
+            Text('Payment method',
+                style: AppTextStyles.bodyLargeSemi(context)
+                    .copyWith(color: colors.textPrimary)),
+          ]),
           SizedBox(height: context.h(14)),
-          Wrap(
-            spacing: context.w(10),
-            runSpacing: context.h(10),
-            children: [
-              for (final method in methods)
-                _methodTile(context, colors, method),
-            ]
-          ),
-        ]
-      )
-    );
+          Wrap(spacing: context.w(10), runSpacing: context.h(10), children: [
+            for (final method in methods) _methodTile(context, colors, method),
+          ]),
+        ]));
   }
 
   Widget _methodTile(BuildContext context, AppColorScheme colors, _Method m) {
     final isSelected = selected == m.id;
 
     return Material(
-      color: isSelected
-          ? AppColors.primary.withValues(alpha: 0.15)
-          : colors.surface,
-      borderRadius: BorderRadius.circular(context.h(10)),
-      child: InkWell(
-        onTap: () => onSelected(m.id),
+        color: isSelected
+            ? AppColors.primary.withValues(alpha: 0.15)
+            : colors.surface,
         borderRadius: BorderRadius.circular(context.h(10)),
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.w(14),
-            vertical: context.h(12)
-          ),
-          decoration: BoxDecoration(
+        child: InkWell(
+            onTap: () => onSelected(m.id),
             borderRadius: BorderRadius.circular(context.h(10)),
-            border: Border.all(
-                color: isSelected ? AppColors.primary : colors.border)
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                m.icon,
-                size: context.h(18),
-                color: isSelected ? AppColors.primary : colors.textSecondary
-              ),
-              SizedBox(width: context.w(8)),
-              Text(
-                m.title,
-                style: AppTextStyles.bodySemi(context).copyWith(
-                  color: isSelected ? colors.primary : colors.textSecondary
-                )
-              ),
-            ]
-          )
-        )
-      )
-    );
+            child: Container(
+                padding: EdgeInsets.symmetric(
+                    horizontal: context.w(14), vertical: context.h(12)),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(context.h(10)),
+                    border: Border.all(
+                        color: isSelected ? AppColors.primary : colors.border)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(m.icon,
+                      size: context.h(18),
+                      color: isSelected
+                          ? AppColors.primary
+                          : colors.textSecondary),
+                  SizedBox(width: context.w(8)),
+                  Text(m.title,
+                      style: AppTextStyles.bodySemi(context).copyWith(
+                          color: isSelected
+                              ? colors.primary
+                              : colors.textSecondary)),
+                ]))));
   }
 }
 
@@ -823,62 +691,40 @@ class _ExtraFeesPanel extends StatelessWidget {
     final colors = AppColors.of(context);
 
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(14)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.add_circle_outline,
-                size: context.h(18),
-                color: AppColors.primary
-              ),
-              SizedBox(width: context.w(8)),
-              Expanded(
-                child: Text(
-                  'Extra fees for this order',
-                  style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                    color: colors.textPrimary
-                  )
-                )
-              ),
-            ]
-          ),
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(14)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.add_circle_outline,
+                size: context.h(18), color: AppColors.primary),
+            SizedBox(width: context.w(8)),
+            Expanded(
+                child: Text('Extra fees for this order',
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary))),
+          ]),
           SizedBox(height: context.h(6)),
           Text(
-            'Turn on only if this order needs the fee. Applied at settlement.',
-            style: AppTextStyles.caption(context).copyWith(
-              color: colors.textSecondary
-            )
-          ),
+              'Turn on only if this order needs the fee. Applied at settlement.',
+              style: AppTextStyles.caption(context)
+                  .copyWith(color: colors.textSecondary)),
           SizedBox(height: context.h(12)),
-          _feeToggleRow(
-            context,
-            colors,
-            title: 'Late Night Delivery',
-            amount: lateNightAmount,
-            value: applyLateNight,
-            onChanged: enabled ? onLateNightChanged : null
-          ),
+          _feeToggleRow(context, colors,
+              title: 'Late Night Delivery',
+              amount: lateNightAmount,
+              value: applyLateNight,
+              onChanged: enabled ? onLateNightChanged : null),
           SizedBox(height: context.h(8)),
-          _feeToggleRow(
-            context,
-            colors,
-            title: 'Long Distance Fee',
-            amount: longDistanceAmount,
-            value: applyLongDistance,
-            onChanged: enabled ? onLongDistanceChanged : null
-          ),
-        ]
-      )
-    );
+          _feeToggleRow(context, colors,
+              title: 'Long Distance Fee',
+              amount: longDistanceAmount,
+              value: applyLongDistance,
+              onChanged: enabled ? onLongDistanceChanged : null),
+        ]));
   }
 
   Widget _feeToggleRow(
@@ -894,49 +740,33 @@ class _ExtraFeesPanel extends StatelessWidget {
         : 'Not configured';
 
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(12),
-        vertical: context.h(10)
-      ),
-      decoration: BoxDecoration(
-        color: value
-            ? AppColors.primary.withValues(alpha: 0.08)
-            : colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(context.h(8))
-      ),
-      child: Row(
-        children: [
+        padding: EdgeInsets.symmetric(
+            horizontal: context.w(12), vertical: context.h(10)),
+        decoration: BoxDecoration(
+            color: value
+                ? AppColors.primary.withValues(alpha: 0.08)
+                : colors.surfaceVariant,
+            borderRadius: BorderRadius.circular(context.h(8))),
+        child: Row(children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppTextStyles.body(context).copyWith(
-                    color: colors.textPrimary,
-                    fontWeight: FontWeight.w600
-                  )
-                ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    style: AppTextStyles.body(context).copyWith(
+                        color: colors.textPrimary,
+                        fontWeight: FontWeight.w600)),
                 SizedBox(height: context.h(2)),
-                Text(
-                  amountLabel,
-                  style: AppTextStyles.caption(context).copyWith(
-                    color: amount > 0 ? AppColors.primary : colors.textMuted
-                  )
-                ),
-              ]
-            )
-          ),
+                Text(amountLabel,
+                    style: AppTextStyles.caption(context).copyWith(
+                        color:
+                            amount > 0 ? AppColors.primary : colors.textMuted)),
+              ])),
           IgnorePointer(
-            ignoring: onChanged == null,
-            child: RdxToggleButton(
-              value: value,
-              onChanged: onChanged ?? (_) {}
-            )
-          ),
-        ]
-      )
-    );
+              ignoring: onChanged == null,
+              child: RdxToggleButton(
+                  value: value, onChanged: onChanged ?? (_) {})),
+        ]));
   }
 }
 
@@ -954,90 +784,67 @@ class _BillingPanel extends StatelessWidget {
     final colors = AppColors.of(context);
 
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(14)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.calculate_outlined,
-                size: context.h(18),
-                color: AppColors.primary
-              ),
-              SizedBox(width: context.w(8)),
-              Text(
-                'Billing summary',
-                style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                  color: colors.textPrimary
-                )
-              ),
-            ]
-          ),
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(14)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.calculate_outlined,
+                size: context.h(18), color: AppColors.primary),
+            SizedBox(width: context.w(8)),
+            Text('Billing summary',
+                style: AppTextStyles.bodyLargeSemi(context)
+                    .copyWith(color: colors.textPrimary)),
+          ]),
           SizedBox(height: context.h(14)),
           // Items list
           for (final item in bill.items) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${item.quantity}× ${item.name}',
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text('${item.quantity}× ${item.name}',
                         style: AppTextStyles.body(context).copyWith(
-                          color: colors.textPrimary,
-                          fontWeight: FontWeight.w500
-                        )
-                      ),
-                      if (item.modifiers.isNotEmpty)
-                        Padding(
+                            color: colors.textPrimary,
+                            fontWeight: FontWeight.w500)),
+                    if (item.modifiers.isNotEmpty)
+                      Padding(
                           padding: EdgeInsets.only(top: context.h(2)),
-                          child: Text(
-                            item.modifiers.join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption(context).copyWith(
-                              color: colors.textSecondary
-                            )
-                          )
-                        ),
-                    ]
-                  )
-                ),
-                Text(
-                  '₹${item.amount.toStringAsFixed(2)}',
+                          child: Text(item.modifiers.join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption(context)
+                                  .copyWith(color: colors.textSecondary))),
+                  ])),
+              Text('₹${item.amount.toStringAsFixed(2)}',
                   style: AppTextStyles.body(context).copyWith(
-                    color: colors.textPrimary,
-                    fontWeight: FontWeight.w600
-                  )
-                ),
-              ]
-            ),
+                      color: colors.textPrimary, fontWeight: FontWeight.w600)),
+            ]),
             SizedBox(height: context.h(10)),
           ],
           Divider(height: 1, color: colors.divider),
           SizedBox(height: context.h(10)),
-          _amountRow(
-            context,
-            colors,
-            'Subtotal (${bill.items.length} items)',
-            bill.subtotal
-          ),
+          _amountRow(context, colors, 'Subtotal (${bill.items.length} items)',
+              bill.subtotal),
+          if (bill.discount > 0) ...[
+            SizedBox(height: context.h(6)),
+            _amountRow(
+              context,
+              colors,
+              'Discount${bill.discountLabel == null ? '' : ' (${bill.discountLabel})'}',
+              -bill.discount,
+            ),
+          ],
           SizedBox(height: context.h(6)),
           _amountRow(
-            context,
-            colors,
-            'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
-            bill.taxAmount
-          ),
+              context,
+              colors,
+              'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
+              bill.taxAmount),
           if (bill.lateNightFee > 0) ...[
             SizedBox(height: context.h(6)),
             _amountRow(
@@ -1050,62 +857,35 @@ class _BillingPanel extends StatelessWidget {
           ],
           SizedBox(height: context.h(12)),
           Container(
-            width: double.infinity,
-            padding: EdgeInsets.symmetric(
-              horizontal: context.w(12),
-              vertical: context.h(12)
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(context.h(8))
-            ),
-            child: Row(
-              children: [
-                Text(
-                  'Total due',
-                  style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                    color: colors.textPrimary
-                  )
-                ),
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                  horizontal: context.w(12), vertical: context.h(12)),
+              decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(context.h(8))),
+              child: Row(children: [
+                Text('Total due',
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary)),
                 const Spacer(),
-                Text(
-                  '₹${bill.total.toStringAsFixed(2)}',
-                  style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                    color: AppColors.primary
-                    )
-                ),
-              ]
-            )
-          ),
-        ]
-      )
-    );
+                Text('₹${bill.total.toStringAsFixed(2)}',
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: AppColors.primary)),
+              ])),
+        ]));
   }
 
-  Widget _amountRow(
-    BuildContext context,
-    AppColorScheme colors,
-    String label,
-    double amount
-  ) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: AppTextStyles.body(context).copyWith(
-              color: colors.textSecondary
-            )
-          )
-        ),
-        Text(
-          '₹${amount.toStringAsFixed(2)}',
-          style: AppTextStyles.body(context).copyWith(
-            color: colors.textPrimary
-          )
-        ),
-      ]
-    );
+  Widget _amountRow(BuildContext context, AppColorScheme colors, String label,
+      double amount) {
+    return Row(children: [
+      Expanded(
+          child: Text(label,
+              style: AppTextStyles.body(context)
+                  .copyWith(color: colors.textSecondary))),
+      Text('₹${amount.toStringAsFixed(2)}',
+          style:
+              AppTextStyles.body(context).copyWith(color: colors.textPrimary)),
+    ]);
   }
 }
 
@@ -1127,298 +907,189 @@ class _ReceiptPanel extends StatelessWidget {
     final colors = AppColors.of(context);
 
     return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border)),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              context.w(14),
-              context.h(12),
-              context.w(14),
-              context.h(10)
-            ),
-            child: Row(
-              children: [
-                Text(
-                  'Receipt',
-                  style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                    color: colors.textPrimary
-                  )
-                )
-              ]
-            )
-          ),
+              padding: EdgeInsets.fromLTRB(
+                  context.w(14), context.h(12), context.w(14), context.h(10)),
+              child: Row(children: [
+                Text('Receipt',
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary))
+              ])),
           Divider(height: 1, color: colors.divider),
           Expanded(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.all(context.w(16)),
-              child: Column(
-                children: [
-                  // Restaurant header
-                  Container(
-                    width: context.h(44),
-                    height: context.h(44),
-                    decoration: BoxDecoration(
-                      color: colors.textPrimary,
-                      shape: BoxShape.circle
-                    ),
-                    child: Icon(
-                      Icons.restaurant,
-                      size: context.h(22),
-                      color: colors.surface
-                    )
-                  ),
-                  SizedBox(height: context.h(8)),
-                  Text(
-                    bill.restaurantName,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                      color: colors.textPrimary
-                      )
-                  ),
-                  SizedBox(height: context.h(4)),
-                  Text(
-                    _formatFullDate(bill.receiptDateTime),
-                    style: AppTextStyles.caption(context).copyWith(
-                      color: colors.textSecondary
-                    )
-                  ),
-                  SizedBox(height: context.h(14)),
-                  Divider(height: 1, color: colors.border),
-                  SizedBox(height: context.h(10)),
-                  _receiptInfoRow(
-                    context,
-                    colors,
-                    'Order ID',
-                    '#${_shortId(bill.orderNumber)}'
-                  ),
-                  _receiptInfoRow(
-                    context,
-                    colors,
-                    'Table No.',
-                    bill.tableNumber?.trim().isNotEmpty == true
-                        ? bill.tableNumber!
-                        : '—'
-                  ),
-                  if (bill.guestName.trim().isNotEmpty &&
-                      bill.guestName.trim().toLowerCase() != 'walk-in customer')
-                    _receiptInfoRow(
-                      context,
-                      colors,
-                      'Guest',
-                      bill.guestName
-                    ),
-                  SizedBox(height: context.h(10)),
-                  Divider(height: 1, color: colors.border),
-                  SizedBox(height: context.h(10)),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Item',
-                          style: AppTextStyles.bodySemi(context).copyWith(
-                            color: colors.textMuted
-                            )
-                        )
-                      ),
-                      Text(
-                        'Amount',
-                        style: AppTextStyles.bodySemi(context).copyWith(
-                          color: colors.textMuted
-                          )
-                      ),
-                    ]
-                  ),
-                  SizedBox(height: context.h(8)),
-                  for (final item in bill.items) ...[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${item.quantity}× ${item.name}',
-                            style:
-                                AppTextStyles.body(context).copyWith(
-                              color: colors.textPrimary,
-                              fontWeight: FontWeight.w600
-                            )
-                          )
-                        ),
-                        Text(
-                          '₹${item.amount.toStringAsFixed(2)}',
-                          style: AppTextStyles.body(context).copyWith(
-                            color: colors.textPrimary,
-                            fontWeight: FontWeight.w600
-                          )
-                        ),
-                      ]
-                    ),
-                    if (item.modifiers.isNotEmpty)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          top: context.h(2),
-                          left: context.w(12)
-                        ),
-                        child: Text(
-                          item.modifiers.join(', '),
-                          style: AppTextStyles.caption(context).copyWith(
-                            color: colors.textSecondary
-                          )
-                        )
-                      ),
+              child: SingleChildScrollView(
+                  padding: EdgeInsets.all(context.w(16)),
+                  child: Column(children: [
+                    // Restaurant header
+                    Container(
+                        width: context.h(44),
+                        height: context.h(44),
+                        decoration: BoxDecoration(
+                            color: colors.textPrimary, shape: BoxShape.circle),
+                        child: Icon(Icons.restaurant,
+                            size: context.h(22), color: colors.surface)),
                     SizedBox(height: context.h(8)),
-                  ],
-                  Divider(height: 1, color: colors.border),
-                  SizedBox(height: context.h(8)),
-                  _receiptMoneyRow(
-                    context,
-                    colors,
-                    'Subtotal',
-                    bill.subtotal
-                  ),
-                  SizedBox(height: context.h(4)),
-                  _receiptMoneyRow(
-                    context,
-                    colors,
-                    'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
-                    bill.taxAmount
-                  ),
-                  if (bill.lateNightFee > 0) ...[
+                    Text(bill.restaurantName,
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodyLargeSemi(context)
+                            .copyWith(color: colors.textPrimary)),
                     SizedBox(height: context.h(4)),
-                    _receiptMoneyRow(context, colors, 'Late Night Delivery',
-                        bill.lateNightFee),
-                  ],
-                  if (bill.longDistanceFee > 0) ...[
+                    Text(_formatFullDate(bill.receiptDateTime),
+                        style: AppTextStyles.caption(context)
+                            .copyWith(color: colors.textSecondary)),
+                    SizedBox(height: context.h(14)),
+                    Divider(height: 1, color: colors.border),
+                    SizedBox(height: context.h(10)),
+                    _receiptInfoRow(context, colors, 'Order ID',
+                        '#${_shortId(bill.orderNumber)}'),
+                    _receiptInfoRow(
+                        context,
+                        colors,
+                        'Table No.',
+                        bill.tableNumber?.trim().isNotEmpty == true
+                            ? bill.tableNumber!
+                            : '—'),
+                    if (bill.guestName.trim().isNotEmpty &&
+                        bill.guestName.trim().toLowerCase() !=
+                            'walk-in customer')
+                      _receiptInfoRow(context, colors, 'Guest', bill.guestName),
+                    SizedBox(height: context.h(10)),
+                    Divider(height: 1, color: colors.border),
+                    SizedBox(height: context.h(10)),
+                    Row(children: [
+                      Expanded(
+                          child: Text('Item',
+                              style: AppTextStyles.bodySemi(context)
+                                  .copyWith(color: colors.textMuted))),
+                      Text('Amount',
+                          style: AppTextStyles.bodySemi(context)
+                              .copyWith(color: colors.textMuted)),
+                    ]),
+                    SizedBox(height: context.h(8)),
+                    for (final item in bill.items) ...[
+                      Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                                child: Text('${item.quantity}× ${item.name}',
+                                    style: AppTextStyles.body(context).copyWith(
+                                        color: colors.textPrimary,
+                                        fontWeight: FontWeight.w600))),
+                            Text('₹${item.amount.toStringAsFixed(2)}',
+                                style: AppTextStyles.body(context).copyWith(
+                                    color: colors.textPrimary,
+                                    fontWeight: FontWeight.w600)),
+                          ]),
+                      if (item.modifiers.isNotEmpty)
+                        Padding(
+                            padding: EdgeInsets.only(
+                                top: context.h(2), left: context.w(12)),
+                            child: Text(item.modifiers.join(', '),
+                                style: AppTextStyles.caption(context)
+                                    .copyWith(color: colors.textSecondary))),
+                      SizedBox(height: context.h(8)),
+                    ],
+                    Divider(height: 1, color: colors.border),
+                    SizedBox(height: context.h(8)),
+                    _receiptMoneyRow(
+                        context, colors, 'Subtotal', bill.subtotal),
+                    if (bill.discount > 0) ...[
+                      SizedBox(height: context.h(4)),
+                      _receiptMoneyRow(
+                        context,
+                        colors,
+                        'Discount${bill.discountLabel == null ? '' : ' (${bill.discountLabel})'}',
+                        -bill.discount,
+                      ),
+                    ],
                     SizedBox(height: context.h(4)),
-                    _receiptMoneyRow(context, colors, 'Long Distance Fee',
-                        bill.longDistanceFee),
-                  ],
-                  SizedBox(height: context.h(10)),
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.w(10),
-                      vertical: context.h(10)
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(context.h(8))
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          'Total',
-                          style: AppTextStyles.bodySemi(context).copyWith(
-                            color: colors.textPrimary
-                            )
-                        ),
-                        const Spacer(),
-                        Text(
-                          '₹${bill.total.toStringAsFixed(2)}',
-                          style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                            color: colors.textPrimary
-                            )
-                        ),
-                      ]
-                    )
-                  ),
-                  SizedBox(height: context.h(12)),
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.all(context.h(10)),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(context.h(8))
-                    ),
-                    child: Text(
-                      'Payment: ${(selectedPayment ?? 'Not selected')}',
-                      style: AppTextStyles.bodySemi(context).copyWith(
-                        color: colors.textPrimary
-                        )
-                    )
-                  ),
-                  SizedBox(height: context.h(16)),
-                  Text(
-                    'Thank you for dining with us!',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.bodySemi(context).copyWith(
-                      color: colors.textPrimary
-                      )
-                  ),
-                  SizedBox(height: context.h(4)),
-                  Text(
-                    'Please visit again soon.',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.bodySemi(context).copyWith(
-                      color: colors.textSecondary
-                    )
-                  ),
-                ]
-              )
-            )
-          ),
-        ]
-      )
-    );
+                    _receiptMoneyRow(
+                        context,
+                        colors,
+                        'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
+                        bill.taxAmount),
+                    if (bill.lateNightFee > 0) ...[
+                      SizedBox(height: context.h(4)),
+                      _receiptMoneyRow(context, colors, 'Late Night Delivery',
+                          bill.lateNightFee),
+                    ],
+                    if (bill.longDistanceFee > 0) ...[
+                      SizedBox(height: context.h(4)),
+                      _receiptMoneyRow(context, colors, 'Long Distance Fee',
+                          bill.longDistanceFee),
+                    ],
+                    SizedBox(height: context.h(10)),
+                    Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                            horizontal: context.w(10), vertical: context.h(10)),
+                        decoration: BoxDecoration(
+                            color: colors.surfaceVariant,
+                            borderRadius: BorderRadius.circular(context.h(8))),
+                        child: Row(children: [
+                          Text('Total',
+                              style: AppTextStyles.bodySemi(context)
+                                  .copyWith(color: colors.textPrimary)),
+                          const Spacer(),
+                          Text('₹${bill.total.toStringAsFixed(2)}',
+                              style: AppTextStyles.bodyLargeSemi(context)
+                                  .copyWith(color: colors.textPrimary)),
+                        ])),
+                    SizedBox(height: context.h(12)),
+                    Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.all(context.h(10)),
+                        decoration: BoxDecoration(
+                            color: colors.surfaceVariant,
+                            borderRadius: BorderRadius.circular(context.h(8))),
+                        child: Text(
+                            'Payment: ${(selectedPayment ?? 'Not selected')}',
+                            style: AppTextStyles.bodySemi(context)
+                                .copyWith(color: colors.textPrimary))),
+                    SizedBox(height: context.h(16)),
+                    Text('Thank you for dining with us!',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodySemi(context)
+                            .copyWith(color: colors.textPrimary)),
+                    SizedBox(height: context.h(4)),
+                    Text('Please visit again soon.',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.bodySemi(context)
+                            .copyWith(color: colors.textSecondary)),
+                  ]))),
+        ]));
   }
 
   Widget _receiptInfoRow(
-    BuildContext context,
-    AppColorScheme colors,
-    String label,
-    String value
-  ) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: AppTextStyles.bodySemi(context).copyWith(
-              color: colors.textSecondary
-            )
-          )
-        ),
-        Text(
-          value,
+      BuildContext context, AppColorScheme colors, String label, String value) {
+    return Row(children: [
+      Expanded(
+          child: Text(label,
+              style: AppTextStyles.bodySemi(context)
+                  .copyWith(color: colors.textSecondary))),
+      Text(value,
           style: AppTextStyles.body(context).copyWith(
-            color: colors.textPrimary,
-            fontWeight: FontWeight.w600
-          )
-        ),
-      ]
-    );
+              color: colors.textPrimary, fontWeight: FontWeight.w600)),
+    ]);
   }
 
-  Widget _receiptMoneyRow(
-    BuildContext context,
-    AppColorScheme colors,
-    String label,
-    double amount
-  ) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: AppTextStyles.bodySemi(context).copyWith(
-              color: colors.textSecondary
-            )
-          )
-        ),
-        Text(
-          '₹${amount.toStringAsFixed(2)}',
+  Widget _receiptMoneyRow(BuildContext context, AppColorScheme colors,
+      String label, double amount) {
+    return Row(children: [
+      Expanded(
+          child: Text(label,
+              style: AppTextStyles.bodySemi(context)
+                  .copyWith(color: colors.textSecondary))),
+      Text('₹${amount.toStringAsFixed(2)}',
           style: AppTextStyles.body(context).copyWith(
-            color: colors.textPrimary,
-            fontWeight: FontWeight.w600
-          )
-        ),
-      ]
-    );
+              color: colors.textPrimary, fontWeight: FontWeight.w600)),
+    ]);
   }
 
   String _shortId(String id) {

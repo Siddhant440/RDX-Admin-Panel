@@ -80,10 +80,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
   Future<void> _openPlaceOrder() async {
     final placed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => const PlaceOrderScreen()
-      )
-    );
+        MaterialPageRoute(builder: (_) => const PlaceOrderScreen()));
 
     if (!mounted) return;
 
@@ -146,77 +143,64 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
       ];
 
       return BillItemData(
-        name: item.name,
-        quantity: item.quantity,
-        amount: item.price * item.quantity,
-        modifiers: modifiers
-      );
+          name: item.name,
+          quantity: item.quantity,
+          amount: item.price * item.quantity,
+          modifiers: modifiers);
     }).toList();
 
     _log('Opening bill settlement screen (order: ${order.id}).');
-    await Navigator.of(context).push(
-      MaterialPageRoute(
+    await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => BillSettlementScreen(
-          bill: BillSettlementData(
-            orderNumber: order.id,
-            restaurantName: 'RDX Fast Food',
-            orderType: order.orderType.name,
-            tableNumber: order.tableNumber,
-            billingMode: order.orderType.name,
-            cashier: 'Admin',
-            server: 'Admin',
-            kitchenName: 'Main Kitchen',
-            sequence: null,
-            covers: 1,
-            items: items,
-            paymentMethod: null,
-            cardLastFour: null,
-            subtotal: order.itemTotal > 0
-                ? order.itemTotal
-                : order.items.fold<double>(
-                    0,
-                    (sum, item) => sum + (item.price * item.quantity)
-                  ),
-            // Snapshot from the order only — never live settings.
-            taxPercentage: order.gstPercent,
-            lateNightFee: order.lateNightFee,
-            longDistanceFee: order.longDistanceFee,
-            guestName: order.customerName.trim().isNotEmpty
-                ? order.customerName
-                : 'Walk-in Customer',
-            phoneNumber: order.customerPhone,
-            deliveryAddress: order.deliveryAddress,
-            sendDigitalReceipt: false,
-            invoiceReference: order.id,
-            receiptDateTime: DateTime.now()
-          ),
-          onClose: () => Navigator.of(context).pop(),
-          onSettled: ref.read(liveOrdersProvider).applyOrderUpdate
-        )
-      )
-    );
+            bill: BillSettlementData(
+                orderNumber: order.id,
+                restaurantName: 'RDX Fast Food',
+                orderType: order.orderType.name,
+                tableNumber: order.tableNumber,
+                billingMode: order.orderType.name,
+                cashier: 'Admin',
+                server: 'Admin',
+                kitchenName: 'Main Kitchen',
+                sequence: null,
+                covers: 1,
+                items: items,
+                paymentMethod: null,
+                cardLastFour: null,
+                subtotal: order.itemTotal > 0
+                    ? order.itemTotal
+                    : order.items.fold<double>(
+                        0, (sum, item) => sum + (item.price * item.quantity)),
+                discount: order.couponDiscount,
+                discountLabel: 'Promotion',
+                // Snapshot from the order only — never live settings.
+                taxPercentage: order.gstPercent,
+                lateNightFee: order.lateNightFee,
+                longDistanceFee: order.longDistanceFee,
+                guestName: order.customerName.trim().isNotEmpty
+                    ? order.customerName
+                    : 'Walk-in Customer',
+                phoneNumber: order.customerPhone,
+                deliveryAddress: order.deliveryAddress,
+                sendDigitalReceipt: false,
+                invoiceReference: order.id,
+                receiptDateTime: DateTime.now()),
+            onClose: () => Navigator.of(context).pop(),
+            onSettled: ref.read(liveOrdersProvider).applyOrderUpdate)));
   }
 
   Future<void> _advanceOrder(OrderModel order) async {
-    _log(
-      'Status action handling started (order: ${order.id}, '
-      '${order.status.name} -> ${order.status.nextStatus?.name ?? 'unchanged'}).'
-    );
+    _log('Status action handling started (order: ${order.id}, '
+        '${order.status.name} -> ${order.status.nextStatus?.name ?? 'unchanged'}).');
     try {
       await ref.read(liveOrdersProvider).advanceStatus(order);
       _log('Status action handling completed (order: ${order.id}).');
     } catch (error) {
-      _log(
-        'Status action handling failed '
-        '(order: ${order.id}, ${error.runtimeType}): $error'
-      );
+      _log('Status action handling failed '
+          '(order: ${order.id}, ${error.runtimeType}): $error');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('Could not update order status. $error'),
-          behavior: SnackBarBehavior.floating
-        )
-      );
+          behavior: SnackBarBehavior.floating));
     }
   }
 
@@ -227,178 +211,126 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     final colors = AppColors.of(context);
     final isLoading =
         ref.watch(liveOrdersProvider.select((provider) => provider.isLoading));
-    final loadError = ref.watch(
-      liveOrdersProvider.select((provider) => provider.errorMessage)
-    );
+    final loadError = ref
+        .watch(liveOrdersProvider.select((provider) => provider.errorMessage));
 
     final pagePad = context.defaultScreenPadding();
 
     return Scaffold(
-      backgroundColor: colors.background,
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            // ── Title + New Order + stats (scrolls away) ───────────────────
-            SliverToBoxAdapter(
+        backgroundColor: colors.background,
+        body: SafeArea(
+            child: CustomScrollView(slivers: [
+          // ── Title + New Order + stats (scrolls away) ───────────────────
+          SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  pagePad.left,
-                  pagePad.top,
-                  pagePad.right,
-                  0
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                  padding: EdgeInsets.fromLTRB(
+                      pagePad.left, pagePad.top, pagePad.right, 0),
+                  child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
+                        Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Live Orders',
-                                style: AppTextStyles.h2(context)
-                              ),
-                              SizedBox(height: context.h(4)),
-                              Text(
-                                'Track orders and create orders for customers',
-                                style: AppTextStyles.body(context)
-                                    .copyWith(color: colors.textSecondary)
-                              ),
-                            ]
-                          )
-                        ),
-                        SizedBox(width: context.w(12)),
-                        RdxHeaderActionButton(
-                          label: 'New Order',
-                          onPressed: _openPlaceOrder
-                        ),
-                      ]
-                    ),
-                    SizedBox(height: context.h(20)),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: StatsCollapseButton(
-                        collapsed: _statsCollapsed,
-                        onPressed: () => setState(
-                          () => _statsCollapsed = !_statsCollapsed
-                        )
-                      )
-                    ),
-                    SizedBox(height: context.h(8)),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeInOut,
-                      alignment: Alignment.topCenter,
-                      child: _statsCollapsed
-                          ? const SizedBox(width: double.infinity)
-                          : Consumer(
-                              builder: (context, ref, _) {
-                                final stats = ref.watch(
-                                  liveOrdersProvider.select(
-                                    (provider) => provider.overviewStats
-                                  )
-                                );
-                                return _buildOverviewStats(stats);
-                              }
-                            )
-                    ),
-                    SizedBox(height: context.h(12)),
-                  ]
-                )
-              )
-            ),
+                              Expanded(
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                    Text('Live Orders',
+                                        style: AppTextStyles.h2(context)),
+                                    SizedBox(height: context.h(4)),
+                                    Text(
+                                        'Track orders and create orders for customers',
+                                        style: AppTextStyles.body(context)
+                                            .copyWith(
+                                                color: colors.textSecondary)),
+                                  ])),
+                              SizedBox(width: context.w(12)),
+                              RdxHeaderActionButton(
+                                  label: 'New Order',
+                                  onPressed: _openPlaceOrder),
+                            ]),
+                        SizedBox(height: context.h(20)),
+                        Align(
+                            alignment: Alignment.centerLeft,
+                            child: StatsCollapseButton(
+                                collapsed: _statsCollapsed,
+                                onPressed: () => setState(
+                                    () => _statsCollapsed = !_statsCollapsed))),
+                        SizedBox(height: context.h(8)),
+                        AnimatedSize(
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeInOut,
+                            alignment: Alignment.topCenter,
+                            child: _statsCollapsed
+                                ? const SizedBox(width: double.infinity)
+                                : Consumer(builder: (context, ref, _) {
+                                    final stats = ref.watch(
+                                        liveOrdersProvider.select((provider) =>
+                                            provider.overviewStats));
+                                    return _buildOverviewStats(stats);
+                                  })),
+                        SizedBox(height: context.h(12)),
+                      ]))),
 
-            // ── Pinned filters (always stay) ───────────────────────────────
-            SliverPersistentHeader(
+          // ── Pinned filters (always stay) ───────────────────────────────
+          SliverPersistentHeader(
               pinned: true,
               delegate: _LiveOrdersFiltersHeader(
-                background: colors.background,
-                horizontalPad: pagePad.left,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: context.w(120),
-                      child: RdxDropdown<_BoardSource>(
-                        value: _boardSource,
-                        items: _BoardSource.values,
-                        labelBuilder: (s) =>
-                            s == _BoardSource.live ? 'Live' : 'App',
-                        onChanged: _onSourceChanged,
-                        isDense: true
-                      )
-                    ),
-                    SizedBox(width: context.w(10)),
-                    Expanded(
-                      child: RdxCategoryTabs(
-                        labels: _statusLabels,
-                        selectedLabel: _selectedStatus,
-                        onSelected: _onStatusSelected,
-                        expand: false
-                      )
-                    ),
-                  ]
-                )
-              )
-            ),
-
-            if (loadError != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    pagePad.left,
-                    context.h(8),
-                    pagePad.right,
-                    0
-                  ),
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.w(12),
-                      vertical: context.h(8)
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.warning.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(context.h(8))
-                    ),
-                    child: Row(
+                  background: colors.background,
+                  horizontalPad: pagePad.left,
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.cloud_off_outlined,
-                          size: context.h(18),
-                          color: colors.warning
-                        ),
-                        SizedBox(width: context.w(8)),
+                        SizedBox(
+                            width: context.w(120),
+                            child: RdxDropdown<_BoardSource>(
+                                value: _boardSource,
+                                items: _BoardSource.values,
+                                labelBuilder: (s) =>
+                                    s == _BoardSource.live ? 'Live' : 'App',
+                                onChanged: _onSourceChanged,
+                                isDense: true)),
+                        SizedBox(width: context.w(10)),
                         Expanded(
-                          child: Text(
-                            loadError,
-                            style: AppTextStyles.body(context)
-                          )
-                        ),
-                        TextButton(
-                          onPressed: () => ref.read(liveOrdersProvider).load(),
-                          child: const Text('Retry')
-                        ),
-                      ]
-                    )
-                  )
-                )
-              ),
+                            child: RdxCategoryTabs(
+                                labels: _statusLabels,
+                                selectedLabel: _selectedStatus,
+                                onSelected: _onStatusSelected,
+                                expand: false)),
+                      ]))),
 
-            // ── Board ──────────────────────────────────────────────────────
-            if (isLoading)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: LoadingIndicator()
-              )
-            else
-              _buildBoardSliver(pagePad),
-          ]
-        )
-      )
-    );
+          if (loadError != null)
+            SliverToBoxAdapter(
+                child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        pagePad.left, context.h(8), pagePad.right, 0),
+                    child: Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: context.w(12), vertical: context.h(8)),
+                        decoration: BoxDecoration(
+                            color: colors.warning.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(context.h(8))),
+                        child: Row(children: [
+                          Icon(Icons.cloud_off_outlined,
+                              size: context.h(18), color: colors.warning),
+                          SizedBox(width: context.w(8)),
+                          Expanded(
+                              child: Text(loadError,
+                                  style: AppTextStyles.body(context))),
+                          TextButton(
+                              onPressed: () =>
+                                  ref.read(liveOrdersProvider).load(),
+                              child: const Text('Retry')),
+                        ])))),
+
+          // ── Board ──────────────────────────────────────────────────────
+          if (isLoading)
+            const SliverFillRemaining(
+                hasScrollBody: false, child: LoadingIndicator())
+          else
+            _buildBoardSliver(pagePad),
+        ])));
   }
 
   Widget _buildBoardSliver(EdgeInsets pagePad) {
@@ -411,136 +343,96 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
       }
       if (sections.length == 1) {
         return SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              pagePad.left,
-              context.h(12),
-              pagePad.right,
-              pagePad.bottom
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth < _kColumnsBreakpoint) {
-                  return _buildRowSection(
-                    sections.first,
-                    sectionWidth: constraints.maxWidth
-                  );
-                }
-                return _buildSingleSectionList(sections.first);
-              }
-            )
-          )
-        );
+            child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                    pagePad.left, context.h(12), pagePad.right, pagePad.bottom),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  if (constraints.maxWidth < _kColumnsBreakpoint) {
+                    return _buildRowSection(sections.first,
+                        sectionWidth: constraints.maxWidth);
+                  }
+                  return _buildSingleSectionList(sections.first);
+                })));
       }
     }
 
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final isNarrow = constraints.crossAxisExtent < _kColumnsBreakpoint;
+    return SliverLayoutBuilder(builder: (context, constraints) {
+      final isNarrow = constraints.crossAxisExtent < _kColumnsBreakpoint;
 
-        if (isNarrow) {
-          // Small screen → vertical stack, fixed-width sections,
-          // outer CustomScrollView owns the scroll → header hides immediately
-          return SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                pagePad.left,
-                context.h(12),
-                pagePad.right,
-                pagePad.bottom
-              ),
-              child: _buildRowsBoard(
-                sections,
-                maxWidth:
-                    constraints.crossAxisExtent - pagePad.left - pagePad.right
-              )
-            )
-          );
-        }
-
-        // Keep the board viewport finite so each status list scrolls locally.
+      if (isNarrow) {
+        // Small screen → vertical stack, fixed-width sections,
+        // outer CustomScrollView owns the scroll → header hides immediately
         return SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              pagePad.left,
-              context.h(12),
-              pagePad.right,
-              pagePad.bottom
-            ),
-            child: LayoutBuilder(
-              builder: (context, c) {
-                return _buildColumnsBoard(
-                  sections,
-                  maxWidth: c.maxWidth,
-                  maxHeight: context.h(600)
-                );
-              }
-            )
-          )
-        );
+            child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                    pagePad.left, context.h(12), pagePad.right, pagePad.bottom),
+                child: _buildRowsBoard(sections,
+                    maxWidth: constraints.crossAxisExtent -
+                        pagePad.left -
+                        pagePad.right)));
       }
-    );
+
+      // Keep the board viewport finite so each status list scrolls locally.
+      return SliverToBoxAdapter(
+          child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                  pagePad.left, context.h(12), pagePad.right, pagePad.bottom),
+              child: LayoutBuilder(builder: (context, c) {
+                return _buildColumnsBoard(sections,
+                    maxWidth: c.maxWidth, maxHeight: context.h(600));
+              })));
+    });
   }
 
   /// Four overview cards only — Total / Live / App / Pending Payment.
   /// Per-column counts live on the board headings, not here.
   Widget _buildOverviewStats(
-    ({
-      int totalOrders,
-      int liveCount,
-      int appCount,
-      int pendingPaymentCount,
-    }) stats
-  ) {
+      ({
+        int totalOrders,
+        int liveCount,
+        int appCount,
+        int pendingPaymentCount,
+      }) stats) {
     return SizedBox(
-      width: double.infinity,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
+        width: double.infinity,
+        child: LayoutBuilder(builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 600;
           final spacing = isNarrow ? context.w(6) : context.w(16);
           final minH = isNarrow ? context.h(62) : context.h(72);
 
           final cards = <Widget>[
             StatCard(
-              label: 'Total Orders',
-              value: '${stats.totalOrders}',
-              icon: Icons.receipt_long_outlined,
-              minHeight: minH
-            ),
+                label: 'Total Orders',
+                value: '${stats.totalOrders}',
+                icon: Icons.receipt_long_outlined,
+                minHeight: minH),
             StatCard(
-              label: 'Live Orders',
-              value: '${stats.liveCount}',
-              icon: Icons.star_outline_rounded,
-              accentColor: AppColors.info,
-              minHeight: minH
-            ),
+                label: 'Live Orders',
+                value: '${stats.liveCount}',
+                icon: Icons.star_outline_rounded,
+                accentColor: AppColors.info,
+                minHeight: minH),
             StatCard(
-              label: 'App Orders',
-              value: '${stats.appCount}',
-              icon: Icons.phone_android_outlined,
-              accentColor: AppColors.accent,
-              minHeight: minH
-            ),
+                label: 'App Orders',
+                value: '${stats.appCount}',
+                icon: Icons.phone_android_outlined,
+                accentColor: AppColors.accent,
+                minHeight: minH),
             StatCard(
-              label: 'Pending Payment',
-              value: '${stats.pendingPaymentCount}',
-              icon: Icons.payments_outlined,
-              accentColor: AppColors.warning,
-              minHeight: minH
-            ),
+                label: 'Pending Payment',
+                value: '${stats.pendingPaymentCount}',
+                icon: Icons.payments_outlined,
+                accentColor: AppColors.warning,
+                minHeight: minH),
           ];
 
-          return Row(
-            children: [
-              for (int i = 0; i < cards.length; i++) ...[
-                Expanded(child: cards[i]),
-                if (i != cards.length - 1) SizedBox(width: spacing),
-              ],
-            ]
-          );
-        }
-      )
-    );
+          return Row(children: [
+            for (int i = 0; i < cards.length; i++) ...[
+              Expanded(child: cards[i]),
+              if (i != cards.length - 1) SizedBox(width: spacing),
+            ],
+          ]);
+        }));
   }
 
   // ---------------------------------------------------------------------------
@@ -569,15 +461,12 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
         _selectedStatus == 'Served' || _selectedStatus == 'Delivered';
     final provider = ref.read(liveOrdersProvider);
     final compactEmptyFinalBoard = isFinalFilter &&
-        sections.every(
-          (section) => provider
-              .orderIdsFor(
+        sections.every((section) => provider
+            .orderIdsFor(
                 statuses: section.statuses,
                 source: section.source,
-                paymentStatus: section.paymentStatus
-              )
-              .isEmpty
-        );
+                paymentStatus: section.paymentStatus)
+            .isEmpty);
     final boardHeight = compactEmptyFinalBoard
         ? context.h(220)
         : maxHeight.isFinite && maxHeight > 0
@@ -589,175 +478,137 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     final showBoardScrollbar = _boardHovered && _hoveredListColumnIndex == null;
 
     final boardTheme = Theme.of(context).copyWith(
-      scrollbarTheme: ScrollbarThemeData(
-        thickness: WidgetStatePropertyAll(showBoardScrollbar ? 6.0 : 0.0),
-        radius: const Radius.circular(8),
-        thumbVisibility: WidgetStatePropertyAll(showBoardScrollbar),
-        trackVisibility: const WidgetStatePropertyAll(false),
-        thumbColor: WidgetStatePropertyAll(
-          colors.textMuted.withValues(alpha: 0.35)
-        ),
-        trackColor: const WidgetStatePropertyAll(Colors.transparent)
-      )
-    );
+        scrollbarTheme: ScrollbarThemeData(
+            thickness: WidgetStatePropertyAll(showBoardScrollbar ? 6.0 : 0.0),
+            radius: const Radius.circular(8),
+            thumbVisibility: WidgetStatePropertyAll(showBoardScrollbar),
+            trackVisibility: const WidgetStatePropertyAll(false),
+            thumbColor: WidgetStatePropertyAll(
+                colors.textMuted.withValues(alpha: 0.35)),
+            trackColor: const WidgetStatePropertyAll(Colors.transparent)));
 
     return Theme(
-      data: boardTheme,
-      child: MouseRegion(
-        onEnter: (_) {
-          if (!_boardHovered) setState(() => _boardHovered = true);
-        },
-        onExit: (_) {
-          if (_boardHovered) {
-            setState(() {
-              _boardHovered = false;
-              _hoveredListColumnIndex = null;
-            });
-          }
-        },
-        child: Listener(
-          onPointerSignal: (signal) {
-            if (signal is! PointerScrollEvent) return;
-            if (_hoveredListColumnIndex != null) return;
-            if (!_boardScrollController.hasClients) return;
+        data: boardTheme,
+        child: MouseRegion(
+            onEnter: (_) {
+              if (!_boardHovered) setState(() => _boardHovered = true);
+            },
+            onExit: (_) {
+              if (_boardHovered) {
+                setState(() {
+                  _boardHovered = false;
+                  _hoveredListColumnIndex = null;
+                });
+              }
+            },
+            child: Listener(
+                onPointerSignal: (signal) {
+                  if (signal is! PointerScrollEvent) return;
+                  if (_hoveredListColumnIndex != null) return;
+                  if (!_boardScrollController.hasClients) return;
 
-            final pos = _boardScrollController.position;
-            final delta = signal.scrollDelta.dy != 0
-                ? signal.scrollDelta.dy
-                : signal.scrollDelta.dx;
-            final next = (pos.pixels + delta).clamp(
-              pos.minScrollExtent,
-              pos.maxScrollExtent
-            );
-            if (next != pos.pixels) {
-              _boardScrollController.jumpTo(next);
-            }
-          },
-          child: Scrollbar(
-            controller: _boardScrollController,
-            thumbVisibility: showBoardScrollbar,
-            trackVisibility: false,
-            thickness: showBoardScrollbar ? 6 : 0,
-            child: SingleChildScrollView(
-              controller: _boardScrollController,
-              scrollDirection: Axis.horizontal,
-              primary: false,
-              padding: EdgeInsets.only(bottom: context.h(12)),
-              child: SizedBox(
-                height: boardHeight,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    for (int i = 0; i < sections.length; i++) ...[
-                      SizedBox(
-                        width: columnWidth,
-                        height: boardHeight,
-                        child: _buildColumnSection(sections[i], columnIndex: i)
-                      ),
-                      if (i != sections.length - 1) SizedBox(width: gap),
-                    ],
-                  ]
-                )
-              )
-            )
-          )
-        )
-      )
-    );
+                  final pos = _boardScrollController.position;
+                  final delta = signal.scrollDelta.dy != 0
+                      ? signal.scrollDelta.dy
+                      : signal.scrollDelta.dx;
+                  final next = (pos.pixels + delta)
+                      .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+                  if (next != pos.pixels) {
+                    _boardScrollController.jumpTo(next);
+                  }
+                },
+                child: Scrollbar(
+                    controller: _boardScrollController,
+                    thumbVisibility: showBoardScrollbar,
+                    trackVisibility: false,
+                    thickness: showBoardScrollbar ? 6 : 0,
+                    child: SingleChildScrollView(
+                        controller: _boardScrollController,
+                        scrollDirection: Axis.horizontal,
+                        primary: false,
+                        padding: EdgeInsets.only(bottom: context.h(12)),
+                        child: SizedBox(
+                            height: boardHeight,
+                            child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.start,
+                                children: [
+                                  for (int i = 0; i < sections.length; i++) ...[
+                                    SizedBox(
+                                        width: columnWidth,
+                                        height: boardHeight,
+                                        child: _buildColumnSection(sections[i],
+                                            columnIndex: i)),
+                                    if (i != sections.length - 1)
+                                      SizedBox(width: gap),
+                                  ],
+                                ])))))));
   }
 
   Widget _watchSectionOrders(
-    _SectionData data,
-    Widget Function(List<String> orderIds) builder
-  ) {
-    return Consumer(
-      builder: (context, ref, _) {
-        final orderIds = ref.watch(
-          liveOrdersProvider.select(
-            (provider) => provider.orderIdsFor(
+      _SectionData data, Widget Function(List<String> orderIds) builder) {
+    return Consumer(builder: (context, ref, _) {
+      final orderIds = ref.watch(liveOrdersProvider.select((provider) =>
+          provider.orderIdsFor(
               statuses: data.statuses,
               source: data.source,
-              paymentStatus: data.paymentStatus
-            )
-          )
-        );
-        return builder(orderIds);
-      }
-    );
+              paymentStatus: data.paymentStatus)));
+      return builder(orderIds);
+    });
   }
 
   Widget _buildOrderCard(_SectionData data, String orderId) {
     return Consumer(
-      key: ValueKey(orderId),
-      builder: (context, ref, _) {
-        final order = ref.watch(
-          liveOrdersProvider.select((provider) => provider.orderById(orderId))
-        );
-        if (order == null) return const SizedBox.shrink();
+        key: ValueKey(orderId),
+        builder: (context, ref, _) {
+          final order = ref.watch(liveOrdersProvider
+              .select((provider) => provider.orderById(orderId)));
+          if (order == null) return const SizedBox.shrink();
 
-        return LiveOrderCard(
-          order: order,
-          actionText: data.actionTextFor(order),
-          onAdvance: data.onAdvance,
-          secondaryActionText: data.secondaryActionTextFor(order),
-          onSecondaryAction: data.secondaryOnAdvanceFor(order),
-          onTap: () => _openOrderDetail(order)
-        );
-      }
-    );
+          return LiveOrderCard(
+              order: order,
+              actionText: data.actionTextFor(order),
+              onAdvance: data.onAdvance,
+              secondaryActionText: data.secondaryActionTextFor(order),
+              onSecondaryAction: data.secondaryOnAdvanceFor(order),
+              onTap: () => _openOrderDetail(order));
+        });
   }
 
   Widget _buildSingleSectionList(_SectionData data) {
     return _watchSectionOrders(
-      data,
-      (orderIds) => _buildSingleSectionListContent(data, orderIds)
-    );
+        data, (orderIds) => _buildSingleSectionListContent(data, orderIds));
   }
 
   Widget _buildSingleSectionListContent(
-    _SectionData data,
-    List<String> orderIds
-  ) {
+      _SectionData data, List<String> orderIds) {
     final isEmpty = orderIds.isEmpty;
-    final listController = _columnScrollControllers.putIfAbsent(
-      0,
-      ScrollController.new
-    );
+    final listController =
+        _columnScrollControllers.putIfAbsent(0, ScrollController.new);
 
     return SizedBox(
-      height: context.h(600),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        height: context.h(600),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _sectionHeader(data, orderIds.length),
           SizedBox(height: context.h(12)),
           if (isEmpty)
             _buildEmptySection(
-              emptyIcon: data.emptyIcon,
-              emptyText: data.emptyText
-            )
+                emptyIcon: data.emptyIcon, emptyText: data.emptyText)
           else
             Expanded(
-              child: Scrollbar(
-                controller: listController,
-                child: ListView.builder(
-                  controller: listController,
-                  primary: false,
-                  padding: EdgeInsets.only(bottom: context.h(4)),
-                  itemCount: orderIds.length,
-                  itemBuilder: (context, index) {
-                    return Padding(
-                      padding: EdgeInsets.only(bottom: context.h(12)),
-                      child: _buildOrderCard(data, orderIds[index])
-                    );
-                  }
-                )
-              )
-            ),
-        ]
-      )
-    );
+                child: Scrollbar(
+                    controller: listController,
+                    child: ListView.builder(
+                        controller: listController,
+                        primary: false,
+                        padding: EdgeInsets.only(bottom: context.h(4)),
+                        itemCount: orderIds.length,
+                        itemBuilder: (context, index) {
+                          return Padding(
+                              padding: EdgeInsets.only(bottom: context.h(12)),
+                              child: _buildOrderCard(data, orderIds[index]));
+                        }))),
+        ]));
   }
 
   Widget _buildColumnSection(
@@ -765,13 +616,9 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     required int columnIndex,
   }) {
     return _watchSectionOrders(
-      data,
-      (orderIds) => _buildColumnSectionContent(
         data,
-        orderIds,
-        columnIndex: columnIndex
-      )
-    );
+        (orderIds) => _buildColumnSectionContent(data, orderIds,
+            columnIndex: columnIndex));
   }
 
   Widget _buildColumnSectionContent(
@@ -781,73 +628,61 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   }) {
     final isEmpty = orderIds.isEmpty;
     final colors = AppColors.of(context);
-    final listController = _columnScrollControllers.putIfAbsent(
-      columnIndex,
-      ScrollController.new
-    );
+    final listController =
+        _columnScrollControllers.putIfAbsent(columnIndex, ScrollController.new);
     final listHovered = _hoveredListColumnIndex == columnIndex;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader(data, orderIds.length),
-        SizedBox(height: context.h(12)),
-        if (isEmpty)
-          _buildEmptySection(
-            emptyIcon: data.emptyIcon,
-            emptyText: data.emptyText
-          )
-        else
-          Expanded(
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionHeader(data, orderIds.length),
+      SizedBox(height: context.h(12)),
+      if (isEmpty)
+        _buildEmptySection(emptyIcon: data.emptyIcon, emptyText: data.emptyText)
+      else
+        Expanded(
             child: MouseRegion(
-              onEnter: (_) {
-                if (_hoveredListColumnIndex != columnIndex) {
-                  setState(() => _hoveredListColumnIndex = columnIndex);
-                }
-              },
-              onExit: (_) {
-                if (_hoveredListColumnIndex == columnIndex) {
-                  setState(() => _hoveredListColumnIndex = null);
-                }
-              },
-              child: Theme(
-                data: Theme.of(context).copyWith(
-                  scrollbarTheme: ScrollbarThemeData(
-                    thickness: WidgetStatePropertyAll(listHovered ? 6.0 : 0.0),
-                    radius: const Radius.circular(8),
-                    thumbVisibility: WidgetStatePropertyAll(listHovered),
-                    trackVisibility: const WidgetStatePropertyAll(false),
-                    thumbColor: WidgetStatePropertyAll(
-                      colors.textMuted.withValues(alpha: 0.35)
-                    ),
-                    trackColor:
-                        const WidgetStatePropertyAll(Colors.transparent)
-                  )
-                ),
-                child: Scrollbar(
-                  controller: listController,
-                  thumbVisibility: listHovered,
-                  trackVisibility: false,
-                  thickness: listHovered ? 6 : 0,
-                  radius: const Radius.circular(8),
-                  child: ListView.builder(
-                    controller: listController,
-                    primary: false,
-                    padding: EdgeInsets.only(bottom: context.h(4)),
-                    itemCount: orderIds.length,
-                    itemBuilder: (context, index) {
-                      return Padding(
-                        padding: EdgeInsets.only(bottom: context.h(12)),
-                        child: _buildOrderCard(data, orderIds[index])
-                      );
-                    }
-                  )
-                )
-              )
-            )
-          ),
-      ]
-    );
+                onEnter: (_) {
+                  if (_hoveredListColumnIndex != columnIndex) {
+                    setState(() => _hoveredListColumnIndex = columnIndex);
+                  }
+                },
+                onExit: (_) {
+                  if (_hoveredListColumnIndex == columnIndex) {
+                    setState(() => _hoveredListColumnIndex = null);
+                  }
+                },
+                child: Theme(
+                    data: Theme.of(context).copyWith(
+                        scrollbarTheme: ScrollbarThemeData(
+                            thickness:
+                                WidgetStatePropertyAll(listHovered ? 6.0 : 0.0),
+                            radius: const Radius.circular(8),
+                            thumbVisibility:
+                                WidgetStatePropertyAll(listHovered),
+                            trackVisibility:
+                                const WidgetStatePropertyAll(false),
+                            thumbColor: WidgetStatePropertyAll(
+                                colors.textMuted.withValues(alpha: 0.35)),
+                            trackColor: const WidgetStatePropertyAll(
+                                Colors.transparent))),
+                    child: Scrollbar(
+                        controller: listController,
+                        thumbVisibility: listHovered,
+                        trackVisibility: false,
+                        thickness: listHovered ? 6 : 0,
+                        radius: const Radius.circular(8),
+                        child: ListView.builder(
+                            controller: listController,
+                            primary: false,
+                            padding: EdgeInsets.only(bottom: context.h(4)),
+                            itemCount: orderIds.length,
+                            itemBuilder: (context, index) {
+                              return Padding(
+                                  padding:
+                                      EdgeInsets.only(bottom: context.h(12)),
+                                  child:
+                                      _buildOrderCard(data, orderIds[index]));
+                            }))))),
+    ]);
   }
 
   Widget _buildRowsBoard(
@@ -855,15 +690,12 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     required double maxWidth,
   }) {
     final sectionWidth = maxWidth;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (int i = 0; i < sections.length; i++) ...[
-          _buildRowSection(sections[i], sectionWidth: sectionWidth),
-          if (i < sections.length - 1) SizedBox(height: context.h(20)),
-        ],
-      ]
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (int i = 0; i < sections.length; i++) ...[
+        _buildRowSection(sections[i], sectionWidth: sectionWidth),
+        if (i < sections.length - 1) SizedBox(height: context.h(20)),
+      ],
+    ]);
   }
 
   Widget _buildRowSection(
@@ -871,13 +703,9 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     required double sectionWidth,
   }) {
     return _watchSectionOrders(
-      data,
-      (orderIds) => _buildRowSectionContent(
         data,
-        orderIds,
-        sectionWidth: sectionWidth
-      )
-    );
+        (orderIds) => _buildRowSectionContent(data, orderIds,
+            sectionWidth: sectionWidth));
   }
 
   Widget _buildRowSectionContent(
@@ -890,45 +718,33 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     // so the empty state never stretches wider than a card.
     final cardWidth = sectionWidth.clamp(0.0, context.w(360)).toDouble();
     return SizedBox(
-      width: cardWidth,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        width: cardWidth,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _sectionHeader(data, orderIds.length),
           SizedBox(height: context.h(12)),
           if (isEmpty)
             SizedBox(
-              width: cardWidth,
-              child: _buildEmptySection(
-                emptyIcon: data.emptyIcon,
-                emptyText: data.emptyText
-              )
-            )
+                width: cardWidth,
+                child: _buildEmptySection(
+                    emptyIcon: data.emptyIcon, emptyText: data.emptyText))
           else
             SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (int index = 0; index < orderIds.length; index++)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          right:
-                              index == orderIds.length - 1 ? 0 : context.w(12)
-                        ),
-                        child: SizedBox(
-                          width: cardWidth,
-                          child: _buildOrderCard(data, orderIds[index])
-                        )
-                      ),
-                  ]
-                )
-              )
-            ),
-        ]
-      )
-    );
+                scrollDirection: Axis.horizontal,
+                child: IntrinsicHeight(
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      for (int index = 0; index < orderIds.length; index++)
+                        Padding(
+                            padding: EdgeInsets.only(
+                                right: index == orderIds.length - 1
+                                    ? 0
+                                    : context.w(12)),
+                            child: SizedBox(
+                                width: cardWidth,
+                                child: _buildOrderCard(data, orderIds[index]))),
+                    ]))),
+        ]));
   }
 
   // ---------------------------------------------------------------------------
@@ -936,42 +752,26 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   // ---------------------------------------------------------------------------
 
   void _openOrderDetail(OrderModel order) {
-    Navigator.of(context).pushNamed(
-      AppRoutes.orderDetail,
-      arguments: order.id
-    );
+    Navigator.of(context).pushNamed(AppRoutes.orderDetail, arguments: order.id);
   }
 
   Widget _sectionHeader(_SectionData data, int count) {
     return Padding(
-      padding: EdgeInsets.only(
-        left: context.w(3),
-        right: context.w(3)
-      ),
-      child: Row(
-        children: [
+        padding: EdgeInsets.only(left: context.w(3), right: context.w(3)),
+        child: Row(children: [
           Container(
-            width: context.w(7),
-            height: context.h(7),
-            decoration: BoxDecoration(
-              color: data.color,
-              shape: BoxShape.circle
-            )
-          ),
+              width: context.w(7),
+              height: context.h(7),
+              decoration:
+                  BoxDecoration(color: data.color, shape: BoxShape.circle)),
           SizedBox(width: context.w(9)),
           Flexible(
-            child: Text(
-              '${data.title} ($count)',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                color: AppColors.primary
-              )
-            )
-          ),
-        ]
-      )
-    );
+              child: Text('${data.title} ($count)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodyLargeSemi(context)
+                      .copyWith(color: AppColors.primary))),
+        ]));
   }
 
   // ---------------------------------------------------------------------------
@@ -1000,8 +800,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     if (_isLive) {
       // ── LIVE (walk-in / staff POS) ────────────────────────────────────
       if (isAll) {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'LIVE ORDERS',
             color: AppColors.info,
             statuses: const [OrderStatus.pending],
@@ -1011,14 +810,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             showPayNow: true,
             onPayNow: _openPayment,
             emptyIcon: Icons.star_outline_rounded,
-            emptyText: 'No orders'
-          )
-        );
+            emptyText: 'No orders'));
       }
 
       if (isAll || _selectedStatus == 'Preparing') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'PREPARING',
             color: AppColors.warning,
             statuses: const [OrderStatus.preparing],
@@ -1028,14 +824,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             showPayNow: true,
             onPayNow: _openPayment,
             emptyIcon: Icons.access_time_rounded,
-            emptyText: 'No orders preparing'
-          )
-        );
+            emptyText: 'No orders preparing'));
       }
 
       if (isAll || _selectedStatus == readyLabel) {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'READY',
             color: AppColors.success,
             statuses: const [OrderStatus.ready],
@@ -1047,14 +840,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             onPayNow: _openPayment,
             hideAdvanceUntilPaid: true,
             emptyIcon: Icons.check_circle_outline,
-            emptyText: 'No orders ready'
-          )
-        );
+            emptyText: 'No orders ready'));
       }
 
       if (_selectedStatus == 'Pending Payment') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'PENDING PAYMENT',
             color: AppColors.warning,
             statuses: const [OrderStatus.ready, OrderStatus.delivered],
@@ -1063,15 +853,12 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             actionText: 'Pay Now',
             onAdvance: _openPayment,
             emptyIcon: Icons.payments_outlined,
-            emptyText: 'No pending payments'
-          )
-        );
+            emptyText: 'No pending payments'));
       }
 
       // Final stage for Live = Served (paid delivered walk-in).
       if (isAll || _selectedStatus == 'Served') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'SERVED',
             color: AppColors.success,
             statuses: const [OrderStatus.delivered],
@@ -1080,14 +867,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             actionText: null,
             onAdvance: null,
             emptyIcon: Icons.room_service_outlined,
-            emptyText: 'No served orders'
-          )
-        );
+            emptyText: 'No served orders'));
       }
 
       if (_selectedStatus == 'Cancelled') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'CANCELLED',
             color: AppColors.danger,
             statuses: const [OrderStatus.cancelled],
@@ -1095,16 +879,13 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             actionText: null,
             onAdvance: null,
             emptyIcon: Icons.cancel_outlined,
-            emptyText: 'No cancelled orders'
-          )
-        );
+            emptyText: 'No cancelled orders'));
       }
     } else {
       // ── APP (customer app) ────────────────────────────────────────────
       if (isAll) {
         // Primary column: active app orders still in pending (new).
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'APP ORDERS',
             color: AppColors.accent,
             statuses: const [OrderStatus.pending],
@@ -1114,14 +895,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             showPayNow: true,
             onPayNow: _openPayment,
             emptyIcon: Icons.phone_android_outlined,
-            emptyText: 'No orders'
-          )
-        );
+            emptyText: 'No orders'));
       }
 
       if (isAll || _selectedStatus == 'Preparing') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'PREPARING',
             color: AppColors.warning,
             statuses: const [OrderStatus.preparing],
@@ -1131,14 +909,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             showPayNow: true,
             onPayNow: _openPayment,
             emptyIcon: Icons.access_time_rounded,
-            emptyText: 'No orders preparing'
-          )
-        );
+            emptyText: 'No orders preparing'));
       }
 
       if (isAll || _selectedStatus == 'Out for Delivery') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'OUT FOR DELIVERY',
             color: AppColors.success,
             statuses: const [OrderStatus.ready],
@@ -1150,14 +925,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             onPayNow: _openPayment,
             hideAdvanceUntilPaid: true,
             emptyIcon: Icons.delivery_dining_outlined,
-            emptyText: 'No orders out for delivery'
-          )
-        );
+            emptyText: 'No orders out for delivery'));
       }
 
       if (_selectedStatus == 'Pending Payment') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'PENDING PAYMENT',
             color: AppColors.warning,
             statuses: const [OrderStatus.ready, OrderStatus.delivered],
@@ -1166,15 +938,12 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             actionText: 'Pay Now',
             onAdvance: _openPayment,
             emptyIcon: Icons.payments_outlined,
-            emptyText: 'No pending payments'
-          )
-        );
+            emptyText: 'No pending payments'));
       }
 
       // Final stage for App = Delivered (paid delivered app orders).
       if (isAll || _selectedStatus == 'Delivered') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'DELIVERED',
             color: AppColors.success,
             statuses: const [OrderStatus.delivered],
@@ -1183,14 +952,11 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             actionText: null,
             onAdvance: null,
             emptyIcon: Icons.check_circle_outline,
-            emptyText: 'No delivered orders'
-          )
-        );
+            emptyText: 'No delivered orders'));
       }
 
       if (_selectedStatus == 'Cancelled') {
-        sections.add(
-          _SectionData(
+        sections.add(_SectionData(
             title: 'CANCELLED',
             color: AppColors.danger,
             statuses: const [OrderStatus.cancelled],
@@ -1198,9 +964,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             actionText: null,
             onAdvance: null,
             emptyIcon: Icons.cancel_outlined,
-            emptyText: 'No cancelled orders'
-          )
-        );
+            emptyText: 'No cancelled orders'));
       }
     }
 
@@ -1218,54 +982,33 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     final colors = AppColors.of(context);
 
     return Container(
-      width: double.infinity,
-      height: context.h(170),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(
-          context.h(12)
-        )
-      ),
-      child: CustomPaint(
-        painter: _DashedBorderPainter(
-          color: colors.border,
-          radius: 12
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        width: double.infinity,
+        height: context.h(170),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(12))),
+        child: CustomPaint(
+            painter: _DashedBorderPainter(color: colors.border, radius: 12),
+            child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (emptyIcon != null) ...[
                 Container(
-                  width: context.w(42),
-                  height: context.h(42),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.08),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.25)
-                    )
-                  ),
-                  child: Icon(
-                    emptyIcon,
-                    size: context.h(22),
-                    color: AppColors.primary
-                  )
-                ),
+                    width: context.w(42),
+                    height: context.h(42),
+                    decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.25))),
+                    child: Icon(emptyIcon,
+                        size: context.h(22), color: AppColors.primary)),
                 SizedBox(height: context.h(12)),
               ],
-              Text(
-                emptyText ?? 'No orders',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.body(context).copyWith(
-                  color: colors.textMuted
-                )
-              ),
-            ]
-          )
-        )
-      )
-    );
+              Text(emptyText ?? 'No orders',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.body(context)
+                      .copyWith(color: colors.textMuted)),
+            ]))));
   }
 }
 
@@ -1349,19 +1092,9 @@ class _DashedBorderPainter extends CustomPainter {
 
     final path = Path();
 
-    final rect = Rect.fromLTWH(
-      0.5,
-      0.5,
-      size.width - 1,
-      size.height - 1
-    );
+    final rect = Rect.fromLTWH(0.5, 0.5, size.width - 1, size.height - 1);
 
-    path.addRRect(
-      RRect.fromRectAndRadius(
-        rect,
-        Radius.circular(radius)
-      )
-    );
+    path.addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
 
     final pathMetrics = path.computeMetrics();
 
@@ -1372,15 +1105,9 @@ class _DashedBorderPainter extends CustomPainter {
       double distance = 0;
 
       while (distance < metric.length) {
-        final nextDistance = (distance + dashLength).clamp(
-          0,
-          metric.length
-        );
+        final nextDistance = (distance + dashLength).clamp(0, metric.length);
 
-        final segment = metric.extractPath(
-          distance,
-          nextDistance.toDouble()
-        );
+        final segment = metric.extractPath(distance, nextDistance.toDouble());
 
         canvas.drawPath(segment, paint);
 
@@ -1390,9 +1117,7 @@ class _DashedBorderPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(
-    covariant _DashedBorderPainter oldDelegate
-  ) {
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) {
     return oldDelegate.color != color || oldDelegate.radius != radius;
   }
 }
@@ -1421,32 +1146,24 @@ class _LiveOrdersFiltersHeader extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent
-  ) {
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
     return Material(
-      color: background,
-      elevation: overlapsContent || shrinkOffset > 0 ? 1.5 : 0,
-      shadowColor: AppColors.black.withValues(alpha: 0.15),
-      child: Container(
-        height: _height,
-        alignment: Alignment.centerLeft,
-        padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-        decoration: BoxDecoration(
-          color: background,
-          border: Border(
-            bottom: BorderSide(
-              color: overlapsContent || shrinkOffset > 0
-                  ? AppColors.of(context).border
-                  : Colors.transparent,
-              width: 1
-            )
-          )
-        ),
-        child: child
-      )
-    );
+        color: background,
+        elevation: overlapsContent || shrinkOffset > 0 ? 1.5 : 0,
+        shadowColor: AppColors.black.withValues(alpha: 0.15),
+        child: Container(
+            height: _height,
+            alignment: Alignment.centerLeft,
+            padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+            decoration: BoxDecoration(
+                color: background,
+                border: Border(
+                    bottom: BorderSide(
+                        color: overlapsContent || shrinkOffset > 0
+                            ? AppColors.of(context).border
+                            : Colors.transparent,
+                        width: 1))),
+            child: child));
   }
 
   @override

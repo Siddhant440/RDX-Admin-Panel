@@ -96,37 +96,12 @@ class _NotificationActivityScreenState
                           : provider.activity
                               .where((item) => item.category == filter.category)
                               .length;
-                      return ChoiceChip(
+                      return _ActivityFilterChip(
+                        label: filter.label,
+                        count: count,
                         selected: selected,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(
+                        onTap: () => setState(
                           () => _selectedCategory = filter.category,
-                        ),
-                        avatar: selected
-                            ? Icon(
-                                Icons.check_rounded,
-                                size: context.h(15),
-                                color: AppColors.primary,
-                              )
-                            : null,
-                        label: Text('${filter.label}  $count'),
-                        labelStyle: AppTextStyles.body(context).copyWith(
-                          color: selected
-                              ? AppColors.primary
-                              : colors.textSecondary,
-                          fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.w500,
-                        ),
-                        backgroundColor: colors.surface,
-                        selectedColor: AppColors.primary.withValues(alpha: 0.1),
-                        side: BorderSide(
-                          color: selected ? AppColors.primary : colors.border,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(context.h(22)),
-                        ),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: context.w(8),
                         ),
                       );
                     },
@@ -206,6 +181,50 @@ class _NotificationActivityScreenState
     }
     if (!mounted) return;
     await openNotificationDestination(context, notification);
+  }
+}
+
+class _ActivityFilterChip extends StatelessWidget {
+  const _ActivityFilterChip({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(context.h(20)),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: EdgeInsets.symmetric(
+          horizontal: context.w(14),
+          vertical: context.h(8),
+        ),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : colors.surface,
+          borderRadius: BorderRadius.circular(context.h(20)),
+          border: Border.all(
+            color: selected ? AppColors.primary : colors.border,
+          ),
+        ),
+        child: Text(
+          '$label  $count',
+          style: selected
+              ? AppTextStyles.bodySemi(context).copyWith(color: AppColors.white)
+              : AppTextStyles.bodySemi(context)
+                  .copyWith(color: colors.textSecondary),
+        ),
+      ),
+    );
   }
 }
 
@@ -337,6 +356,31 @@ class _CountPill extends StatelessWidget {
   }
 }
 
+class _ActivityTag extends StatelessWidget {
+  const _ActivityTag({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.w(6),
+        vertical: context.h(3),
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(context.h(4)),
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.caption(context).copyWith(color: color),
+      ),
+    );
+  }
+}
+
 class NotificationActivityCard extends StatelessWidget {
   const NotificationActivityCard({
     required this.notification,
@@ -400,12 +444,11 @@ class NotificationActivityCard extends StatelessWidget {
                       spacing: context.w(8),
                       runSpacing: context.h(3),
                       children: [
-                        Text(
-                          notificationCategoryLabel(notification.category),
-                          style: AppTextStyles.caption(context).copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w700,
+                        _ActivityTag(
+                          label: notificationCategoryLabel(
+                            notification.category,
                           ),
+                          color: AppColors.primary,
                         ),
                       ],
                     ),

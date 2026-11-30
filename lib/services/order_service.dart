@@ -44,6 +44,7 @@ class OrderService {
     String customerPhone = '',
     String? deliveryAddress,
     String? couponCode,
+    String? offerId,
     String? freebieOfferId,
     String? paymentMethod, // cash | upi | card
     String? notes,
@@ -82,6 +83,7 @@ class OrderService {
         'customer_phone': customerPhone.trim(),
         'delivery_address': deliveryAddress?.trim() ?? '',
         'coupon_code': couponCode?.trim(),
+        'offer_id': offerId?.trim(),
         'freebie_offer_id': freebieOfferId?.trim(),
         'payment_method': paymentMethod?.toLowerCase().trim(),
         'notes': notes?.trim(),
@@ -168,8 +170,9 @@ class OrderService {
       };
       if (items != null) {
         final cleanItems = items.map((item) {
-          final productId =
-              (item['product_id'] ?? item['menu_item_id'] ?? '').toString().trim();
+          final productId = (item['product_id'] ?? item['menu_item_id'] ?? '')
+              .toString()
+              .trim();
           if (productId.isEmpty) {
             throw ArgumentError('Every item must have a product_id');
           }

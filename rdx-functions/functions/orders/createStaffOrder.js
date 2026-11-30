@@ -19,6 +19,7 @@ const admin = require("firebase-admin");
 const { requireRestaurantUser } = require("../auth/roles");
 const { generateOrderId } = require("./orderId");
 const { getFreebieRewardPlan } = require("./freebieRewards");
+const { calculatePromotionDiscount } = require("./promotionPricing");
 
 const db = admin.firestore();
 
@@ -190,6 +191,7 @@ exports.createStaffOrder = functions
       delivery_address = "",
       notes = null,
       coupon_code = null,
+      offer_id = null,
       freebie_offer_id = null,
       payment_method = null,
       apply_long_distance_fee = false,
@@ -233,6 +235,7 @@ exports.createStaffOrder = functions
     // ── Line items: server prices from menu_items ─────────────────────────
     let itemTotal = 0;
     const orderItems = [];
+    const productsById = new Map();
 
     for (const line of items) {
       if (!line || typeof line !== "object") {
@@ -271,6 +274,7 @@ exports.createStaffOrder = functions
       }
 
       const product = productSnap.data() || {};
+      productsById.set(productId, product);
       const available =
         product.is_available !== false && product.available !== false;
       if (!available) {
@@ -347,6 +351,16 @@ exports.createStaffOrder = functions
         );
       }
 
+      const minimumOrderValue = Number(
+        offer.min_order_value ?? offer.minOrderValue ?? 0
+      ) || 0;
+      if (itemTotal < minimumOrderValue) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          `Minimum order value for this Freebie is ₹${minimumOrderValue}.`
+        );
+      }
+
       const rewardPlan = getFreebieRewardPlan(orderItems, offer);
       if (!rewardPlan.valid) {
         throw new functions.https.HttpsError(
@@ -402,42 +416,17 @@ exports.createStaffOrder = functions
       freebieOfferRef = offerSnapshot.ref;
     }
 
-    const taxes = round2((itemTotal * gstPercent) / 100);
-
-    const freeDelivery = freeDeliveryAbove > 0 && itemTotal >= freeDeliveryAbove;
-    const deliveryFee =
-      feesOn && isDelivery && !freeDelivery ? round2(deliveryFeeBase) : 0;
-
-    const lateNightFee =
-      feesOn &&
-      isDelivery &&
-      lateNightOn &&
-      isLateNight(now, lateNightStart, lateNightEnd)
-        ? round2(lateNightFeeValue)
-        : 0;
-
-    // Staff may request the fee, but only if the admin toggle is ON.
-    const longDistanceFee =
-      feesOn &&
-      isDelivery &&
-      longDistanceOn &&
-      apply_long_distance_fee === true
-        ? round2(longDistanceFeeValue)
-        : 0;
-
-    const total = round2(
-      itemTotal + taxes + deliveryFee + lateNightFee + longDistanceFee
-    );
-
-    const method = payment_method
-      ? String(payment_method).toLowerCase().trim()
-      : null;
-    if (method && !["cash", "upi", "card"].includes(method)) {
-      throw bad("payment_method must be cash, upi, or card.");
+    // Apply one server-validated discount promotion; freebie bundles are
+    // independently claimable alongside either a coupon or discount offer.
+    if (coupon_code && offer_id) {
+      throw bad("Apply either a coupon or an offer, not both.");
     }
 
+    let couponRef = null;
+    let offerRef = null;
+    let resolvedOfferId = null;
+    let couponDiscount = 0;
 
-    // If a coupon code is supplied, enforce POS audience + active toggle.
     let resolvedCouponCode = coupon_code
       ? String(coupon_code).trim().toUpperCase().slice(0, 100)
       : null;
@@ -453,6 +442,7 @@ exports.createStaffOrder = functions
           "Invalid or expired coupon code."
         );
       }
+      couponRef = couponQuery.docs[0].ref;
       const coupon = couponQuery.docs[0].data() || {};
       const usable = isPromotionUsable(coupon, "pos", now);
       if (!usable.ok) {
@@ -461,6 +451,287 @@ exports.createStaffOrder = functions
           usable.message
         );
       }
+
+      const usageLimit = Number(
+        coupon.usage_limit ?? coupon.usageLimit ?? 0
+      );
+      const usageCount = Number(
+        coupon.usage_count ?? coupon.usageCount ?? 0
+      );
+      if (usageLimit > 0 && usageCount >= usageLimit) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "This coupon has reached its usage limit."
+        );
+      }
+
+      const categoryValues = [
+        coupon.applicable_categories,
+        coupon.applicableCategories,
+        coupon.applicable_category_ids,
+        coupon.applicableCategoryIds,
+        coupon.applicable_category_id,
+        coupon.applicableCategoryId,
+        coupon.applicable_category,
+        coupon.applicableCategory,
+        coupon.category_id,
+        coupon.categoryId,
+      ].flatMap((value) =>
+        Array.isArray(value) ? value : value == null ? [] : [value]
+      );
+      const categoryScopes = [
+        ...new Set(categoryValues.flatMap((category) => {
+          if (typeof category === "string") {
+            return [category.trim()].filter(Boolean);
+          }
+          if (category && typeof category === "object") {
+            return [
+              category.id ||
+                category.category_id ||
+                category.categoryId ||
+                category.value,
+              category.name || category.category_name,
+            ]
+              .filter((scope) => typeof scope === "string")
+              .map((scope) => scope.trim())
+              .filter(Boolean);
+          }
+          return [];
+        })),
+      ];
+      const applicableSubCategoryId = String(
+        coupon.applicable_sub_category_id ||
+          coupon.applicableSubCategoryId ||
+          ""
+      ).trim();
+      const applicableSubCategoryScopes = [
+        coupon.applicable_sub_categories,
+        coupon.applicableSubCategories,
+      ]
+        .flatMap((value) =>
+          Array.isArray(value) ? value : value == null ? [] : [value]
+        )
+        .flatMap((scope) => {
+          if (typeof scope === "string") return [scope.trim()].filter(Boolean);
+          if (scope && typeof scope === "object") {
+            return [
+              scope.id ||
+                scope.subcategory_id ||
+                scope.subCategoryId ||
+                scope.value,
+              scope.name || scope.subcategory_name,
+            ]
+              .filter((value) => typeof value === "string")
+              .map((value) => value.trim())
+              .filter(Boolean);
+          }
+          return [];
+        });
+      const applicableItemId = String(
+        coupon.applicable_item_id || coupon.applicableItemId || ""
+      ).trim();
+      const eligibleItems = orderItems.filter((item) => {
+        const product = productsById.get(item.product_id) || {};
+        const categoryId = String(
+          product.primary_category_id || product.primaryCategoryId || ""
+        ).trim();
+        const categoryName = String(product.category || "").trim();
+        const subCategoryId = String(
+          product.sub_category_id || product.subCategoryId || ""
+        ).trim();
+        const subCategory = String(
+          product.sub_category ||
+            product.subCategory ||
+            product.subcategory ||
+            ""
+        ).trim();
+        return (
+          (!categoryScopes.length ||
+            categoryScopes.some((scope) =>
+              categoryId === scope ||
+              categoryName.toLowerCase() === scope.toLowerCase()
+            )) &&
+          (!applicableSubCategoryId ||
+            subCategoryId === applicableSubCategoryId ||
+            subCategory.toLowerCase() ===
+              applicableSubCategoryId.toLowerCase()) &&
+          (!applicableSubCategoryScopes.length ||
+            applicableSubCategoryScopes.some((scope) =>
+              subCategoryId === scope ||
+              subCategory.toLowerCase() === scope.toLowerCase()
+            )) &&
+          (!applicableItemId || item.product_id === applicableItemId)
+        );
+      });
+      const eligibleSubtotal = eligibleItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+      if (
+        (categoryScopes.length ||
+          applicableSubCategoryId ||
+          applicableSubCategoryScopes.length ||
+          applicableItemId) &&
+        eligibleSubtotal <= 0
+      ) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "This coupon does not apply to any items in your order."
+        );
+      }
+      const minOrder = Number(
+        coupon.min_order_value ?? coupon.minOrderValue ?? 0
+      ) || 0;
+      if (eligibleSubtotal < minOrder) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          `Minimum order value for this coupon is ₹${minOrder}.`
+        );
+      }
+      couponDiscount = round2(calculatePromotionDiscount({
+        discountType: coupon.discount_type || coupon.discountType || "flat",
+        discountValue: coupon.discount_value ?? coupon.discountValue ?? 0,
+        maxDiscount: coupon.max_discount ?? coupon.maxDiscount,
+        eligibleSubtotal,
+      }));
+    } else if (offer_id) {
+      if (typeof offer_id !== "string") {
+        throw bad("offer_id must be a string.");
+      }
+      resolvedOfferId = offer_id.trim();
+      if (!resolvedOfferId || resolvedOfferId.includes("/")) {
+        throw bad("offer_id is invalid.");
+      }
+      if (resolvedOfferId === resolvedFreebieOfferId) {
+        throw bad("A Freebie cannot also be applied as a discount offer.");
+      }
+      const offerSnapshot = await db
+        .collection("offers")
+        .doc(resolvedOfferId)
+        .get();
+      if (!offerSnapshot.exists) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "Offer not found."
+        );
+      }
+      const offer = offerSnapshot.data() || {};
+      offerRef = offerSnapshot.ref;
+      if (offer.offer_type === "freebie" || offer.is_freebie === true) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "Select a discount offer, not a Freebie."
+        );
+      }
+      const usable = isPromotionUsable(offer, "pos", now);
+      if (!usable.ok) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          usable.message
+        );
+      }
+      const usageLimit = Number(
+        offer.usage_limit ?? offer.usageLimit ?? 0
+      );
+      const usageCount = Number(
+        offer.usage_count ?? offer.usageCount ?? 0
+      );
+      if (usageLimit > 0 && usageCount >= usageLimit) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "This offer has reached its usage limit."
+        );
+      }
+
+      const applicableItemId = String(
+        offer.applicable_item_id || offer.applicableItemId || ""
+      ).trim();
+      const applicableSubCategoryId = String(
+        offer.applicable_sub_category_id ||
+          offer.applicableSubCategoryId ||
+          ""
+      ).trim();
+      const eligibleItems = orderItems.filter((item) => {
+        if (applicableItemId) return item.product_id === applicableItemId;
+        if (!applicableSubCategoryId) return true;
+        const product = productsById.get(item.product_id) || {};
+        const subCategoryId = String(
+          product.sub_category_id || product.subCategoryId || ""
+        ).trim();
+        const subCategory = String(
+          product.sub_category ||
+            product.subCategory ||
+            product.subcategory ||
+            ""
+        ).trim().toLowerCase();
+        return (
+          subCategoryId === applicableSubCategoryId ||
+          subCategory === applicableSubCategoryId.toLowerCase()
+        );
+      });
+      const eligibleSubtotal = eligibleItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+      if (
+        (applicableItemId || applicableSubCategoryId) &&
+        eligibleSubtotal <= 0
+      ) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "This offer does not apply to any items in your order."
+        );
+      }
+      const minOrder = Number(
+        offer.min_order_value ?? offer.minOrderValue ?? 0
+      ) || 0;
+      if (eligibleSubtotal < minOrder) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          `Minimum order value for this offer is ₹${minOrder}.`
+        );
+      }
+      couponDiscount = round2(calculatePromotionDiscount({
+        discountType: offer.discount_type || offer.discountType || "flat",
+        discountValue: offer.discount_value ?? offer.discountValue ?? 0,
+        maxDiscount: offer.max_discount ?? offer.maxDiscount,
+        maxOrderValue: offer.max_order_value ?? offer.maxOrderValue,
+        eligibleSubtotal,
+      }));
+    }
+
+    const discountedSubtotal = round2(Math.max(itemTotal - couponDiscount, 0));
+    const taxes = round2((discountedSubtotal * gstPercent) / 100);
+
+    const freeDelivery = freeDeliveryAbove > 0 && itemTotal >= freeDeliveryAbove;
+    const deliveryFee =
+      feesOn && isDelivery && !freeDelivery ? round2(deliveryFeeBase) : 0;
+
+    const lateNightFee =
+      feesOn &&
+      isDelivery &&
+      lateNightOn &&
+      isLateNight(now, lateNightStart, lateNightEnd)
+        ? round2(lateNightFeeValue)
+        : 0;
+
+    const longDistanceFee =
+      feesOn &&
+      isDelivery &&
+      longDistanceOn &&
+      apply_long_distance_fee === true
+        ? round2(longDistanceFeeValue)
+        : 0;
+
+    const total = round2(
+      discountedSubtotal + taxes + deliveryFee + lateNightFee + longDistanceFee
+    );
+
+    const method = payment_method
+      ? String(payment_method).toLowerCase().trim()
+      : null;
+    if (method && !["cash", "upi", "card"].includes(method)) {
+      throw bad("payment_method must be cash, upi, or card.");
     }
 
     const base = {
@@ -490,6 +761,8 @@ exports.createStaffOrder = functions
       total,
       notes: notes ? String(notes).trim().slice(0, 500) : null,
       coupon_code: resolvedCouponCode,
+      coupon_discount: couponDiscount,
+      offer_id: resolvedOfferId,
       freebie_offer_id: resolvedFreebieOfferId,
       freebie_title: freebieOfferConfig?.title || null,
       freebie_qualifying_item_id:
@@ -506,48 +779,93 @@ exports.createStaffOrder = functions
     for (let attempt = 0; attempt < 5; attempt++) {
       orderRef = db.collection("orders").doc(generateOrderId());
       try {
-        if (freebieOfferRef) {
+        const promotionRefs = [
+          couponRef,
+          offerRef,
+          freebieOfferRef,
+        ].filter(Boolean);
+        if (promotionRefs.length > 1 &&
+            new Set(promotionRefs.map((ref) => ref.path)).size !==
+              promotionRefs.length) {
+          throw bad("A promotion cannot be applied more than once.");
+        }
+
+        if (promotionRefs.length) {
           await db.runTransaction(async (transaction) => {
-            const latestSnapshot = await transaction.get(freebieOfferRef);
-            if (!latestSnapshot.exists) {
-              throw new functions.https.HttpsError(
-                "failed-precondition",
-                "Freebie offer not found."
-              );
-            }
-            const latestOffer = latestSnapshot.data() || {};
-            if (
-              latestOffer.offer_type !== "freebie" &&
-              latestOffer.is_freebie !== true
-            ) {
-              throw new functions.https.HttpsError(
-                "failed-precondition",
-                "This promotion no longer contains free items."
-              );
-            }
-            const usable = isPromotionUsable(latestOffer, "pos", new Date());
-            if (!usable.ok) {
-              throw new functions.https.HttpsError(
-                "failed-precondition",
-                usable.message
-              );
-            }
-            const usageLimit = Number(
-              latestOffer.usage_limit ?? latestOffer.usageLimit ?? 0
+            const snapshots = await Promise.all(
+              promotionRefs.map((ref) => transaction.get(ref))
             );
-            const usageCount = Number(
-              latestOffer.usage_count ?? latestOffer.usageCount ?? 0
-            );
-            if (usageLimit > 0 && usageCount >= usageLimit) {
-              throw new functions.https.HttpsError(
-                "failed-precondition",
-                "This Freebie has reached its usage limit."
+            for (let index = 0; index < promotionRefs.length; index++) {
+              const ref = promotionRefs[index];
+              const snapshot = snapshots[index];
+              if (!snapshot.exists) {
+                throw new functions.https.HttpsError(
+                  "failed-precondition",
+                  "A selected promotion no longer exists."
+                );
+              }
+              const promotion = snapshot.data() || {};
+              const isFreebieRef = ref.path === freebieOfferRef?.path;
+              const isDiscountOfferRef = ref.path === offerRef?.path;
+              if (
+                isFreebieRef &&
+                promotion.offer_type !== "freebie" &&
+                promotion.is_freebie !== true
+              ) {
+                throw new functions.https.HttpsError(
+                  "failed-precondition",
+                  "This promotion no longer contains free items."
+                );
+              }
+              if (
+                isDiscountOfferRef &&
+                (promotion.offer_type === "freebie" ||
+                  promotion.is_freebie === true)
+              ) {
+                throw new functions.https.HttpsError(
+                  "failed-precondition",
+                  "This offer is no longer a discount offer."
+                );
+              }
+              if (
+                ref.path === couponRef?.path &&
+                String(promotion.code || "").trim().toUpperCase() !==
+                  resolvedCouponCode
+              ) {
+                throw new functions.https.HttpsError(
+                  "failed-precondition",
+                  "This coupon code has changed."
+                );
+              }
+              const usable = isPromotionUsable(promotion, "pos", new Date());
+              if (!usable.ok) {
+                throw new functions.https.HttpsError(
+                  "failed-precondition",
+                  usable.message
+                );
+              }
+              const usageLimit = Number(
+                promotion.usage_limit ?? promotion.usageLimit ?? 0
               );
+              const usageCount = Number(
+                promotion.usage_count ?? promotion.usageCount ?? 0
+              );
+              if (usageLimit > 0 && usageCount >= usageLimit) {
+                const label = isFreebieRef
+                  ? "Freebie"
+                  : isDiscountOfferRef
+                    ? "Offer"
+                    : "Coupon";
+                throw new functions.https.HttpsError(
+                  "failed-precondition",
+                  `This ${label} has reached its usage limit.`
+                );
+              }
+              transaction.update(ref, {
+                usage_count: usageCount + 1,
+                updated_at: admin.firestore.FieldValue.serverTimestamp(),
+              });
             }
-            transaction.update(freebieOfferRef, {
-              usage_count: usageCount + 1,
-              updated_at: admin.firestore.FieldValue.serverTimestamp(),
-            });
             transaction.create(orderRef, base);
           });
         } else {
@@ -573,6 +891,9 @@ exports.createStaffOrder = functions
       payment_status: base.payment_status,
       items: orderItems,
       item_total: itemTotal,
+      coupon_discount: couponDiscount,
+      coupon_code: resolvedCouponCode,
+      offer_id: resolvedOfferId,
       taxes,
       gst_percent: gstPercent,
       delivery_fee: deliveryFee,

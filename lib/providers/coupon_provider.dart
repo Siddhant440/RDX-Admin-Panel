@@ -91,6 +91,7 @@ class CouponProvider extends ChangeNotifier {
         a.discountType == b.discountType &&
         a.discountValue == b.discountValue &&
         a.minOrderValue == b.minOrderValue &&
+        a.maxDiscount == b.maxDiscount &&
         a.usageLimit == b.usageLimit &&
         a.usageCount == b.usageCount &&
         a.startDate == b.startDate &&
