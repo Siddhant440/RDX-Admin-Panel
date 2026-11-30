@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
@@ -7,6 +8,7 @@ import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/stat_card.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/notification_model.dart';
@@ -21,15 +23,33 @@ class NotificationActivityScreen extends ConsumerStatefulWidget {
 
 class _NotificationActivityScreenState
     extends ConsumerState<NotificationActivityScreen> {
-  static const _filters = <({String label, String? category})>[
-    (label: 'All activity', category: null),
-    (label: 'Orders', category: 'order'),
-    (label: 'Payments', category: 'payment'),
-    (label: 'Refunds', category: 'refund'),
-    (label: 'Support', category: 'support'),
-  ];
+  final ScrollController _boardScrollController = ScrollController();
+  final Map<String, ScrollController> _sectionScrollControllers = {};
+  final Map<String, ScrollController> _horizontalSectionScrollControllers = {};
+  String? _hoveredSectionTitle;
+  bool _boardHovered = false;
 
-  String? _selectedCategory;
+  @override
+  void dispose() {
+    _boardScrollController.dispose();
+    for (final controller in _sectionScrollControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _horizontalSectionScrollControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _setSectionHover(String sectionTitle, bool hovered) {
+    if (hovered) {
+      if (_hoveredSectionTitle != sectionTitle) {
+        setState(() => _hoveredSectionTitle = sectionTitle);
+      }
+    } else if (_hoveredSectionTitle == sectionTitle) {
+      setState(() => _hoveredSectionTitle = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,12 +57,44 @@ class _NotificationActivityScreenState
     final uid = ref.watch(authProvider).user?.uid;
     final colors = AppColors.of(context);
     final unreadCount = provider.unreadActivityCountFor(uid);
-    final filtered = provider.activity
-        .where(
-          (item) =>
-              _selectedCategory == null || item.category == _selectedCategory,
-        )
-        .toList(growable: false);
+    final sections = [
+      _ActivitySection(
+        title: 'New Orders',
+        color: AppColors.info,
+        icon: Icons.fiber_new_rounded,
+        emptyText: 'No new orders',
+        notifications: provider.activity.where(_isNewOrder).toList(),
+      ),
+      _ActivitySection(
+        title: 'Order Status',
+        color: AppColors.warning,
+        icon: Icons.local_shipping_outlined,
+        emptyText: 'No order status updates',
+        notifications: provider.activity
+            .where((item) => item.category == 'order' && !_isNewOrder(item))
+            .toList(),
+      ),
+      _ActivitySection(
+        title: 'Payment',
+        color: AppColors.accent,
+        icon: Icons.payments_outlined,
+        emptyText: 'No payments or refunds',
+        notifications: provider.activity
+            .where(
+              (item) => item.category == 'payment' || item.category == 'refund',
+            )
+            .toList(),
+      ),
+      _ActivitySection(
+        title: 'Support',
+        color: AppColors.success,
+        icon: Icons.support_agent_rounded,
+        emptyText: 'No support requests',
+        notifications: provider.activity
+            .where((item) => item.category == 'support')
+            .toList(),
+      ),
+    ];
     final width = MediaQuery.sizeOf(context).width;
 
     return Scaffold(
@@ -59,6 +111,10 @@ class _NotificationActivityScreenState
                   onPressed: () =>
                       ref.read(notificationProvider).markAllActivityRead(uid),
                   icon: const Icon(Icons.done_all),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    textStyle: AppTextStyles.bodySemi(context),
+                  ),
                   label: Text(width < 420 ? 'Read all' : 'Mark all read'),
                 ),
             ],
@@ -74,35 +130,33 @@ class _NotificationActivityScreenState
                     Responsive.pageHorizontal(context),
                     context.h(12),
                   ),
-                  child: _ActivityOverview(
-                    totalCount: provider.activity.length,
-                    unreadCount: unreadCount,
-                  ),
-                ),
-                SizedBox(
-                  height: context.h(42),
-                  child: ListView.separated(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: Responsive.pageHorizontal(context),
-                    ),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _filters.length,
-                    separatorBuilder: (_, __) => SizedBox(width: context.w(8)),
-                    itemBuilder: (context, index) {
-                      final filter = _filters[index];
-                      final selected = _selectedCategory == filter.category;
-                      final count = filter.category == null
-                          ? provider.activity.length
-                          : provider.activity
-                              .where((item) => item.category == filter.category)
-                              .length;
-                      return _ActivityFilterChip(
-                        label: filter.label,
-                        count: count,
-                        selected: selected,
-                        onTap: () => setState(
-                          () => _selectedCategory = filter.category,
-                        ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isNarrow = constraints.maxWidth < 600;
+                      final spacing = isNarrow ? context.w(6) : context.w(16);
+                      final minHeight =
+                          isNarrow ? context.h(62) : context.h(72);
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: StatCard(
+                              label: 'Total Notifications',
+                              value: '${provider.activity.length}',
+                              icon: Icons.notifications_active_outlined,
+                              accentColor: AppColors.info,
+                              minHeight: minHeight,
+                            ),
+                          ),
+                          SizedBox(width: spacing),
+                          Expanded(
+                            child: StatCard(
+                              label: 'Unread Notifications',
+                              value: '$unreadCount',
+                              icon: Icons.mark_email_unread_rounded,
+                              minHeight: minHeight,
+                            ),
+                          ),
+                        ],
                       );
                     },
                   ),
@@ -125,41 +179,7 @@ class _NotificationActivityScreenState
                 Expanded(
                   child: provider.isActivityLoading && provider.activity.isEmpty
                       ? const LoadingIndicator()
-                      : RefreshIndicator(
-                          color: AppColors.primary,
-                          onRefresh: () => ref
-                              .read(notificationProvider)
-                              .refreshAdminActivity(),
-                          child: filtered.isEmpty
-                              ? _EmptyActivity(
-                                  category: _selectedCategory,
-                                  hasAnyActivity: provider.activity.isNotEmpty,
-                                )
-                              : ListView.separated(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  padding: EdgeInsets.fromLTRB(
-                                    Responsive.pageHorizontal(context),
-                                    context.h(2),
-                                    Responsive.pageHorizontal(context),
-                                    context.h(24),
-                                  ),
-                                  itemCount: filtered.length,
-                                  separatorBuilder: (_, __) =>
-                                      SizedBox(height: context.h(10)),
-                                  itemBuilder: (context, index) {
-                                    final item = filtered[index];
-                                    final isRead =
-                                        uid == null || item.isReadBy(uid);
-                                    return NotificationActivityCard(
-                                      notification: item,
-                                      isRead: isRead,
-                                      onTap: () =>
-                                          _openNotification(item, uid, isRead),
-                                    );
-                                  },
-                                ),
-                        ),
+                      : _buildActivityBoard(context, sections, uid),
                 ),
               ],
             ),
@@ -182,203 +202,508 @@ class _NotificationActivityScreenState
     if (!mounted) return;
     await openNotificationDestination(context, notification);
   }
-}
 
-class _ActivityFilterChip extends StatelessWidget {
-  const _ActivityFilterChip({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
+  bool _isNewOrder(NotificationModel notification) {
+    if (notification.category != 'order') return false;
+    final title = notification.title.toLowerCase();
+    final message = notification.message.toLowerCase();
+    return title.contains('new app order') ||
+        title.contains('new order') ||
+        title.contains('order placed') ||
+        title.contains('order received') ||
+        message.contains('placed order');
+  }
 
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
+  Widget _buildActivityBoard(
+    BuildContext context,
+    List<_ActivitySection> sections,
+    String? uid,
+  ) {
+    Future<void> onRefresh() =>
+        ref.read(notificationProvider).refreshAdminActivity();
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(context.h(20)),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: EdgeInsets.symmetric(
-          horizontal: context.w(14),
-          vertical: context.h(8),
-        ),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : colors.surface,
-          borderRadius: BorderRadius.circular(context.h(20)),
-          border: Border.all(
-            color: selected ? AppColors.primary : colors.border,
+    Future<void> onOpen(NotificationModel notification, bool isRead) =>
+        _openNotification(notification, uid, isRead);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final pagePad = Responsive.pageHorizontal(context);
+        if (constraints.maxWidth < 900) {
+          final sectionWidth = (constraints.maxWidth - pagePad * 2)
+              .clamp(0.0, context.w(360))
+              .toDouble();
+          final cardWidth = (sectionWidth - context.w(18))
+              .clamp(0.0, context.w(360))
+              .toDouble();
+
+          return RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: onRefresh,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                pagePad,
+                context.h(2),
+                pagePad,
+                context.h(24),
+              ),
+              itemCount: sections.length,
+              separatorBuilder: (_, __) => SizedBox(height: context.h(12)),
+              itemBuilder: (context, index) => SizedBox(
+                width: sectionWidth,
+                child: _ActivitySectionPanel(
+                  section: sections[index],
+                  uid: uid,
+                  onOpen: onOpen,
+                  onRefresh: onRefresh,
+                  cardWidth: cardWidth,
+                  listController:
+                      _horizontalSectionScrollControllers.putIfAbsent(
+                    sections[index].title,
+                    ScrollController.new,
+                  ),
+                  listHovered:
+                      _hoveredSectionTitle == sections[index].title,
+                  onListHover: (hovered) => _setSectionHover(
+                    sections[index].title,
+                    hovered,
+                  ),
+                  horizontalCards: true,
+                  scrollable: false,
+                ),
+              ),
+            ),
+          );
+        }
+
+        final gap = context.w(12).clamp(8.0, 16.0);
+        final availableWidth = constraints.maxWidth - pagePad * 2;
+        final minColumnWidth = context.w(200).clamp(180.0, 240.0);
+        final equalColumnWidth =
+            (availableWidth - gap * (sections.length - 1)) / sections.length;
+        final columnWidth = equalColumnWidth >= minColumnWidth
+            ? equalColumnWidth
+            : minColumnWidth;
+
+        final showBoardScrollbar =
+            _boardHovered && _hoveredSectionTitle == null;
+        final boardTheme = Theme.of(context).copyWith(
+          scrollbarTheme: ScrollbarThemeData(
+            thickness: WidgetStatePropertyAll(
+              showBoardScrollbar ? 6.0 : 0.0,
+            ),
+            radius: const Radius.circular(8),
+            thumbVisibility: WidgetStatePropertyAll(showBoardScrollbar),
+            trackVisibility: const WidgetStatePropertyAll(false),
+            thumbColor: WidgetStatePropertyAll(
+              AppColors.of(context).textMuted.withValues(alpha: 0.35),
+            ),
+            trackColor: const WidgetStatePropertyAll(Colors.transparent),
           ),
-        ),
-        child: Text(
-          '$label  $count',
-          style: selected
-              ? AppTextStyles.bodySemi(context).copyWith(color: AppColors.white)
-              : AppTextStyles.bodySemi(context)
-                  .copyWith(color: colors.textSecondary),
-        ),
-      ),
+        );
+
+        return Theme(
+          data: boardTheme,
+          child: MouseRegion(
+            onEnter: (_) {
+              if (!_boardHovered) setState(() => _boardHovered = true);
+            },
+            onExit: (_) {
+              if (_boardHovered || _hoveredSectionTitle != null) {
+                setState(() {
+                  _boardHovered = false;
+                  _hoveredSectionTitle = null;
+                });
+              }
+            },
+            child: Listener(
+              onPointerSignal: (signal) {
+                if (signal is! PointerScrollEvent) return;
+                if (_hoveredSectionTitle != null) return;
+                if (!_boardScrollController.hasClients) return;
+
+                final position = _boardScrollController.position;
+                final delta = signal.scrollDelta.dy != 0
+                    ? signal.scrollDelta.dy
+                    : signal.scrollDelta.dx;
+                final next = (position.pixels + delta)
+                    .clamp(position.minScrollExtent, position.maxScrollExtent);
+                if (next != position.pixels) {
+                  _boardScrollController.jumpTo(next);
+                }
+              },
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: pagePad),
+                child: Scrollbar(
+                  controller: _boardScrollController,
+                  thumbVisibility: showBoardScrollbar,
+                  trackVisibility: false,
+                  thickness: showBoardScrollbar ? 6 : 0,
+                  child: SingleChildScrollView(
+                    controller: _boardScrollController,
+                    scrollDirection: Axis.horizontal,
+                    primary: false,
+                    child: SizedBox(
+                      width: columnWidth * sections.length +
+                          gap * (sections.length - 1),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var index = 0;
+                              index < sections.length;
+                              index++) ...[
+                            SizedBox(
+                              width: columnWidth,
+                              child: _ActivitySectionPanel(
+                                section: sections[index],
+                                uid: uid,
+                                onOpen: onOpen,
+                                onRefresh: onRefresh,
+                                maxHeight: constraints.maxHeight,
+                                listController:
+                                    _sectionScrollControllers.putIfAbsent(
+                                  sections[index].title,
+                                  ScrollController.new,
+                                ),
+                                listHovered: _hoveredSectionTitle ==
+                                    sections[index].title,
+                                onListHover: (hovered) => _setSectionHover(
+                                  sections[index].title,
+                                  hovered,
+                                ),
+                                scrollable: true,
+                              ),
+                            ),
+                            if (index < sections.length - 1)
+                              SizedBox(width: gap),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
 
-class _ActivityOverview extends StatelessWidget {
-  const _ActivityOverview({
-    required this.totalCount,
-    required this.unreadCount,
+class _ActivitySection {
+  const _ActivitySection({
+    required this.title,
+    required this.color,
+    required this.icon,
+    required this.emptyText,
+    required this.notifications,
   });
 
-  final int totalCount;
-  final int unreadCount;
+  final String title;
+  final Color color;
+  final IconData icon;
+  final String emptyText;
+  final List<NotificationModel> notifications;
+}
 
-  @override
-  Widget build(BuildContext context) {
+class _ActivitySectionPanel extends StatelessWidget {
+  const _ActivitySectionPanel({
+    required this.section,
+    required this.uid,
+    required this.onOpen,
+    required this.onRefresh,
+    this.maxHeight,
+    this.cardWidth,
+    required this.listController,
+    this.listHovered = false,
+    this.onListHover,
+    this.horizontalCards = false,
+    required this.scrollable,
+  });
+
+  final _ActivitySection section;
+  final String? uid;
+  final Future<void> Function(NotificationModel, bool) onOpen;
+  final Future<void> Function() onRefresh;
+  final double? maxHeight;
+  final double? cardWidth;
+  final ScrollController listController;
+  final bool listHovered;
+  final ValueChanged<bool>? onListHover;
+  final bool horizontalCards;
+  final bool scrollable;
+
+  Widget _notificationCard(NotificationModel notification) {
+    final isRead = uid == null || notification.isReadBy(uid!);
+    return NotificationActivityCard(
+      notification: notification,
+      isRead: isRead,
+      onTap: () => onOpen(notification, isRead),
+    );
+  }
+
+  Widget _buildHorizontalCards(BuildContext context) {
     final colors = AppColors.of(context);
-    final narrow = MediaQuery.sizeOf(context).width < 480;
-    final intro = Row(
-      children: [
-        Container(
-          width: context.h(42),
-          height: context.h(42),
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(context.h(12)),
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.notifications_active_outlined,
-            color: AppColors.primary,
-            size: context.h(21),
-          ),
-        ),
-        SizedBox(width: context.w(12)),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Live activity',
-                style: AppTextStyles.bodyLargeSemi(context)
-                    .copyWith(color: colors.textPrimary),
-              ),
-              SizedBox(height: context.h(3)),
-              Text(
-                'The latest 50 events are shown',
-                style: AppTextStyles.caption(context)
-                    .copyWith(color: colors.textMuted),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    final counts = Wrap(
-      spacing: context.w(8),
-      runSpacing: context.h(6),
-      children: [
-        _CountPill(
-          label: 'Recent',
-          value: totalCount,
-          color: colors.textSecondary,
-        ),
-        _CountPill(
-          label: 'Unread',
-          value: unreadCount,
-          color: unreadCount > 0 ? AppColors.primary : colors.textSecondary,
-        ),
-      ],
-    );
-
-    return Container(
-      padding: EdgeInsets.all(context.h(16)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(14)),
-        border: Border.all(color: colors.border),
-      ),
-      child: narrow
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                intro,
-                SizedBox(height: context.h(14)),
-                counts,
-              ],
+    return Padding(
+      padding: EdgeInsets.all(context.h(8)),
+      child: section.notifications.isEmpty
+          ? SizedBox(
+              width: cardWidth,
+              child: _ActivitySectionEmpty(section: section),
             )
-          : Row(
-              children: [
-                Expanded(child: intro),
-                SizedBox(width: context.w(16)),
-                counts,
-              ],
+          : MouseRegion(
+              onEnter: (_) => onListHover?.call(true),
+              onExit: (_) => onListHover?.call(false),
+              child: Listener(
+                onPointerSignal: (signal) {
+                  if (signal is! PointerScrollEvent ||
+                      !listController.hasClients) {
+                    return;
+                  }
+
+                  final position = listController.position;
+                  final delta = signal.scrollDelta.dx != 0
+                      ? signal.scrollDelta.dx
+                      : signal.scrollDelta.dy;
+                  final next = (position.pixels + delta)
+                      .clamp(position.minScrollExtent, position.maxScrollExtent)
+                      .toDouble();
+                  if (next != position.pixels) listController.jumpTo(next);
+                },
+                child: ScrollConfiguration(
+                  behavior: const _ActivityHorizontalScrollBehavior(),
+                  child: Theme(
+                    data: Theme.of(context).copyWith(
+                      scrollbarTheme: ScrollbarThemeData(
+                        thickness: WidgetStatePropertyAll(
+                          listHovered ? 6.0 : 0.0,
+                        ),
+                        radius: const Radius.circular(8),
+                        thumbVisibility: WidgetStatePropertyAll(listHovered),
+                        trackVisibility: const WidgetStatePropertyAll(false),
+                        thumbColor: WidgetStatePropertyAll(
+                          colors.textMuted.withValues(alpha: 0.65),
+                        ),
+                        trackColor:
+                            const WidgetStatePropertyAll(Colors.transparent),
+                      ),
+                    ),
+                    child: Scrollbar(
+                      key: ValueKey(
+                        'activity-horizontal-scrollbar-${section.title}',
+                      ),
+                      controller: listController,
+                      thumbVisibility: listHovered,
+                      trackVisibility: false,
+                      thickness: listHovered ? 6 : 0,
+                      radius: const Radius.circular(8),
+                      child: SingleChildScrollView(
+                        key: ValueKey(
+                          'activity-horizontal-list-${section.title}',
+                        ),
+                        controller: listController,
+                        primary: false,
+                        scrollDirection: Axis.horizontal,
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: context.h(14)),
+                          child: IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (var index = 0;
+                                    index < section.notifications.length;
+                                    index++)
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                      right: index ==
+                                              section.notifications.length - 1
+                                          ? 0
+                                          : context.w(12),
+                                    ),
+                                    child: SizedBox(
+                                      width: cardWidth,
+                                      child: _notificationCard(
+                                        section.notifications[index],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final panel = Container(
+      key: ValueKey('activity-section-${section.title}'),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(context.h(12)),
+        border: Border.all(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.w(12),
+              vertical: context.h(10),
+            ),
+            color: section.color.withValues(alpha: 0.1),
+            child: Row(
+              children: [
+                Icon(section.icon, color: section.color, size: context.h(18)),
+                SizedBox(width: context.w(8)),
+                Expanded(
+                  child: Text(
+                    section.title,
+                    style: AppTextStyles.bodySemi(context)
+                        .copyWith(color: section.color),
+                  ),
+                ),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.w(8),
+                    vertical: context.h(3),
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(context.h(14)),
+                  ),
+                  child: Text(
+                    '${section.notifications.length}',
+                    style: AppTextStyles.bodySmallSemi(context)
+                        .copyWith(color: section.color),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (scrollable && section.notifications.isEmpty)
+            Padding(
+              padding: EdgeInsets.all(context.h(8)),
+              child: _ActivitySectionEmpty(section: section),
+            )
+          else if (scrollable)
+            Flexible(
+              fit: FlexFit.loose,
+              child: MouseRegion(
+                onEnter: (_) => onListHover?.call(true),
+                onExit: (_) => onListHover?.call(false),
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    scrollbarTheme: ScrollbarThemeData(
+                      thickness: WidgetStatePropertyAll(
+                        listHovered ? 6.0 : 0.0,
+                      ),
+                      radius: const Radius.circular(8),
+                      thumbVisibility: WidgetStatePropertyAll(listHovered),
+                      trackVisibility: const WidgetStatePropertyAll(false),
+                      thumbColor: WidgetStatePropertyAll(
+                        colors.textMuted.withValues(alpha: 0.35),
+                      ),
+                      trackColor:
+                          const WidgetStatePropertyAll(Colors.transparent),
+                    ),
+                  ),
+                  child: Scrollbar(
+                    controller: listController,
+                    thumbVisibility: listHovered,
+                    trackVisibility: false,
+                    thickness: listHovered ? 6 : 0,
+                    radius: const Radius.circular(8),
+                    child: RefreshIndicator(
+                      color: AppColors.primary,
+                      onRefresh: onRefresh,
+                      child: ListView.separated(
+                        key: ValueKey('activity-list-${section.title}'),
+                        controller: listController,
+                        primary: false,
+                        shrinkWrap: true,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.all(context.h(8)),
+                        itemCount: section.notifications.length,
+                        separatorBuilder: (_, __) =>
+                            SizedBox(height: context.h(8)),
+                        itemBuilder: (context, index) =>
+                            _notificationCard(section.notifications[index]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (horizontalCards)
+            _buildHorizontalCards(context)
+          else
+            const SizedBox.shrink(),
+        ],
+      ),
+    );
+
+    if (scrollable && maxHeight != null && maxHeight!.isFinite) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight!),
+        child: panel,
+      );
+    }
+    return panel;
+  }
 }
 
-class _CountPill extends StatelessWidget {
-  const _CountPill({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+class _ActivitySectionEmpty extends StatelessWidget {
+  const _ActivitySectionEmpty({required this.section});
 
-  final String label;
-  final int value;
-  final Color color;
+  final _ActivitySection section;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(11),
-        vertical: context.h(7),
+      constraints: BoxConstraints(
+        minHeight:
+            context.h(MediaQuery.sizeOf(context).width < 480 ? 156 : 133),
       ),
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(context.h(20)),
-      ),
-      child: Text(
-        '$label  $value',
-        style: AppTextStyles.caption(context).copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
+      padding: EdgeInsets.all(context.h(12)),
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(section.icon, color: colors.textMuted, size: context.h(22)),
+          SizedBox(height: context.h(6)),
+          Text(
+            section.emptyText,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: colors.textMuted),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _ActivityTag extends StatelessWidget {
-  const _ActivityTag({required this.label, required this.color});
-
-  final String label;
-  final Color color;
+class _ActivityHorizontalScrollBehavior extends MaterialScrollBehavior {
+  const _ActivityHorizontalScrollBehavior();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(6),
-        vertical: context.h(3),
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(context.h(4)),
-      ),
-      child: Text(
-        label,
-        style: AppTextStyles.caption(context).copyWith(color: color),
-      ),
-    );
-  }
+  Set<PointerDeviceKind> get dragDevices => {
+        ...super.dragDevices,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+      };
 }
 
 class NotificationActivityCard extends StatelessWidget {
@@ -439,18 +764,10 @@ class NotificationActivityCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: context.w(8),
-                      runSpacing: context.h(3),
-                      children: [
-                        _ActivityTag(
-                          label: notificationCategoryLabel(
-                            notification.category,
-                          ),
-                          color: AppColors.primary,
-                        ),
-                      ],
+                    Text(
+                      _formatDateTime(notification.createdAt),
+                      style: AppTextStyles.caption(context)
+                          .copyWith(color: colors.textMuted),
                     ),
                     SizedBox(height: context.h(5)),
                     Text(
@@ -468,22 +785,19 @@ class NotificationActivityCard extends StatelessWidget {
                       style: AppTextStyles.body(context)
                           .copyWith(color: colors.textSecondary),
                     ),
-                    SizedBox(height: context.h(8)),
-                    Wrap(
-                      spacing: context.w(14),
-                      runSpacing: context.h(4),
-                      children: [
-                        if (orderTotal != null)
+                    if (orderTotal != null) ...[
+                      SizedBox(height: context.h(8)),
+                      Wrap(
+                        spacing: context.w(14),
+                        runSpacing: context.h(4),
+                        children: [
                           _Metadata(
                             icon: Icons.payments_outlined,
                             text: 'Total: Rs. ${orderTotal.toStringAsFixed(2)}',
                           ),
-                        _Metadata(
-                          icon: Icons.access_time_rounded,
-                          text: _formatDateTime(notification.createdAt),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -617,74 +931,6 @@ class _ActivityError extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _EmptyActivity extends StatelessWidget {
-  const _EmptyActivity({
-    required this.category,
-    required this.hasAnyActivity,
-  });
-
-  final String? category;
-  final bool hasAnyActivity;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final title =
-        hasAnyActivity ? 'No matching activity' : 'You’re all caught up';
-    final message = hasAnyActivity
-        ? 'Try another activity filter.'
-        : 'New customer orders, payments, refunds, and support requests will appear here.';
-
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.symmetric(
-        horizontal: Responsive.pageHorizontal(context),
-        vertical: context.h(48),
-      ),
-      children: [
-        Center(
-          child: Container(
-            width: context.h(54),
-            height: context.h(54),
-            decoration: BoxDecoration(
-              color: colors.surfaceVariant,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              category == null
-                  ? Icons.notifications_none_rounded
-                  : notificationCategoryIcon(category!),
-              color: colors.textMuted,
-              size: context.h(26),
-            ),
-          ),
-        ),
-        SizedBox(height: context.h(14)),
-        Center(
-          child: Text(
-            title,
-            style: AppTextStyles.bodyLargeSemi(context)
-                .copyWith(color: colors.textPrimary),
-          ),
-        ),
-        SizedBox(height: context.h(6)),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style:
-                  AppTextStyles.body(context).copyWith(color: colors.textMuted),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

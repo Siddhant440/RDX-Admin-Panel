@@ -65,7 +65,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                     children: [
                       _buildPageHeader(colors, isMobile: isMobile),
                       SizedBox(height: context.h(22)),
-                      _buildStats(provider, colors, isMobile: isMobile),
+                      _buildStats(provider),
                       SizedBox(height: context.h(22)),
                       _buildActivityPreview(provider, colors),
                       SizedBox(height: context.h(22)),
@@ -131,6 +131,10 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                 ),
               TextButton(
                 onPressed: _openActivity,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  textStyle: AppTextStyles.bodySemi(context),
+                ),
                 child: const Text('View all'),
               ),
             ],
@@ -301,59 +305,54 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
   // ============================================================
   // STATS
   // ============================================================
-  Widget _buildStats(
-    NotificationProvider provider,
-    AppColorScheme colors, {
-    required bool isMobile,
-  }) {
+  Widget _buildStats(NotificationProvider provider) {
     final totalRecipients = provider.history.fold<int>(
       0,
       (sum, item) => sum + item.recipientCount,
     );
     final totalBroadcasts = provider.history.length;
     final scheduled = provider.history.where((item) => item.scheduled).length;
-    final cards = [
-      StatCard(
-        label: 'TOTAL RECIPIENTS',
-        value: _formatNumber(totalRecipients),
-        subtitle: 'Across all broadcasts',
-        icon: Icons.people_alt_outlined,
-        accentColor: AppColors.primary,
-      ),
-      StatCard(
-        label: 'TOTAL BROADCASTS',
-        value: _formatNumber(totalBroadcasts),
-        subtitle: 'Notifications created',
-        icon: Icons.campaign_outlined,
-        accentColor: AppColors.info,
-      ),
-      StatCard(
-        label: 'SCHEDULED',
-        value: _formatNumber(scheduled),
-        subtitle: 'Upcoming notifications',
-        icon: Icons.schedule_outlined,
-        accentColor: AppColors.warning,
-      ),
-    ];
-    if (isMobile) {
-      return Column(
-        children: [
-          for (int i = 0; i < cards.length; i++) ...[
-            if (i > 0) SizedBox(height: context.h(12)),
-            cards[i],
-          ],
-        ],
-      );
-    }
-    return Row(
-      children: [
-        for (int i = 0; i < cards.length; i++) ...[
-          if (i > 0) SizedBox(width: context.w(14)),
-          Expanded(
-            child: cards[i],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 600;
+        final spacing = isNarrow ? context.w(6) : context.w(16);
+        final minHeight = isNarrow ? context.h(62) : context.h(72);
+        final cards = [
+          StatCard(
+            label: 'TOTAL RECIPIENTS',
+            value: _formatNumber(totalRecipients),
+            subtitle: 'Across all broadcasts',
+            icon: Icons.people_alt_outlined,
+            accentColor: AppColors.primary,
+            minHeight: minHeight,
           ),
-        ],
-      ],
+          StatCard(
+            label: 'TOTAL BROADCASTS',
+            value: _formatNumber(totalBroadcasts),
+            subtitle: 'Notifications created',
+            icon: Icons.campaign_outlined,
+            accentColor: AppColors.info,
+            minHeight: minHeight,
+          ),
+          StatCard(
+            label: 'SCHEDULED',
+            value: _formatNumber(scheduled),
+            subtitle: 'Upcoming notifications',
+            icon: Icons.schedule_outlined,
+            accentColor: AppColors.warning,
+            minHeight: minHeight,
+          ),
+        ];
+
+        return Row(
+          children: [
+            for (var index = 0; index < cards.length; index++) ...[
+              Expanded(child: cards[index]),
+              if (index < cards.length - 1) SizedBox(width: spacing),
+            ],
+          ],
+        );
+      },
     );
   }
 

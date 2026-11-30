@@ -3,11 +3,19 @@ import 'package:flutter/foundation.dart';
 
 import '../models/dashboard_stats_model.dart';
 
+abstract class DashboardStatsService {
+  Future<DashboardStatsModel> fetchStats({
+    required String period,
+    DateTime? startDate,
+    DateTime? endDate,
+  });
+}
+
 /// Fetches dashboard aggregations from the `getDashboardStats` Cloud Function.
 ///
 /// The app must not recompute sales / funnel / mealtime / trends from raw
 /// orders — all of that logic lives server-side.
-class DashboardCloudService {
+class DashboardCloudService implements DashboardStatsService {
   DashboardCloudService({FirebaseFunctions? functions})
       : _functions =
             functions ?? FirebaseFunctions.instanceFor(region: 'us-central1');
@@ -18,15 +26,33 @@ class DashboardCloudService {
     if (kDebugMode) debugPrint('[DashboardCloudService] $message');
   }
 
-  /// [period] is one of: `today`, `yesterday`, `last_7_days`.
-  Future<DashboardStatsModel> fetchStats({required String period}) async {
-    final normalized = _normalizePeriod(period);
-    _log('getDashboardStats request started (period: $normalized).');
+  /// [period] is one of: `today`, `yesterday`, `last_7_days`, or `custom`.
+  /// Custom bounds are inclusive calendar dates in the restaurant's IST zone.
+  @override
+  Future<DashboardStatsModel> fetchStats({
+    required String period,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final normalized = startDate == null ? _normalizePeriod(period) : 'custom';
+    if (normalized == 'custom' && startDate == null) {
+      throw ArgumentError('A start date is required for a custom range.');
+    }
+    final request = <String, dynamic>{'period': normalized};
+    if (startDate != null) {
+      request['start_date'] = _dateParameter(startDate);
+      request['end_date'] = _dateParameter(endDate ?? startDate);
+    }
+    _log(
+      'getDashboardStats request started '
+      '(period: $normalized${startDate == null ? '' : ', '
+          'start: ${request['start_date']}, end: ${request['end_date']}'}).',
+    );
 
     try {
       final result = await _functions
           .httpsCallable('getDashboardStats')
-          .call<Map<dynamic, dynamic>>({'period': normalized});
+          .call<Map<dynamic, dynamic>>(request);
 
       _log(
         'getDashboardStats response received '
@@ -54,8 +80,14 @@ class DashboardCloudService {
 
   static String _normalizePeriod(String period) {
     final p = period.trim().toLowerCase();
+    if (p == 'custom') return 'custom';
     if (p == 'yesterday') return 'yesterday';
     if (p.contains('7') || p.contains('last')) return 'last_7_days';
     return 'today';
   }
+
+  static String _dateParameter(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 }

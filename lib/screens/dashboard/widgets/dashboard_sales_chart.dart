@@ -8,7 +8,7 @@ import 'package:rdx_admin/models/dashboard_stats_model.dart';
 import 'package:rdx_admin/screens/dashboard/widgets/dashboard_empty.dart';
 import 'package:rdx_admin/screens/dashboard/widgets/dashboard_card_style.dart';
 
-/// Zomato-style Sales & Orders combined chart (last 7 days).
+/// Zomato-style Sales & Orders combined chart.
 class DashboardSalesChart extends StatelessWidget {
   final DashboardStatsModel stats;
 
@@ -29,14 +29,6 @@ class DashboardSalesChart extends StatelessWidget {
   static DateTime _toIst(DateTime d) =>
       d.toUtc().add(const Duration(hours: 5, minutes: 30));
 
-  /// Sorted oldest -> newest, limited to the last 7 days.
-  static List<DailyPoint> _lastSevenDays(List<DailyPoint> source) {
-    final sorted = List<DailyPoint>.from(source)
-      ..sort((a, b) => a.date.compareTo(b.date));
-    if (sorted.length <= 7) return sorted;
-    return sorted.sublist(sorted.length - 7);
-  }
-
   // Brand blue palette for this chart.
   Color get _salesColor => AppColors.secondary;
   Color get _ordersColor => AppColors.secondary.withValues(alpha: 0.35);
@@ -44,8 +36,12 @@ class DashboardSalesChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final sales = _lastSevenDays(stats.salesTrend);
-    final orders = _lastSevenDays(stats.ordersTrend);
+    final sales = List<DailyPoint>.from(stats.salesTrend)
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final orders = List<DailyPoint>.from(stats.ordersTrend)
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final customRange = stats.isCustomRange;
+    final labelInterval = sales.length <= 8 ? 1 : (sales.length / 6).ceil();
     final hasData =
         sales.any((p) => p.value > 0) || orders.any((p) => p.value > 0);
 
@@ -74,7 +70,10 @@ class DashboardSalesChart extends StatelessWidget {
           ),
           if (hasData) ...[
             SizedBox(height: context.h(3)),
-            Text('Daily sales and relative order volume over the last 7 days',
+            Text(
+                customRange
+                    ? 'Daily sales and order volume for ${stats.periodLabel}'
+                    : 'Daily sales and relative order volume over the last 7 days',
                 style: DashboardCardStyle.description(context)),
           ],
           SizedBox(height: context.h(hasData ? 14 : 8)),
@@ -88,7 +87,14 @@ class DashboardSalesChart extends StatelessWidget {
                       subtitle:
                           'Daily results will appear after orders are recorded.',
                     )
-                  : _chart(context, colors, sales, orders),
+                  : _chart(
+                      context,
+                      colors,
+                      sales,
+                      orders,
+                      customRange: customRange,
+                      labelInterval: labelInterval,
+                    ),
             ),
           ),
         ],
@@ -122,8 +128,10 @@ class DashboardSalesChart extends StatelessWidget {
     BuildContext context,
     AppColorScheme colors,
     List<DailyPoint> sales,
-    List<DailyPoint> orders,
-  ) {
+    List<DailyPoint> orders, {
+    required bool customRange,
+    required int labelInterval,
+  }) {
     final maxSales = sales.isEmpty
         ? 1.0
         : sales.map((p) => p.value).reduce((a, b) => a > b ? a : b);
@@ -184,12 +192,20 @@ class DashboardSalesChart extends StatelessWidget {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 28,
+              interval: labelInterval.toDouble(),
               getTitlesWidget: (value, meta) {
                 final i = value.toInt();
                 if (i < 0 || i >= sales.length) return const SizedBox.shrink();
-                final isToday = i == sales.length - 1;
-                final label =
-                    isToday ? 'Today' : _dayNames[_toIst(sales[i].date).weekday - 1];
+                if (i % labelInterval != 0 && i != sales.length - 1) {
+                  return const SizedBox.shrink();
+                }
+                final isToday = !customRange && i == sales.length - 1;
+                final istDate = _toIst(sales[i].date);
+                final label = isToday
+                    ? 'Today'
+                    : customRange
+                        ? '${istDate.day}/${istDate.month}'
+                        : _dayNames[istDate.weekday - 1];
                 return Padding(
                   padding: EdgeInsets.only(top: context.h(6)),
                   child: Text(

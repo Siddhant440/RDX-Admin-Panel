@@ -43,19 +43,15 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
   }
 
   void _tapAdvance() {
-    _log(
-      'Status action tapped (order: ${order.id}, action: $actionText, '
-      'status: ${order.status.name}, callback: ${onAdvance != null}).'
-    );
+    _log('Status action tapped (order: ${order.id}, action: $actionText, '
+        'status: ${order.status.name}, callback: ${onAdvance != null}).');
     onAdvance?.call(order);
   }
 
   void _tapSecondaryAction() {
-    _log(
-      'Secondary action tapped (order: ${order.id}, '
-      'action: $secondaryActionText, '
-      'callback: ${onSecondaryAction != null}).'
-    );
+    _log('Secondary action tapped (order: ${order.id}, '
+        'action: $secondaryActionText, '
+        'callback: ${onSecondaryAction != null}).');
     onSecondaryAction?.call(order);
   }
 
@@ -66,319 +62,278 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     final primaryIcon = _getPrimaryIcon();
     final isPaid = order.paymentStatus == PaymentStatus.paid;
     final hasMultipleItems = order.items.length > 1;
+    final hasFooterActions =
+        (secondaryActionText != null && onSecondaryAction != null) ||
+            (actionText != null && onAdvance != null);
+    final actionRowSpacing = context.h(10);
+    final footerBottomSpacing =
+        Responsive.isMobile(context) ? actionRowSpacing : context.h(12);
 
     return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(
-          color: colors.border,
-          width: 1
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 3)
-          ),
-        ]
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        width: double.infinity,
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border, width: 1),
+            boxShadow: [
+              BoxShadow(
+                  color: AppColors.black.withValues(alpha: 0.06),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3)),
+            ]),
+        clipBehavior: Clip.antiAlias,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           // ── UPPER HALF (larger) — tappable → opens order details ──────
           // Everything above the divider is one big hit target.
           // Lower half is completely non-interactive except the two buttons.
           Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(context.h(10))
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  context.w(14),
-                  context.h(14),
-                  context.w(14),
-                  context.h(12)
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // PRIMARY ORDER INFORMATION
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: context.w(28),
-                          height: context.w(28),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceVariant,
-                            borderRadius: BorderRadius.circular(context.w(7)),
-                            border: Border.all(color: colors.border)
-                          ),
-                          child: Icon(
-                            primaryIcon,
-                            size: context.w(15),
-                            color: colors.textPrimary
-                          )
-                        ),
-                        SizedBox(width: context.w(9)),
-                        Expanded(
-                          child: Text(
-                            primaryTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodySemi(context).copyWith(
-                              color: colors.textPrimary
-                            )
-                          )
-                        ),
-                        SizedBox(width: context.w(6)),
-                        _orderTypeBadge(context, colors),
-                      ]
-                    ),
+              color: Colors.transparent,
+              child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(context.h(10))),
+                  child: Padding(
+                      padding: EdgeInsets.fromLTRB(context.w(14), context.h(14),
+                          context.w(14), context.h(12)),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // PRIMARY ORDER INFORMATION
+                            Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Container(
+                                      width: context.w(28),
+                                      height: context.w(28),
+                                      decoration: BoxDecoration(
+                                          color: colors.surfaceVariant,
+                                          borderRadius: BorderRadius.circular(
+                                              context.w(7)),
+                                          border:
+                                              Border.all(color: colors.border)),
+                                      child: Icon(primaryIcon,
+                                          size: context.w(15),
+                                          color: colors.textPrimary)),
+                                  SizedBox(width: context.w(9)),
+                                  Expanded(
+                                      child: Text(primaryTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTextStyles.bodySemi(context)
+                                              .copyWith(
+                                                  color: colors.textPrimary))),
+                                  SizedBox(width: context.w(6)),
+                                  _orderTypeBadge(context, colors),
+                                ]),
 
-                    SizedBox(height: context.h(15)),
+                            SizedBox(height: context.h(15)),
 
-                    // ORDER DATE + TIME
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.calendar_today_outlined,
-                          size: context.h(15),
-                          color: colors.textMuted
-                        ),
-                        SizedBox(width: context.w(5)),
-                        Expanded(
-                          child: Text(
-                            _formatOrderDateTime(order.createdAt),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.bodySmall(context).copyWith(
-                              color: colors.textSecondary
-                            )
-                          )
-                        ),
-                      ]
-                    ),
+                            // ORDER DATE + TIME
+                            Row(children: [
+                              Icon(Icons.calendar_today_outlined,
+                                  size: context.h(15), color: colors.textMuted),
+                              SizedBox(width: context.w(5)),
+                              Expanded(
+                                  child: Text(
+                                      _formatOrderDateTime(order.createdAt),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.bodySmall(context)
+                                          .copyWith(
+                                              color: colors.textSecondary))),
+                            ]),
 
-                    // PHONE NUMBER
-                    if (_hasCustomerPhone) ...[
-                      SizedBox(height: context.h(6)),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.call_outlined,
-                            size: context.h(15),
-                            color: colors.textMuted
-                          ),
-                          SizedBox(width: context.w(5)),
-                          Expanded(
-                            child: Text(
-                              order.customerPhone.trim(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.bodySmall(context).copyWith(
-                                color: colors.textSecondary
-                              )
-                            )
-                          ),
-                        ]
-                      ),
-                    ],
-
-                    SizedBox(height: context.h(9)),
-
-                    // ITEMS
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: AnimatedSize(
-                            duration: const Duration(milliseconds: 200),
-                            curve: Curves.easeInOut,
-                            alignment: Alignment.topLeft,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (order.items.isEmpty)
-                                  Text(
-                                    'Order',
-                                    style:
-                                        AppTextStyles.bodySemi(context).copyWith(
-                                      color: colors.textSecondary
-                                    )
-                                  )
-                                else if (!_itemsExpanded && hasMultipleItems)
-                                  Text(
-                                    '${order.items.first.quantity}x '
-                                    '${order.items.first.name} and more...',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style:
-                                        AppTextStyles.bodySemi(context).copyWith(
-                                      color: colors.textSecondary
-                                    )
-                                  )
-                                else
-                                  for (final item in order.items)
-                                    Padding(
-                                      padding: EdgeInsets.only(
-                                        bottom: context.h(3)
-                                      ),
-                                      child: Text(
-                                        '${item.quantity}x ${item.name}',
+                            // PHONE NUMBER
+                            if (_hasCustomerPhone) ...[
+                              SizedBox(height: context.h(6)),
+                              Row(children: [
+                                Icon(Icons.call_outlined,
+                                    size: context.h(15),
+                                    color: colors.textMuted),
+                                SizedBox(width: context.w(5)),
+                                Expanded(
+                                    child: Text(order.customerPhone.trim(),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: AppTextStyles.bodySemi(context)
+                                        style: AppTextStyles.bodySmall(context)
                                             .copyWith(
-                                          color: colors.textSecondary
-                                        )
-                                      )
-                                    ),
-                              ]
-                            )
-                          )
-                        ),
-                        if (hasMultipleItems) ...[
-                          SizedBox(width: context.w(6)),
-                          MouseRegion(
-                            onEnter: (_) =>
-                                setState(() => _itemsHovering = true),
-                            onExit: (_) =>
-                                setState(() => _itemsHovering = false),
-                            cursor: SystemMouseCursors.click,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                setState(() {
-                                  _itemsExpanded = !_itemsExpanded;
-                                });
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                curve: Curves.easeOut,
-                                width: context.h(28).clamp(24.0, 28.0),
-                                height: context.h(28).clamp(24.0, 28.0),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: _itemsHovering
-                                      ? AppColors.primary
-                                      : colors.surface,
-                                  border: Border.all(
-                                    color: _itemsHovering
-                                        ? AppColors.primary
-                                        : colors.border
-                                  )
-                                ),
-                                child: Center(
-                                  child: Icon(
-                                    _itemsExpanded
-                                        ? Icons.keyboard_arrow_up_rounded
-                                        : Icons.keyboard_arrow_down_rounded,
-                                    size: context.h(18).clamp(14.0, 18.0),
-                                    color: _itemsHovering
-                                        ? AppColors.white
-                                        : colors.textPrimary
-                                  )
-                                )
-                              )
-                            )
-                          ),
-                        ],
-                      ]
-                    ),
+                                                color: colors.textSecondary))),
+                              ]),
+                            ],
 
-                    SizedBox(height: context.h(10)),
+                            SizedBox(height: context.h(9)),
 
-                    // TOTAL + PAYMENT STATUS
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          '₹${_orderTotal.toStringAsFixed(0)}',
-                          style: AppTextStyles.bodyLargeSemi(context).copyWith(
-                            color: colors.textPrimary
-                          )
-                        ),
-                        const Spacer(),
-                        _paymentStatusBadge(context, isPaid: isPaid),
-                      ]
-                    ),
-                  ]
-                )
-              )
-            )
-          ),
+                            // ITEMS
+                            Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                      child: AnimatedSize(
+                                          duration:
+                                              const Duration(milliseconds: 200),
+                                          curve: Curves.easeInOut,
+                                          alignment: Alignment.topLeft,
+                                          child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                if (order.items.isEmpty)
+                                                  Text('Order',
+                                                      style: AppTextStyles
+                                                              .bodySemi(context)
+                                                          .copyWith(
+                                                              color: colors
+                                                                  .textSecondary))
+                                                else if (!_itemsExpanded &&
+                                                    hasMultipleItems)
+                                                  Text(
+                                                      '${order.items.first.quantity}x '
+                                                      '${order.items.first.name} and more...',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: AppTextStyles
+                                                              .bodySemi(context)
+                                                          .copyWith(
+                                                              color: colors
+                                                                  .textSecondary))
+                                                else
+                                                  for (final item in order
+                                                      .items)
+                                                    Padding(
+                                                        padding: EdgeInsets
+                                                            .only(
+                                                                bottom:
+                                                                    context
+                                                                        .h(3)),
+                                                        child: Text(
+                                                            '${item.quantity}x ${item.name}',
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: AppTextStyles
+                                                                    .bodySemi(
+                                                                        context)
+                                                                .copyWith(
+                                                                    color: colors
+                                                                        .textSecondary))),
+                                              ]))),
+                                  if (hasMultipleItems) ...[
+                                    SizedBox(width: context.w(6)),
+                                    MouseRegion(
+                                        onEnter: (_) => setState(
+                                            () => _itemsHovering = true),
+                                        onExit: (_) => setState(
+                                            () => _itemsHovering = false),
+                                        cursor: SystemMouseCursors.click,
+                                        child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              setState(() {
+                                                _itemsExpanded =
+                                                    !_itemsExpanded;
+                                              });
+                                            },
+                                            child: AnimatedContainer(
+                                                duration: const Duration(
+                                                    milliseconds: 160),
+                                                curve: Curves.easeOut,
+                                                width: context
+                                                    .h(28)
+                                                    .clamp(24.0, 28.0),
+                                                height: context
+                                                    .h(28)
+                                                    .clamp(24.0, 28.0),
+                                                decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color: _itemsHovering
+                                                        ? AppColors.primary
+                                                        : colors.surface,
+                                                    border: Border.all(
+                                                        color: _itemsHovering
+                                                            ? AppColors.primary
+                                                            : colors.border)),
+                                                child: Center(
+                                                    child: Icon(
+                                                        _itemsExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                                                        size: context.h(18).clamp(14.0, 18.0),
+                                                        color: _itemsHovering ? AppColors.white : colors.textPrimary))))),
+                                  ],
+                                ]),
+
+                            SizedBox(height: context.h(10)),
+
+                            // TOTAL + PAYMENT STATUS
+                            Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Text('₹${_orderTotal.toStringAsFixed(0)}',
+                                      style:
+                                          AppTextStyles.bodyLargeSemi(context)
+                                              .copyWith(
+                                                  color: colors.textPrimary)),
+                                  const Spacer(),
+                                  _paymentStatusBadge(context, isPaid: isPaid),
+                                ]),
+                          ])))),
 
           // ── LOWER HALF (smaller) — NOT tappable as a whole ─────────────
           // Only the Pay Now / action chips receive taps.
           // No InkWell / GestureDetector here on the container itself.
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              context.w(14),
-              context.h(6),
-              context.w(14),
-              context.h(12)
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  height: 1,
-                  color: colors.divider
-                ),
-                SizedBox(height: context.h(10)),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.w(7),
-                        vertical: context.h(5)
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceVariant,
-                        borderRadius: BorderRadius.circular(context.h(5)),
-                        border: Border.all(color: colors.border)
-                      ),
-                      child: Text(
-                        '${order.items.length} '
-                        '${order.items.length == 1 ? 'Item' : 'Items'}',
-                        style: AppTextStyles.caption(context).copyWith(
-                          color: colors.textSecondary
-                        )
-                      )
-                    ),
-                    const Spacer(),
-                    if (secondaryActionText != null &&
-                        onSecondaryAction != null) ...[
-                      _actionChip(
-                        context,
-                        label: secondaryActionText!,
-                        primary: false,
-                        onTap: _tapSecondaryAction
-                      ),
-                      SizedBox(width: context.w(6)),
-                    ],
-                    if (actionText != null && onAdvance != null)
-                      _actionChip(
-                        context,
-                        label: actionText!,
-                        primary: true,
-                        onTap: _tapAdvance
-                      ),
-                  ]
-                ),
-              ]
-            )
-          ),
-        ]
-      )
+          if (hasFooterActions)
+            Padding(
+                padding: EdgeInsets.fromLTRB(context.w(14), context.h(6),
+                    context.w(14), footerBottomSpacing),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(height: 1, color: colors.divider),
+                      SizedBox(
+                          key: const ValueKey(
+                              'live-order-card-action-row-spacing'),
+                          height: actionRowSpacing),
+                      _buildFooterActions(context),
+                    ])),
+        ]));
+  }
+
+  Widget _buildFooterActions(BuildContext context) {
+    final actions = <Widget>[
+      if (secondaryActionText != null && onSecondaryAction != null)
+        _actionChip(context,
+            label: secondaryActionText!,
+            primary: false,
+            onTap: _tapSecondaryAction),
+      if (actionText != null && onAdvance != null)
+        _actionChip(context,
+            label: actionText!, primary: true, onTap: _tapAdvance),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (actions.isEmpty) return const SizedBox.shrink();
+        if (constraints.maxWidth < 335) {
+          return Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: context.w(6),
+            runSpacing: context.h(6),
+            children: actions,
+          );
+        }
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            for (var index = 0; index < actions.length; index++) ...[
+              if (index > 0) SizedBox(width: context.w(6)),
+              actions[index],
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -389,46 +344,38 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     required VoidCallback onTap,
   }) {
     final colors = AppColors.of(context);
+    final horizontalPadding = Responsive.isMobile(context)
+        ? context.w(9).clamp(5.0, 9.0)
+        : context.w(11).clamp(7.0, 11.0);
     return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(context.h(5)),
-      child: InkWell(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(context.h(5)),
-        onTap: onTap,
-        child: Container(
-          height: context.h(28).clamp(24.0, 28.0),
-          padding: EdgeInsets.symmetric(
-            horizontal: context.w(11).clamp(7.0, 11.0)
-          ),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: primary ? AppColors.primary : colors.surface,
+        child: InkWell(
             borderRadius: BorderRadius.circular(context.h(5)),
-            border: primary
-                ? null
-                : Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.45)
-                  )
-          ),
-          child: Text(
-            label,
-            style: AppTextStyles.caption(context).copyWith(
-              color: primary ? AppColors.white : AppColors.primary
-            )
-          )
-        )
-      )
-    );
+            onTap: onTap,
+            child: Container(
+                height: context.h(28).clamp(24.0, 28.0),
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: primary ? AppColors.primary : colors.surface,
+                    borderRadius: BorderRadius.circular(context.h(5)),
+                    border: primary
+                        ? null
+                        : Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.45))),
+                child: Text(label,
+                    style: AppTextStyles.caption(context).copyWith(
+                        color:
+                            primary ? AppColors.white : AppColors.primary)))));
   }
 
   // -------------------------------------------------------------------------
   // ORDER TOTAL
   // -------------------------------------------------------------------------
 
-  double get _orderTotal => order.items.fold<double>(
-        0,
-        (sum, item) => sum + (item.price * item.quantity)
-      );
+  double get _orderTotal => order.items
+      .fold<double>(0, (sum, item) => sum + (item.price * item.quantity));
 
   // -------------------------------------------------------------------------
   // ORDER TYPE BADGE
@@ -443,24 +390,16 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     final accent = isApp ? colors.accent : colors.primary;
 
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(7),
-        vertical: context.h(4)
-      ),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(context.h(20)),
-        border: Border.all(
-          color: accent.withValues(alpha: 0.35)
-        )
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppTextStyles.caption(context).copyWith(color: accent)
-      )
-    );
+        padding: EdgeInsets.symmetric(
+            horizontal: context.w(7), vertical: context.h(4)),
+        decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(context.h(20)),
+            border: Border.all(color: accent.withValues(alpha: 0.35))),
+        child: Text(label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.caption(context).copyWith(color: accent)));
   }
 
   // -------------------------------------------------------------------------
@@ -472,20 +411,14 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     final color = isPaid ? colors.success : colors.warning;
 
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(7),
-        vertical: context.h(4)
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(context.h(20)),
-        border: Border.all(color: color.withValues(alpha: 0.4))
-      ),
-      child: Text(
-        isPaid ? 'Paid' : 'Unpaid',
-        style: AppTextStyles.caption(context).copyWith(color: color)
-      )
-    );
+        padding: EdgeInsets.symmetric(
+            horizontal: context.w(7), vertical: context.h(4)),
+        decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(context.h(20)),
+            border: Border.all(color: color.withValues(alpha: 0.4))),
+        child: Text(isPaid ? 'Paid' : 'Unpaid',
+            style: AppTextStyles.caption(context).copyWith(color: color)));
   }
 
   // -------------------------------------------------------------------------

@@ -87,7 +87,12 @@ class DashboardStatsModel {
   final List<AttentionItem> attentionItems;
 
   // ── Period label ────────────────────────────────────────────
-  final String periodLabel; // "Today", "Yesterday", "Last 7 days"
+  final String periodLabel; // Preset label or selected custom date range.
+
+  bool get isCustomRange =>
+      periodLabel != 'Today' &&
+      periodLabel != 'Yesterday' &&
+      periodLabel != 'Last 7 days';
 
   const DashboardStatsModel({
     this.netSales = 0,

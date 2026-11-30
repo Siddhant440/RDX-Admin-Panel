@@ -27,8 +27,6 @@ import '../../widgets/reusable_widgets/rdx_search_bar.dart';
 import '../../widgets/reusable_widgets/rdx_category_tabs.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
 
-enum PromotionTypeFilter { all, coupons, offers }
-
 class CouponsScreen extends ConsumerStatefulWidget {
   const CouponsScreen({super.key});
 
@@ -40,7 +38,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   final _searchController = TextEditingController();
   String _query = '';
   bool _statsCollapsed = false;
-  PromotionTypeFilter _typeFilter = PromotionTypeFilter.all;
   PromotionAudience? _audienceFilter;
 
   @override
@@ -73,14 +70,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
         CouponStatus.active => 'Active',
         CouponStatus.scheduled => 'All',
         CouponStatus.inactive => 'Inactive',
-        CouponStatus.expired => 'Expired',
+        CouponStatus.expired => 'Inactive',
         null => 'All',
       };
 
   CouponStatus? _statusForLabel(String label) => switch (label) {
         'Active' => CouponStatus.active,
         'Inactive' => CouponStatus.inactive,
-        'Expired' => CouponStatus.expired,
         _ => null,
       };
 
@@ -424,15 +420,12 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           );
         }
 
-        final showCoupons =
-            _typeFilter != PromotionTypeFilter.offers && couponCards.isNotEmpty;
-        final showOffers =
-            _typeFilter != PromotionTypeFilter.coupons && offerCards.isNotEmpty;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showCoupons) section('Coupons', couponCards, AppColors.primary),
-            if (showCoupons && showOffers)
+            if (couponCards.isNotEmpty)
+              section('Coupons', couponCards, AppColors.primary),
+            if (couponCards.isNotEmpty && offerCards.isNotEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: context.h(16)),
                 child: Divider(
@@ -441,7 +434,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                   color: AppColors.of(context).divider,
                 ),
               ),
-            if (showOffers) section('Offers', offerCards, AppColors.accent),
+            if (offerCards.isNotEmpty)
+              section('Offers', offerCards, AppColors.accent),
           ],
         );
       },
@@ -460,8 +454,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     final offerState = ref.watch(offerProvider);
     final channelCouponsForStats =
         _filterCouponsByAudience(couponState.coupons);
-    final channelOffersForStats =
-        _filterOffersByAudience(offerState.offers);
+    final channelOffersForStats = _filterOffersByAudience(offerState.offers);
     final activeCouponCount = channelCouponsForStats
         .where((coupon) => coupon.status == CouponStatus.active)
         .length;
@@ -502,38 +495,22 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
     final audienceCoupons = _filterCouponsByAudience(visibleCoupons);
     final audienceOffers = _filterOffersByAudience(visibleOffers);
-    final filteredCoupons = switch (_typeFilter) {
-      PromotionTypeFilter.all || PromotionTypeFilter.coupons => audienceCoupons,
-      PromotionTypeFilter.offers => const <CouponModel>[],
-    };
-
-    final filteredOffers = switch (_typeFilter) {
-      PromotionTypeFilter.all || PromotionTypeFilter.offers => audienceOffers,
-      PromotionTypeFilter.coupons => const <OfferModel>[],
-    };
+    final filteredCoupons = audienceCoupons;
+    final filteredOffers = audienceOffers;
 
     final hasVisibleResults =
         filteredCoupons.isNotEmpty || filteredOffers.isNotEmpty;
     final noPromotionsCreated = _query.isEmpty &&
         _audienceFilter == null &&
-        _typeFilter == PromotionTypeFilter.all &&
         couponState.statusFilter == null &&
         offerState.statusFilter == null &&
         couponState.filteredCoupons.isEmpty &&
         offerState.filteredOffers.isEmpty;
     final loadErrors = [
-      if (_typeFilter != PromotionTypeFilter.offers &&
-          couponState.errorMessage != null)
-        couponState.errorMessage!,
-      if (_typeFilter != PromotionTypeFilter.coupons &&
-          offerState.errorMessage != null)
-        offerState.errorMessage!,
+      if (couponState.errorMessage != null) couponState.errorMessage!,
+      if (offerState.errorMessage != null) offerState.errorMessage!,
     ].join('\n');
-    final emptyMessage = switch (_typeFilter) {
-      PromotionTypeFilter.coupons => 'No coupons found',
-      PromotionTypeFilter.offers => 'No offers found',
-      PromotionTypeFilter.all => 'No coupons or offers found',
-    };
+    const emptyMessage = 'No coupons or offers found';
 
     final pagePad = context.defaultScreenPadding();
 
@@ -734,7 +711,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
               ),
             ),
 
-            // ── Pinned: Search + status tabs + type dropdown ──────────
+            // ── Pinned: Search + status tabs + channel dropdown ───────
             SliverPersistentHeader(
               pinned: true,
               delegate: _CouponsFiltersHeader(
@@ -745,7 +722,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                     // Status tabs (left)
                     RdxCategoryTabs(
                       expand: false,
-                      labels: const ['Active', 'Inactive', 'Expired'],
+                      labels: const ['Active', 'Inactive'],
                       allLabel: 'All',
                       selectedLabel: _selectedStatusLabel(
                         couponState.statusFilter ?? offerState.statusFilter,
@@ -769,28 +746,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                     ),
                     SizedBox(width: context.w(12)),
 
-                    // Type dropdown (right)
-                    SizedBox(
-                      width: context.w(140),
-                      height: RdxSearchBar.standardHeight(context),
-                      child: RdxDropdown<PromotionTypeFilter>(
-                        items: PromotionTypeFilter.values,
-                        value: _typeFilter,
-                        height: RdxSearchBar.standardHeight(context),
-                        labelBuilder: (type) => switch (type) {
-                          PromotionTypeFilter.all => 'All',
-                          PromotionTypeFilter.coupons => 'Coupons',
-                          PromotionTypeFilter.offers => 'Offers',
-                        },
-                        onChanged: (type) {
-                          if (type != null) {
-                            setState(() => _typeFilter = type);
-                          }
-                        },
-                        isDense: true,
-                      ),
-                    ),
-                    SizedBox(width: context.w(12)),
                     SizedBox(
                       width: context.w(130),
                       height: RdxSearchBar.standardHeight(context),

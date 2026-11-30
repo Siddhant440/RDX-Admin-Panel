@@ -18,7 +18,11 @@ class OfferProvider extends ChangeNotifier {
 
   List<OfferModel> get filteredOffers {
     if (statusFilter == null) return _offers;
-    return _offers.where((offer) => offer.status == statusFilter).toList();
+    return _offers.where((offer) {
+      return offer.status == statusFilter ||
+          (statusFilter == CouponStatus.inactive &&
+              offer.status == CouponStatus.expired);
+    }).toList();
   }
 
   int get activeCount =>

@@ -8,7 +8,7 @@ import 'package:rdx_admin/models/dashboard_stats_model.dart';
 import 'package:rdx_admin/screens/dashboard/widgets/dashboard_empty.dart';
 import 'package:rdx_admin/screens/dashboard/widgets/dashboard_card_style.dart';
 
-/// Zomato-style Average Order Value trend (last 7 days).
+/// Zomato-style Average Order Value trend.
 class DashboardAovTrend extends StatelessWidget {
   final DashboardStatsModel stats;
 
@@ -29,18 +29,13 @@ class DashboardAovTrend extends StatelessWidget {
   static DateTime _toIst(DateTime d) =>
       d.toUtc().add(const Duration(hours: 5, minutes: 30));
 
-  /// Sorted oldest -> newest, limited to the last 7 days.
-  List<DailyPoint> _lastSevenDays() {
-    final sorted = List<DailyPoint>.from(stats.aovTrend)
-      ..sort((a, b) => a.date.compareTo(b.date));
-    if (sorted.length <= 7) return sorted;
-    return sorted.sublist(sorted.length - 7);
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final points = _lastSevenDays();
+    final points = List<DailyPoint>.from(stats.aovTrend)
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final customRange = stats.isCustomRange;
+    final labelInterval = points.length <= 8 ? 1 : (points.length / 6).ceil();
     final hasData = points.any((p) => p.value > 0);
     final maxValue = points.isEmpty
         ? 0.0
@@ -81,7 +76,10 @@ class DashboardAovTrend extends StatelessWidget {
           ),
           if (hasData) ...[
             SizedBox(height: context.h(2)),
-            Text('Daily average order value over the last 7 days',
+            Text(
+                customRange
+                    ? 'Daily average order value for ${stats.periodLabel}'
+                    : 'Daily average order value over the last 7 days',
                 style: DashboardCardStyle.description(context)),
           ],
           SizedBox(height: context.h(hasData ? 12 : 8)),
@@ -102,7 +100,9 @@ class DashboardAovTrend extends StatelessWidget {
                       child: LineChart(
                         LineChartData(
                           minX: 0,
-                          maxX: (points.length - 1).toDouble(),
+                          maxX: points.length > 1
+                              ? (points.length - 1).toDouble()
+                              : 1,
                           maxY: maxY,
                           minY: 0,
                           gridData: FlGridData(
@@ -125,7 +125,7 @@ class DashboardAovTrend extends StatelessWidget {
                               sideTitles: SideTitles(
                                 showTitles: true,
                                 reservedSize: 28,
-                                interval: 1,
+                                interval: labelInterval.toDouble(),
                                 getTitlesWidget: (value, meta) {
                                   // Only draw labels on whole-number positions.
                                   if (value != value.roundToDouble()) {
@@ -135,11 +135,18 @@ class DashboardAovTrend extends StatelessWidget {
                                   if (i < 0 || i >= points.length) {
                                     return const SizedBox.shrink();
                                   }
-                                  final isToday = i == points.length - 1;
+                                  if (i % labelInterval != 0 &&
+                                      i != points.length - 1) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final isToday =
+                                      !customRange && i == points.length - 1;
+                                  final istDate = _toIst(points[i].date);
                                   final label = isToday
                                       ? 'Today'
-                                      : _dayNames[
-                                          _toIst(points[i].date).weekday - 1];
+                                      : customRange
+                                          ? '${istDate.day}/${istDate.month}'
+                                          : _dayNames[istDate.weekday - 1];
                                   return Padding(
                                     padding: EdgeInsets.only(top: context.h(6)),
                                     child: Text(

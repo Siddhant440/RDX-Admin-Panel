@@ -36,16 +36,12 @@ class RdxHeader extends StatelessWidget implements PreferredSizeWidget {
           title,
           maxLines: mobile ? 1 : 2,
           overflow: TextOverflow.ellipsis,
-          style: mobile
-              ? AppTextStyles.heading(context).copyWith(
-                  fontSize: context.h(20).clamp(18.0, 21.0),
-                )
-              : AppTextStyles.heading(context),
+          style: AppTextStyles.h2(context),
         ),
         // Hide subtitle when the back button is shown.
         if (subtitle != null && !showBackButton && !mobile) ...[
           SizedBox(height: context.h(4)),
-          Text(subtitle!, style: AppTextStyles.bodySecondary(context)),
+          Text(subtitle!, style: AppTextStyles.body(context)),
         ] else if (subtitle != null && !showBackButton) ...[
           SizedBox(height: context.h(1)),
           Text(

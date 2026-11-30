@@ -44,12 +44,14 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
   /// Vertical scroll controllers for the order lists inside each board column.
   final Map<int, ScrollController> _columnScrollControllers = {};
+  final Map<String, ScrollController> _rowSectionScrollControllers = {};
 
   /// Column index whose order list is under the cursor, or null.
   /// When non-null, mouse wheel scrolls that list vertically and only that
   /// column's scrollbar is visible.
   /// When null, mouse wheel scrolls the board horizontally.
   int? _hoveredListColumnIndex;
+  String? _hoveredRowSectionTitle;
 
   /// True while the pointer is over the horizontal kanban board area.
   bool _boardHovered = false;
@@ -73,7 +75,36 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     for (final controller in _columnScrollControllers.values) {
       controller.dispose();
     }
+    for (final controller in _rowSectionScrollControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
+  }
+
+  void _setRowSectionHover(String sectionTitle, bool hovered) {
+    if (hovered) {
+      if (_hoveredRowSectionTitle != sectionTitle) {
+        setState(() => _hoveredRowSectionTitle = sectionTitle);
+      }
+    } else if (_hoveredRowSectionTitle == sectionTitle) {
+      setState(() => _hoveredRowSectionTitle = null);
+    }
+  }
+
+  void _handleHorizontalOrderScroll(
+    ScrollController controller,
+    PointerSignalEvent signal,
+  ) {
+    if (signal is! PointerScrollEvent || !controller.hasClients) return;
+
+    final position = controller.position;
+    final delta = signal.scrollDelta.dx != 0
+        ? signal.scrollDelta.dx
+        : signal.scrollDelta.dy;
+    final next = (position.pixels + delta)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if (next != position.pixels) controller.jumpTo(next);
   }
 
   // CREATE ORDER
@@ -335,51 +366,37 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
   Widget _buildBoardSliver(EdgeInsets pagePad) {
     final sections = _buildVisibleSectionsData();
-
-    // Single-status filtered view
-    if (_selectedStatus != 'All') {
-      if (sections.isEmpty) {
-        return const SliverToBoxAdapter(child: SizedBox.shrink());
-      }
-      if (sections.length == 1) {
-        return SliverToBoxAdapter(
-            child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                    pagePad.left, context.h(12), pagePad.right, pagePad.bottom),
-                child: LayoutBuilder(builder: (context, constraints) {
-                  if (constraints.maxWidth < _kColumnsBreakpoint) {
-                    return _buildRowSection(sections.first,
-                        sectionWidth: constraints.maxWidth);
-                  }
-                  return _buildSingleSectionList(sections.first);
-                })));
-      }
+    if (sections.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
 
     return SliverLayoutBuilder(builder: (context, constraints) {
       final isNarrow = constraints.crossAxisExtent < _kColumnsBreakpoint;
 
       if (isNarrow) {
-        // Small screen → vertical stack, fixed-width sections,
-        // outer CustomScrollView owns the scroll → header hides immediately
+        final sectionWidth =
+            (constraints.crossAxisExtent - pagePad.left - pagePad.right)
+                .clamp(0.0, constraints.crossAxisExtent)
+                .toDouble();
         return SliverToBoxAdapter(
             child: Padding(
                 padding: EdgeInsets.fromLTRB(
                     pagePad.left, context.h(12), pagePad.right, pagePad.bottom),
-                child: _buildRowsBoard(sections,
-                    maxWidth: constraints.crossAxisExtent -
-                        pagePad.left -
-                        pagePad.right)));
+                child: _buildRowsBoard(sections, sectionWidth: sectionWidth)));
       }
 
-      // Keep the board viewport finite so each status list scrolls locally.
+      final availableHeight =
+          constraints.remainingPaintExtent - context.h(12) - pagePad.bottom;
+      final boardMaxHeight = availableHeight > 0
+          ? availableHeight.clamp(0.0, context.h(600)).toDouble()
+          : context.h(520);
       return SliverToBoxAdapter(
           child: Padding(
               padding: EdgeInsets.fromLTRB(
                   pagePad.left, context.h(12), pagePad.right, pagePad.bottom),
               child: LayoutBuilder(builder: (context, c) {
                 return _buildColumnsBoard(sections,
-                    maxWidth: c.maxWidth, maxHeight: context.h(600));
+                    maxWidth: c.maxWidth, maxHeight: boardMaxHeight);
               })));
     });
   }
@@ -441,37 +458,17 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
   static const double _kColumnsBreakpoint = 900;
 
-  // All-board columns per source: primary | Preparing | Out for Delivery | Final.
-  static const int _kVisibleColumns = 4;
-
   Widget _buildColumnsBoard(
     List<_SectionData> sections, {
     required double maxWidth,
     required double maxHeight,
   }) {
     final gap = context.w(12).clamp(8.0, 16.0);
-    final count = sections.isEmpty ? _kVisibleColumns : sections.length;
-    // Same idea as stat cards: share the row evenly when there is room;
-    // otherwise keep a readable min width and scroll horizontally.
-    final minCol = context.w(200).clamp(160.0, 240.0);
-    final equalWidth = (maxWidth - gap * (count - 1)) / count;
-    final columnWidth = equalWidth >= minCol ? equalWidth : minCol;
-
-    final isFinalFilter =
-        _selectedStatus == 'Served' || _selectedStatus == 'Delivered';
-    final provider = ref.read(liveOrdersProvider);
-    final compactEmptyFinalBoard = isFinalFilter &&
-        sections.every((section) => provider
-            .orderIdsFor(
-                statuses: section.statuses,
-                source: section.source,
-                paymentStatus: section.paymentStatus)
-            .isEmpty);
-    final boardHeight = compactEmptyFinalBoard
-        ? context.h(220)
-        : maxHeight.isFinite && maxHeight > 0
-            ? maxHeight.clamp(0.0, context.h(600)).toDouble()
-            : context.h(520);
+    final minColumnWidth = context.w(200).clamp(180.0, 240.0);
+    final equalColumnWidth =
+        (maxWidth - gap * (sections.length - 1)) / sections.length;
+    final columnWidth =
+        equalColumnWidth >= minColumnWidth ? equalColumnWidth : minColumnWidth;
 
     final colors = AppColors.of(context);
 
@@ -528,17 +525,17 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                         primary: false,
                         padding: EdgeInsets.only(bottom: context.h(12)),
                         child: SizedBox(
-                            height: boardHeight,
+                            width: columnWidth * sections.length +
+                                gap * (sections.length - 1),
                             child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.start,
                                 children: [
                                   for (int i = 0; i < sections.length; i++) ...[
                                     SizedBox(
                                         width: columnWidth,
-                                        height: boardHeight,
                                         child: _buildColumnSection(sections[i],
-                                            columnIndex: i)),
+                                            columnIndex: i,
+                                            maxHeight: maxHeight)),
                                     if (i != sections.length - 1)
                                       SizedBox(width: gap),
                                   ],
@@ -575,56 +572,22 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
         });
   }
 
-  Widget _buildSingleSectionList(_SectionData data) {
-    return _watchSectionOrders(
-        data, (orderIds) => _buildSingleSectionListContent(data, orderIds));
-  }
-
-  Widget _buildSingleSectionListContent(
-      _SectionData data, List<String> orderIds) {
-    final isEmpty = orderIds.isEmpty;
-    final listController =
-        _columnScrollControllers.putIfAbsent(0, ScrollController.new);
-
-    return SizedBox(
-        height: context.h(600),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _sectionHeader(data, orderIds.length),
-          SizedBox(height: context.h(12)),
-          if (isEmpty)
-            _buildEmptySection(
-                emptyIcon: data.emptyIcon, emptyText: data.emptyText)
-          else
-            Expanded(
-                child: Scrollbar(
-                    controller: listController,
-                    child: ListView.builder(
-                        controller: listController,
-                        primary: false,
-                        padding: EdgeInsets.only(bottom: context.h(4)),
-                        itemCount: orderIds.length,
-                        itemBuilder: (context, index) {
-                          return Padding(
-                              padding: EdgeInsets.only(bottom: context.h(12)),
-                              child: _buildOrderCard(data, orderIds[index]));
-                        }))),
-        ]));
-  }
-
   Widget _buildColumnSection(
     _SectionData data, {
     required int columnIndex,
+    required double maxHeight,
   }) {
     return _watchSectionOrders(
         data,
         (orderIds) => _buildColumnSectionContent(data, orderIds,
-            columnIndex: columnIndex));
+            columnIndex: columnIndex, maxHeight: maxHeight));
   }
 
   Widget _buildColumnSectionContent(
     _SectionData data,
     List<String> orderIds, {
     required int columnIndex,
+    required double maxHeight,
   }) {
     final isEmpty = orderIds.isEmpty;
     final colors = AppColors.of(context);
@@ -632,14 +595,31 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
         _columnScrollControllers.putIfAbsent(columnIndex, ScrollController.new);
     final listHovered = _hoveredListColumnIndex == columnIndex;
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _sectionHeader(data, orderIds.length),
-      SizedBox(height: context.h(12)),
-      if (isEmpty)
-        _buildEmptySection(emptyIcon: data.emptyIcon, emptyText: data.emptyText)
-      else
-        Expanded(
-            child: MouseRegion(
+    final panel = Container(
+      key: ValueKey('live-orders-section-${data.title}'),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(context.h(12)),
+        border: Border.all(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionHeader(data, orderIds.length),
+          if (isEmpty)
+            Padding(
+              padding: EdgeInsets.all(context.h(8)),
+              child: _buildEmptySection(
+                emptyIcon: data.emptyIcon,
+                emptyText: data.emptyText,
+              ),
+            )
+          else
+            Flexible(
+              fit: FlexFit.loose,
+              child: MouseRegion(
                 onEnter: (_) {
                   if (_hoveredListColumnIndex != columnIndex) {
                     setState(() => _hoveredListColumnIndex = columnIndex);
@@ -651,49 +631,63 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                   }
                 },
                 child: Theme(
-                    data: Theme.of(context).copyWith(
-                        scrollbarTheme: ScrollbarThemeData(
-                            thickness:
-                                WidgetStatePropertyAll(listHovered ? 6.0 : 0.0),
-                            radius: const Radius.circular(8),
-                            thumbVisibility:
-                                WidgetStatePropertyAll(listHovered),
-                            trackVisibility:
-                                const WidgetStatePropertyAll(false),
-                            thumbColor: WidgetStatePropertyAll(
-                                colors.textMuted.withValues(alpha: 0.35)),
-                            trackColor: const WidgetStatePropertyAll(
-                                Colors.transparent))),
-                    child: Scrollbar(
-                        controller: listController,
-                        thumbVisibility: listHovered,
-                        trackVisibility: false,
-                        thickness: listHovered ? 6 : 0,
-                        radius: const Radius.circular(8),
-                        child: ListView.builder(
-                            controller: listController,
-                            primary: false,
-                            padding: EdgeInsets.only(bottom: context.h(4)),
-                            itemCount: orderIds.length,
-                            itemBuilder: (context, index) {
-                              return Padding(
-                                  padding:
-                                      EdgeInsets.only(bottom: context.h(12)),
-                                  child:
-                                      _buildOrderCard(data, orderIds[index]));
-                            }))))),
-    ]);
+                  data: Theme.of(context).copyWith(
+                    scrollbarTheme: ScrollbarThemeData(
+                      thickness: WidgetStatePropertyAll(
+                        listHovered ? 6.0 : 0.0,
+                      ),
+                      radius: const Radius.circular(8),
+                      thumbVisibility: WidgetStatePropertyAll(listHovered),
+                      trackVisibility: const WidgetStatePropertyAll(false),
+                      thumbColor: WidgetStatePropertyAll(
+                        colors.textMuted.withValues(alpha: 0.35),
+                      ),
+                      trackColor:
+                          const WidgetStatePropertyAll(Colors.transparent),
+                    ),
+                  ),
+                  child: Scrollbar(
+                    controller: listController,
+                    thumbVisibility: listHovered,
+                    trackVisibility: false,
+                    thickness: listHovered ? 6 : 0,
+                    radius: const Radius.circular(8),
+                    child: ListView.separated(
+                      key: ValueKey(
+                        'live-orders-column-list-${data.title}',
+                      ),
+                      controller: listController,
+                      primary: false,
+                      shrinkWrap: true,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.all(context.h(8)),
+                      itemCount: orderIds.length,
+                      separatorBuilder: (_, __) =>
+                          SizedBox(height: context.h(8)),
+                      itemBuilder: (context, index) =>
+                          _buildOrderCard(data, orderIds[index]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: panel,
+    );
   }
 
   Widget _buildRowsBoard(
     List<_SectionData> sections, {
-    required double maxWidth,
+    required double sectionWidth,
   }) {
-    final sectionWidth = maxWidth;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (int i = 0; i < sections.length; i++) ...[
         _buildRowSection(sections[i], sectionWidth: sectionWidth),
-        if (i < sections.length - 1) SizedBox(height: context.h(20)),
+        if (i < sections.length - 1) SizedBox(height: context.h(12)),
       ],
     ]);
   }
@@ -714,37 +708,136 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     required double sectionWidth,
   }) {
     final isEmpty = orderIds.isEmpty;
-    // One width shared by the header, the empty state and every order card,
-    // so the empty state never stretches wider than a card.
-    final cardWidth = sectionWidth.clamp(0.0, context.w(360)).toDouble();
+    final panelWidth = sectionWidth;
+    final cardWidth =
+        context.w(400).clamp(0.0, panelWidth - context.h(16)).toDouble();
+    final colors = AppColors.of(context);
     return SizedBox(
-        width: cardWidth,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _sectionHeader(data, orderIds.length),
-          SizedBox(height: context.h(12)),
-          if (isEmpty)
-            SizedBox(
-                width: cardWidth,
-                child: _buildEmptySection(
-                    emptyIcon: data.emptyIcon, emptyText: data.emptyText))
-          else
-            SingleChildScrollView(
+      width: panelWidth,
+      child: Container(
+        key: ValueKey('live-orders-section-${data.title}'),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(context.h(12)),
+          border: Border.all(color: colors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _sectionHeader(data, orderIds.length),
+            if (isEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  context.h(8),
+                  context.h(8),
+                  context.h(8),
+                  context.h(14),
+                ),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: cardWidth,
+                    child: _buildEmptySection(
+                      key: ValueKey('live-orders-empty-${data.title}'),
+                      emptyIcon: data.emptyIcon,
+                      emptyText: data.emptyText,
+                      minHeight: context.h(245),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: EdgeInsets.only(top: context.h(8)),
+                child: _buildHorizontalOrderList(
+                  data,
+                  orderIds,
+                  cardWidth,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHorizontalOrderList(
+    _SectionData data,
+    List<String> orderIds,
+    double cardWidth,
+  ) {
+    final colors = AppColors.of(context);
+    final controller = _rowSectionScrollControllers.putIfAbsent(
+      data.title,
+      ScrollController.new,
+    );
+    final hovered = _hoveredRowSectionTitle == data.title;
+    final cards = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var index = 0; index < orderIds.length; index++)
+          Padding(
+            padding: EdgeInsets.only(
+              right: index == orderIds.length - 1 ? 0 : context.w(12),
+            ),
+            child: SizedBox(
+              width: cardWidth,
+              child: _buildOrderCard(data, orderIds[index]),
+            ),
+          ),
+      ],
+    );
+
+    return MouseRegion(
+      onEnter: (_) => _setRowSectionHover(data.title, true),
+      onExit: (_) => _setRowSectionHover(data.title, false),
+      child: Listener(
+        onPointerSignal: (signal) =>
+            _handleHorizontalOrderScroll(controller, signal),
+        child: ScrollConfiguration(
+          behavior: const _LiveOrdersHorizontalScrollBehavior(),
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              scrollbarTheme: ScrollbarThemeData(
+                thickness: WidgetStatePropertyAll(hovered ? 6.0 : 0.0),
+                radius: const Radius.circular(8),
+                thumbVisibility: WidgetStatePropertyAll(hovered),
+                trackVisibility: const WidgetStatePropertyAll(false),
+                thumbColor: WidgetStatePropertyAll(
+                  colors.textMuted.withValues(alpha: 0.65),
+                ),
+                trackColor: const WidgetStatePropertyAll(Colors.transparent),
+              ),
+            ),
+            child: Scrollbar(
+              key: ValueKey('live-orders-row-scrollbar-${data.title}'),
+              controller: controller,
+              thumbVisibility: hovered,
+              trackVisibility: false,
+              thickness: hovered ? 6 : 0,
+              radius: const Radius.circular(8),
+              child: SingleChildScrollView(
+                key: ValueKey('live-orders-row-list-${data.title}'),
+                controller: controller,
+                primary: false,
                 scrollDirection: Axis.horizontal,
-                child: IntrinsicHeight(
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      for (int index = 0; index < orderIds.length; index++)
-                        Padding(
-                            padding: EdgeInsets.only(
-                                right: index == orderIds.length - 1
-                                    ? 0
-                                    : context.w(12)),
-                            child: SizedBox(
-                                width: cardWidth,
-                                child: _buildOrderCard(data, orderIds[index]))),
-                    ]))),
-        ]));
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    context.h(8),
+                    0,
+                    context.h(8),
+                    context.h(14),
+                  ),
+                  child: cards,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -756,22 +849,48 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   }
 
   Widget _sectionHeader(_SectionData data, int count) {
-    return Padding(
-        padding: EdgeInsets.only(left: context.w(3), right: context.w(3)),
-        child: Row(children: [
+    final title = data.title
+        .split(' ')
+        .map((word) => '${word[0]}${word.substring(1).toLowerCase()}')
+        .join(' ');
+    final colors = AppColors.of(context);
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.w(12),
+        vertical: context.h(10),
+      ),
+      color: data.color.withValues(alpha: 0.1),
+      child: Row(
+        children: [
+          Icon(data.emptyIcon, color: data.color, size: context.h(18)),
+          SizedBox(width: context.w(8)),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  AppTextStyles.bodySemi(context).copyWith(color: data.color),
+            ),
+          ),
           Container(
-              width: context.w(7),
-              height: context.h(7),
-              decoration:
-                  BoxDecoration(color: data.color, shape: BoxShape.circle)),
-          SizedBox(width: context.w(9)),
-          Flexible(
-              child: Text('${data.title} ($count)',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyLargeSemi(context)
-                      .copyWith(color: AppColors.primary))),
-        ]));
+            padding: EdgeInsets.symmetric(
+              horizontal: context.w(8),
+              vertical: context.h(3),
+            ),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(context.h(14)),
+            ),
+            child: Text(
+              '$count',
+              style: AppTextStyles.bodySmallSemi(context)
+                  .copyWith(color: data.color),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -976,45 +1095,51 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildEmptySection({
+    Key? key,
     IconData? emptyIcon,
     String? emptyText,
+    double? minHeight,
   }) {
     final colors = AppColors.of(context);
-
     return Container(
-        width: double.infinity,
-        height: context.h(170),
-        decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(context.h(12))),
-        child: CustomPaint(
-            painter: _DashedBorderPainter(color: colors.border, radius: 12),
-            child: Center(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (emptyIcon != null) ...[
-                Container(
-                    width: context.w(42),
-                    height: context.h(42),
-                    decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.08),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.25))),
-                    child: Icon(emptyIcon,
-                        size: context.h(22), color: AppColors.primary)),
-                SizedBox(height: context.h(12)),
-              ],
-              Text(emptyText ?? 'No orders',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.body(context)
-                      .copyWith(color: colors.textMuted)),
-            ]))));
+      key: key,
+      constraints: BoxConstraints(
+        minHeight: minHeight ??
+            context.h(MediaQuery.sizeOf(context).width < 480 ? 156 : 133),
+      ),
+      padding: EdgeInsets.all(context.h(12)),
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(emptyIcon, color: colors.textMuted, size: context.h(22)),
+          SizedBox(height: context.h(6)),
+          Text(
+            emptyText ?? 'No orders',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: colors.textMuted),
+          ),
+        ],
+      ),
+    );
   }
 }
 
 // =============================================================================
 // SECTION DATA
 // =============================================================================
+
+class _LiveOrdersHorizontalScrollBehavior extends MaterialScrollBehavior {
+  const _LiveOrdersHorizontalScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        ...super.dragDevices,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+      };
+}
 
 class _SectionData {
   final String title;
@@ -1067,58 +1192,6 @@ class _SectionData {
   ValueChanged<OrderModel>? secondaryOnAdvanceFor(OrderModel order) {
     if (secondaryActionTextFor(order) == null) return null;
     return onPayNow;
-  }
-}
-
-// =============================================================================
-// DASHED BORDER
-// =============================================================================
-
-class _DashedBorderPainter extends CustomPainter {
-  final Color color;
-  final double radius;
-
-  const _DashedBorderPainter({
-    required this.color,
-    required this.radius,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1
-      ..style = PaintingStyle.stroke;
-
-    final path = Path();
-
-    final rect = Rect.fromLTWH(0.5, 0.5, size.width - 1, size.height - 1);
-
-    path.addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-
-    final pathMetrics = path.computeMetrics();
-
-    const double dashLength = 6;
-    const double gapLength = 5;
-
-    for (final metric in pathMetrics) {
-      double distance = 0;
-
-      while (distance < metric.length) {
-        final nextDistance = (distance + dashLength).clamp(0, metric.length);
-
-        final segment = metric.extractPath(distance, nextDistance.toDouble());
-
-        canvas.drawPath(segment, paint);
-
-        distance += dashLength + gapLength;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) {
-    return oldDelegate.color != color || oldDelegate.radius != radius;
   }
 }
 

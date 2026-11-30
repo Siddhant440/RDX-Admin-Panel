@@ -20,7 +20,11 @@ class CouponProvider extends ChangeNotifier {
 
   List<CouponModel> get filteredCoupons {
     if (statusFilter == null) return _coupons;
-    return _coupons.where((c) => c.status == statusFilter).toList();
+    return _coupons.where((coupon) {
+      return coupon.status == statusFilter ||
+          (statusFilter == CouponStatus.inactive &&
+              coupon.status == CouponStatus.expired);
+    }).toList();
   }
 
   int get activeCount =>

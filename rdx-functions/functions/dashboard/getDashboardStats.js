@@ -6,6 +6,7 @@
  *
  * Request:
  *   { period: "today" | "yesterday" | "last_7_days" }
+ *   { period: "custom", start_date: "YYYY-MM-DD", end_date?: "YYYY-MM-DD" }
  *
  * Response matches Flutter DashboardStatsModel field names (snake_case).
  */
@@ -156,6 +157,86 @@ function resolveWindows(period) {
     previousEnd: todayStart,
     trendStart: addDays(todayStart, -13),
     trendEnd: tomorrow,
+  };
+}
+
+function parseDateInIST(value, fieldName) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new functions.https.HttpsError(
+      "invalid-argument",
+      `${fieldName} must be a date in YYYY-MM-DD format.`
+    );
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() !== month - 1 ||
+    utcDate.getUTCDate() !== day
+  ) {
+    throw new functions.https.HttpsError(
+      "invalid-argument",
+      `${fieldName} is not a valid calendar date.`
+    );
+  }
+
+  return new Date(utcDate.getTime() - (5 * 60 + 30) * 60 * 1000);
+}
+
+function formatDateOnly(value) {
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T00:00:00.000Z`));
+}
+
+function resolveCustomWindows(startValue, endValue = startValue, now = new Date()) {
+  if (!startValue) {
+    throw new functions.https.HttpsError(
+      "invalid-argument",
+      "Choose a start date before an end date."
+    );
+  }
+
+  const start = parseDateInIST(startValue, "start_date");
+  const end = parseDateInIST(endValue, "end_date");
+  const todayStart = startOfDayIST(now);
+
+  if (start > todayStart) {
+    throw new functions.https.HttpsError(
+      "invalid-argument",
+      "start_date cannot be in the future."
+    );
+  }
+  if (end > todayStart) {
+    throw new functions.https.HttpsError(
+      "invalid-argument",
+      "end_date cannot be in the future."
+    );
+  }
+  if (end < start) {
+    throw new functions.https.HttpsError(
+      "invalid-argument",
+      "end_date cannot be before start_date."
+    );
+  }
+
+  const periodEnd = addDays(end, 1);
+  const days = Math.round((periodEnd.getTime() - start.getTime()) / 86400000);
+  const labelStart = formatDateOnly(startValue);
+  const labelEnd = formatDateOnly(endValue);
+
+  return {
+    label: startValue === endValue ? labelStart : `${labelStart} - ${labelEnd}`,
+    periodStart: start,
+    periodEnd,
+    previousStart: addDays(start, -days),
+    previousEnd: start,
+    trendStart: addDays(start, -days),
+    trendEnd: periodEnd,
   };
 }
 
@@ -604,14 +685,22 @@ exports.getDashboardStats = functions
       const { role } = requireRestaurantUser(context);
       logger.info("Dashboard authorization passed", { role });
 
-      period =
-        periodRaw === "yesterday"
+      const hasCustomDates =
+        periodRaw === "custom" ||
+        data?.start_date !== undefined ||
+        data?.end_date !== undefined;
+      period = hasCustomDates
+        ? "custom"
+        : periodRaw === "yesterday"
           ? "yesterday"
           : periodRaw === "last_7_days" || periodRaw === "last 7 days"
             ? "last_7_days"
             : "today";
 
-      const windows = resolveWindows(period);
+      const windows =
+        period === "custom"
+          ? resolveCustomWindows(data?.start_date, data?.end_date)
+          : resolveWindows(period);
 
       // Fetch once for full trend window; slice client-side ranges in memory.
       const [allTrendOrders, inventory, coupons, liveOps] = await Promise.all([
@@ -635,22 +724,34 @@ exports.getDashboardStats = functions
         windows.previousEnd
       );
 
-      // Last 7 days of trend for charts (ending yesterday or including today)
-      const sparkStart = addDays(startOfDayIST(new Date()), -6);
-      const spark = buildSparklines(allTrendOrders, sparkStart, 7);
+      // Built-in periods retain the 7-day trend. Custom ranges chart every
+      // selected day so the visualization reflects the requested dates.
+      const trendOrders = period === "custom" ? periodOrders : allTrendOrders;
+      const sparkStart =
+        period === "custom"
+          ? windows.periodStart
+          : addDays(startOfDayIST(new Date()), -6);
+      const sparkDays =
+        period === "custom"
+          ? Math.round(
+              (windows.periodEnd.getTime() - windows.periodStart.getTime()) /
+                86400000
+            )
+          : 7;
+      const spark = buildSparklines(trendOrders, sparkStart, sparkDays);
       const salesTrend = buildDailySeries(
-        allTrendOrders,
+        trendOrders,
         sparkStart,
-        7,
+        sparkDays,
         (o) => (o.isPaid ? o.total : 0)
       );
       const ordersTrend = buildDailySeries(
-        allTrendOrders,
+        trendOrders,
         sparkStart,
-        7,
+        sparkDays,
         () => 1
       );
-      const aovTrend = buildDailyAov(allTrendOrders, sparkStart, 7);
+      const aovTrend = buildDailyAov(trendOrders, sparkStart, sparkDays);
 
       const current = aggregatePeriod(periodOrders);
       const previous = aggregatePeriod(previousOrders);
@@ -749,6 +850,7 @@ exports.getDashboardStats = functions
 
       logger.info("Dashboard stats request completed", {
         period,
+        period_label: windows.label,
         duration_ms: Date.now() - startedAt,
         trend_order_count: allTrendOrders.length,
         period_order_count: periodOrders.length,
@@ -757,6 +859,7 @@ exports.getDashboardStats = functions
         active_coupon_count: coupons.active,
         active_order_count: liveOps.activeOrdersCount,
       });
+
       return response;
     } catch (error) {
       logger.error("Dashboard stats request failed", {
@@ -769,6 +872,8 @@ exports.getDashboardStats = functions
       throw error;
     }
   });
+
+exports.resolveCustomWindows = resolveCustomWindows;
 
 // APP: CUSTOMER APP — exposes only ranked menu item names, not dashboard data.
 exports.getTopSellingProducts = functions
