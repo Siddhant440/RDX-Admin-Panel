@@ -15,6 +15,24 @@ class NotificationProvider extends ChangeNotifier {
   List<NotificationModel> activity = [];
   final List<NotificationModel> incomingActivity = [];
 
+  List<NotificationModel> get queuedScheduledBroadcasts {
+    final queued = history
+        .where(
+          (notification) =>
+              notification.shouldShowInAdminHistory &&
+              notification.scheduled &&
+              notification.scheduledAt != null &&
+              notification.sentAt == null &&
+              notification.deliveryStatus != 'sent' &&
+              notification.deliveryStatus != 'sending',
+        )
+        .toList()
+      ..sort(
+        (a, b) => a.scheduledAt!.compareTo(b.scheduledAt!),
+      );
+    return queued;
+  }
+
   bool isLoading = false;
   bool isActivityLoading = false;
 
@@ -257,6 +275,93 @@ class NotificationProvider extends ChangeNotifier {
       return true;
     } catch (e) {
       errorMessage = 'Failed to schedule notification.';
+      isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> updateScheduledBroadcast({
+    required String notificationId,
+    required String title,
+    required String message,
+    required DateTime scheduledAt,
+  }) async {
+    if (title.trim().isEmpty || message.trim().isEmpty) {
+      errorMessage = 'Please fill in both notification title and message.';
+      notifyListeners();
+      return false;
+    }
+
+    if (!scheduledAt.isAfter(DateTime.now())) {
+      errorMessage = 'Please select a future date and time.';
+      notifyListeners();
+      return false;
+    }
+
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _service.updateScheduledBroadcast(
+        notificationId: notificationId,
+        title: title,
+        message: message,
+        scheduledAt: scheduledAt,
+      );
+      await load();
+      return true;
+    } catch (e) {
+      errorMessage = 'Failed to reschedule notification.';
+      isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> deleteScheduledBroadcast(String notificationId) async {
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _service.deleteScheduledBroadcast(notificationId);
+      await load();
+      return true;
+    } catch (e) {
+      errorMessage = 'Failed to delete notification.';
+      isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> sendScheduledBroadcastNow({
+    required String notificationId,
+    required String title,
+    required String message,
+  }) async {
+    if (title.trim().isEmpty || message.trim().isEmpty) {
+      errorMessage = 'Please fill in both notification title and message.';
+      notifyListeners();
+      return false;
+    }
+
+    isLoading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _service.sendScheduledBroadcastNow(
+        notificationId: notificationId,
+        title: title,
+        message: message,
+      );
+      await load();
+      return true;
+    } catch (e) {
+      errorMessage = 'Failed to send notification.';
       isLoading = false;
       notifyListeners();
       return false;

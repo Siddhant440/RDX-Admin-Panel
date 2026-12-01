@@ -26,7 +26,8 @@ class DashboardCloudService implements DashboardStatsService {
     if (kDebugMode) debugPrint('[DashboardCloudService] $message');
   }
 
-  /// [period] is one of: `today`, `yesterday`, `last_7_days`, or `custom`.
+  /// [period] is one of: `today`, `yesterday`, `last_7_days`,
+  /// `last_30_days`, `last_90_days`, or `custom`.
   /// Custom bounds are inclusive calendar dates in the restaurant's IST zone.
   @override
   Future<DashboardStatsModel> fetchStats({
@@ -82,7 +83,9 @@ class DashboardCloudService implements DashboardStatsService {
     final p = period.trim().toLowerCase();
     if (p == 'custom') return 'custom';
     if (p == 'yesterday') return 'yesterday';
-    if (p.contains('7') || p.contains('last')) return 'last_7_days';
+    if (p == 'last_30_days' || p == 'last 30 days') return 'last_30_days';
+    if (p == 'last_90_days' || p == 'last 90 days') return 'last_90_days';
+    if (p == 'last_7_days' || p == 'last 7 days') return 'last_7_days';
     return 'today';
   }
 

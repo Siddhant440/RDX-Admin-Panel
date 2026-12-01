@@ -16,6 +16,7 @@ class AppRoutes {
 
   static const String main = '/main';
   static const String orderDetail = '/order-detail';
+  static const String orderActivityDetail = '/order-activity-detail';
   static const String supportRequestDetail = '/support-request-detail';
   static const String editMenuItem = '/edit-menu-item';
   static const String createCoupon = '/create-coupon';
@@ -29,6 +30,14 @@ class AppRoutes {
         final orderId = settings.arguments as String;
         return MaterialPageRoute(
             builder: (_) => OrderDetailsScreen(orderId: orderId));
+      case orderActivityDetail:
+        final orderId = settings.arguments as String;
+        return MaterialPageRoute(
+          builder: (_) => OrderDetailsScreen(
+            orderId: orderId,
+            readOnly: true,
+          ),
+        );
       case supportRequestDetail:
         final requestId = settings.arguments as String;
         return MaterialPageRoute(

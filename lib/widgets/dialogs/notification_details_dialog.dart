@@ -52,7 +52,8 @@ Future<void> openNotificationDestination(
   final sourceId = notification.sourceId?.trim() ?? '';
   if (sourceId.isNotEmpty) {
     final route = switch (notification.category) {
-      'order' || 'payment' || 'refund' => AppRoutes.orderDetail,
+      'order' => AppRoutes.orderActivityDetail,
+      'payment' || 'refund' => AppRoutes.orderDetail,
       'support' => AppRoutes.supportRequestDetail,
       _ => null,
     };

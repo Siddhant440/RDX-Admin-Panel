@@ -96,6 +96,8 @@ exports.manageInventory = manageInventory;
 exports.manageRestaurantSettings = manageRestaurantSettings;
 exports.sendBroadcastNotification =
   pushNotifications.sendBroadcastNotification;
+exports.sendScheduledBroadcastNow =
+  pushNotifications.sendScheduledBroadcastNow;
 exports.processScheduledNotifications =
   pushNotifications.processScheduledNotifications;
 exports.notifyMenuItemCreated =

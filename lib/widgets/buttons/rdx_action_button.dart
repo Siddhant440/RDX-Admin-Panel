@@ -15,6 +15,7 @@ class RdxActionButton extends StatelessWidget {
   final bool isLoading;
   final bool enabled;
   final bool compact;
+  final bool preserveWidthWhenLoading;
   final double? height;
   final double? minWidth;
 
@@ -42,6 +43,7 @@ class RdxActionButton extends StatelessWidget {
     this.isLoading = false,
     this.enabled = true,
     this.compact = false,
+    this.preserveWidthWhenLoading = false,
     this.height,
     this.minWidth,
     this.leadingIcon,
@@ -63,6 +65,7 @@ class RdxActionButton extends StatelessWidget {
     this.isLoading = false,
     this.enabled = true,
     this.compact = false,
+    this.preserveWidthWhenLoading = false,
     this.height,
     this.minWidth,
     this.leadingIcon,
@@ -84,6 +87,7 @@ class RdxActionButton extends StatelessWidget {
     this.isLoading = false,
     this.enabled = true,
     this.compact = false,
+    this.preserveWidthWhenLoading = false,
     this.height,
     this.minWidth,
     this.leadingIcon,
@@ -138,16 +142,7 @@ class RdxActionButton extends StatelessWidget {
         ? AppTextStyles.bodySmallSemi(context).copyWith(color: effectiveTextColor)
         : AppTextStyles.bodySemi(context).copyWith(color: effectiveTextColor);
 
-    final child = isLoading
-        ? SizedBox(
-            height: context.h(18).clamp(14.0, 18.0),
-            width: context.h(18).clamp(14.0, 18.0),
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: resolvedTextColor,
-            ),
-          )
-        : Row(
+    final content = Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -184,6 +179,27 @@ class RdxActionButton extends StatelessWidget {
               ],
             ],
           );
+    final loadingIndicator = SizedBox(
+      height: context.h(18).clamp(14.0, 18.0),
+      width: context.h(18).clamp(14.0, 18.0),
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: resolvedTextColor,
+      ),
+    );
+    final child = isLoading
+        ? preserveWidthWhenLoading
+            ? Stack(
+                alignment: Alignment.center,
+                children: [
+                  ExcludeSemantics(
+                    child: Opacity(opacity: 0, child: content),
+                  ),
+                  loadingIndicator,
+                ],
+              )
+            : loadingIndicator
+        : content;
 
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(context.h(18).clamp(14.0, 22.0)),

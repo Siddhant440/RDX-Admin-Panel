@@ -735,15 +735,17 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                   context.h(8),
                   context.h(14),
                 ),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: SizedBox(
-                    width: cardWidth,
-                    child: _buildEmptySection(
-                      key: ValueKey('live-orders-empty-${data.title}'),
-                      emptyIcon: data.emptyIcon,
-                      emptyText: data.emptyText,
-                      minHeight: context.h(245),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Center(
+                    child: SizedBox(
+                      width: cardWidth,
+                      child: _buildEmptySection(
+                        key: ValueKey('live-orders-empty-${data.title}'),
+                        emptyIcon: data.emptyIcon,
+                        emptyText: data.emptyText,
+                        minHeight: context.h(245),
+                      ),
                     ),
                   ),
                 ),
@@ -1103,6 +1105,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     final colors = AppColors.of(context);
     return Container(
       key: key,
+      width: double.infinity,
       constraints: BoxConstraints(
         minHeight: minHeight ??
             context.h(MediaQuery.sizeOf(context).width < 480 ? 156 : 133),

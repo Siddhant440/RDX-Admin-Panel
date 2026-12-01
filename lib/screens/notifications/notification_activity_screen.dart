@@ -262,8 +262,7 @@ class _NotificationActivityScreenState
                     sections[index].title,
                     ScrollController.new,
                   ),
-                  listHovered:
-                      _hoveredSectionTitle == sections[index].title,
+                  listHovered: _hoveredSectionTitle == sections[index].title,
                   onListHover: (hovered) => _setSectionHover(
                     sections[index].title,
                     hovered,
@@ -722,7 +721,6 @@ class NotificationActivityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final isNarrow = MediaQuery.sizeOf(context).width < 480;
-    final orderTotal = _orderTotal;
     final displayMessage = _messageWithoutEmbeddedTotal;
 
     return Material(
@@ -785,19 +783,6 @@ class NotificationActivityCard extends StatelessWidget {
                       style: AppTextStyles.body(context)
                           .copyWith(color: colors.textSecondary),
                     ),
-                    if (orderTotal != null) ...[
-                      SizedBox(height: context.h(8)),
-                      Wrap(
-                        spacing: context.w(14),
-                        runSpacing: context.h(4),
-                        children: [
-                          _Metadata(
-                            icon: Icons.payments_outlined,
-                            text: 'Total: Rs. ${orderTotal.toStringAsFixed(2)}',
-                          ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -832,20 +817,6 @@ class NotificationActivityCard extends StatelessWidget {
     );
   }
 
-  double? get _orderTotal {
-    if (notification.orderTotal != null) return notification.orderTotal;
-    if (notification.category != 'order' &&
-        notification.category != 'payment' &&
-        notification.category != 'refund') {
-      return null;
-    }
-
-    final match = _embeddedTotal.firstMatch(notification.message);
-    if (match == null) return null;
-    final amount = match.group(1)!.replaceAll(',', '');
-    return double.tryParse(amount);
-  }
-
   String get _messageWithoutEmbeddedTotal => notification.message
       .replaceFirst(_embeddedTotal, '')
       .replaceAll(RegExp(r'\s+\.'), '.')
@@ -863,33 +834,6 @@ class NotificationActivityCard extends StatelessWidget {
     return '${date.day.toString().padLeft(2, '0')}/'
         '${date.month.toString().padLeft(2, '0')}/${date.year} '
         '$hour:$minute $period';
-  }
-}
-
-class _Metadata extends StatelessWidget {
-  const _Metadata({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: context.h(13), color: colors.textMuted),
-        SizedBox(width: context.w(4)),
-        Flexible(
-          child: Text(
-            text,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption(context)
-                .copyWith(color: colors.textMuted),
-          ),
-        ),
-      ],
-    );
   }
 }
 

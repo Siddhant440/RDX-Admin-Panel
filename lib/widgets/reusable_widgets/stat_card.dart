@@ -40,6 +40,7 @@ class StatCard extends StatelessWidget {
   /// Useful when cards are placed beside each other and need a consistent
   /// minimum visual height.
   final double? minHeight;
+  final bool showBottomBorder;
 
   const StatCard({
     super.key,
@@ -53,6 +54,7 @@ class StatCard extends StatelessWidget {
     this.progress,
     this.horizontal = false,
     this.minHeight,
+    this.showBottomBorder = true,
   });
 
   @override
@@ -75,8 +77,13 @@ class StatCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(
           horizontal ? context.h(14) : context.h(12),
         ),
-        border: Border.all(
-          color: colors.border,
+        border: Border(
+          top: BorderSide(color: colors.border),
+          left: BorderSide(color: colors.border),
+          right: BorderSide(color: colors.border),
+          bottom: showBottomBorder
+              ? BorderSide(color: colors.border)
+              : BorderSide.none,
         ),
         boxShadow: horizontal
             ? null
@@ -98,9 +105,8 @@ class StatCard extends StatelessWidget {
   TextStyle _valueStyle(BuildContext context, AppColorScheme colors) {
     final width = MediaQuery.sizeOf(context).width;
     // Narrow: h3 (18), otherwise h2 (24). Color override only.
-    final base = width < 600
-        ? AppTextStyles.h3(context)
-        : AppTextStyles.h2(context);
+    final base =
+        width < 600 ? AppTextStyles.h3(context) : AppTextStyles.h2(context);
     return base.copyWith(
       color: colors.textPrimary,
       height: 1.15,

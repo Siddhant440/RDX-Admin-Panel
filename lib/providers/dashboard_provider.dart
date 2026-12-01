@@ -24,7 +24,7 @@ class DashboardProvider extends ChangeNotifier {
     _log('$operation failed (${error.runtimeType}): $error\n$stackTrace');
   }
 
-  /// Today | Yesterday | Last 7 days
+  /// Today | Yesterday | Last 7 days | Last 30 days | Last 90 days
   String selectedPeriod = 'Today';
   DateTime? selectedStartDate;
   DateTime? selectedEndDate;
@@ -38,6 +38,10 @@ class DashboardProvider extends ChangeNotifier {
         return 'yesterday';
       case 'Last 7 days':
         return 'last_7_days';
+      case 'Last 30 days':
+        return 'last_30_days';
+      case 'Last 90 days':
+        return 'last_90_days';
       case 'Custom':
         return 'custom';
       default:

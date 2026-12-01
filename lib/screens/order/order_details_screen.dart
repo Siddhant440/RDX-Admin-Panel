@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/providers/live_orders_provider.dart';
 import 'package:rdx_admin/screens/order/bill_settlement_screen.dart';
 import 'package:rdx_admin/screens/order/create_order_screen.dart';
+import 'package:rdx_admin/screens/order/live_orders_screen.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
@@ -22,10 +23,12 @@ final orderDetailProvider =
 
 class OrderDetailsScreen extends ConsumerWidget {
   final String orderId;
+  final bool readOnly;
 
   const OrderDetailsScreen({
     super.key,
     required this.orderId,
+    this.readOnly = false,
   });
 
   @override
@@ -54,7 +57,7 @@ class OrderDetailsScreen extends ConsumerWidget {
                     if (order == null) {
                       return const EmptyState(message: 'Order not found.');
                     }
-                    return _OrderDetailBody(order: order);
+                    return _OrderDetailBody(order: order, readOnly: readOnly);
                   })),
         ]));
   }
@@ -80,8 +83,12 @@ class OrderDetailsScreen extends ConsumerWidget {
 
 class _OrderDetailBody extends ConsumerWidget {
   final OrderModel order;
+  final bool readOnly;
 
-  const _OrderDetailBody({required this.order});
+  const _OrderDetailBody({
+    required this.order,
+    required this.readOnly,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -99,43 +106,78 @@ class _OrderDetailBody extends ConsumerWidget {
     final taxPercent = order.gstPercent;
     final tax = order.taxes;
 
-    if (narrow) {
-      return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-              context.w(20), context.h(16), context.w(20), context.h(28)),
-          child: Column(children: [
-            _LeftFormColumn(order: order),
-            SizedBox(height: context.h(16)),
-            SizedBox(
-                height: narrowSummaryHeight,
-                child: _RightOrderSummary(
-                    order: order,
-                    subtotal: subtotal,
-                    tax: tax,
-                    taxPercent: taxPercent)),
-          ]));
-    }
-
-    return Padding(
-        padding: EdgeInsets.fromLTRB(
-            context.w(20), context.h(16), context.w(20), context.h(24)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(
-              child: SingleChildScrollView(
-                  padding: EdgeInsets.only(right: context.w(22)),
-                  child: _LeftFormColumn(order: order))),
-          VerticalDivider(
-              width: context.w(1), thickness: 1, color: colors.border),
-          SizedBox(
-              width: context.w(340),
-              child: Padding(
-                  padding: EdgeInsets.only(left: context.w(22)),
+    final detailsLayout = narrow
+        ? SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+                context.w(20), context.h(16), context.w(20), context.h(28)),
+            child: Column(children: [
+              _LeftFormColumn(order: order, readOnly: readOnly),
+              SizedBox(height: context.h(16)),
+              SizedBox(
+                  height: narrowSummaryHeight,
                   child: _RightOrderSummary(
                       order: order,
                       subtotal: subtotal,
                       tax: tax,
-                      taxPercent: taxPercent))),
-        ]));
+                      taxPercent: taxPercent,
+                      readOnly: readOnly)),
+            ]))
+        : Padding(
+            padding: EdgeInsets.fromLTRB(
+                context.w(20), context.h(16), context.w(20), context.h(24)),
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                  child: SingleChildScrollView(
+                      padding: EdgeInsets.only(right: context.w(22)),
+                      child: _LeftFormColumn(
+                        order: order,
+                        readOnly: readOnly,
+                      ))),
+              VerticalDivider(
+                  width: context.w(1), thickness: 1, color: colors.border),
+              SizedBox(
+                  width: context.w(340),
+                  child: Padding(
+                      padding: EdgeInsets.only(left: context.w(22)),
+                      child: _RightOrderSummary(
+                          order: order,
+                          subtotal: subtotal,
+                          tax: tax,
+                          taxPercent: taxPercent,
+                          readOnly: readOnly))),
+            ]));
+
+    if (!readOnly) return detailsLayout;
+    return Column(
+      children: [
+        Expanded(child: detailsLayout),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            context.w(20),
+            context.h(8),
+            context.w(20),
+            context.h(16),
+          ),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: RdxActionButton(
+              key: const ValueKey('open-live-orders'),
+              label: 'Go to Live Orders',
+              isPrimary: true,
+              trailingIcon: Icons.arrow_forward_rounded,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LiveOrdersScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -145,8 +187,12 @@ class _OrderDetailBody extends ConsumerWidget {
 
 class _LeftFormColumn extends ConsumerWidget {
   final OrderModel order;
+  final bool readOnly;
 
-  const _LeftFormColumn({required this.order});
+  const _LeftFormColumn({
+    required this.order,
+    required this.readOnly,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -236,21 +282,24 @@ class _LeftFormColumn extends ConsumerWidget {
             ],
           ]),
 
-      SizedBox(height: context.h(16)),
-
-      // ── Workflow — step line; advance + terminate when active
-      _FormSection(title: 'Workflow', icon: Icons.sync_alt_outlined, children: [
-        _StatusRow(order: order),
-        // Only show advance button when there is a next status
-        if (order.status.nextStatus != null) ...[
-          SizedBox(height: context.h(40)),
-          _WorkflowAction(order: order),
-        ],
-        if (order.status == OrderStatus.cancelled) ...[
-          SizedBox(height: context.h(14)),
-          _CancelledBanner(),
-        ],
-      ]),
+      if (!readOnly) ...[
+        SizedBox(height: context.h(16)),
+        _FormSection(
+          title: 'Workflow',
+          icon: Icons.sync_alt_outlined,
+          children: [
+            _StatusRow(order: order),
+            if (order.status.nextStatus != null) ...[
+              SizedBox(height: context.h(40)),
+              _WorkflowAction(order: order),
+            ],
+            if (order.status == OrderStatus.cancelled) ...[
+              SizedBox(height: context.h(14)),
+              _CancelledBanner(),
+            ],
+          ],
+        ),
+      ],
 
       if (order.notes != null && order.notes!.trim().isNotEmpty) ...[
         SizedBox(height: context.h(16)),
@@ -270,29 +319,43 @@ class _LeftFormColumn extends ConsumerWidget {
             ]),
       ],
 
-      SizedBox(height: context.h(16)),
-
-      // ── Payment ─────────────────────────────────────────────────
-      _FormSection(title: 'Payment', icon: Icons.payments_outlined, children: [
-        Container(
-            width: double.infinity,
-            padding: EdgeInsets.symmetric(
-                horizontal: context.w(12), vertical: context.h(12)),
-            decoration: BoxDecoration(
+      if (!readOnly) ...[
+        SizedBox(height: context.h(16)),
+        _FormSection(
+          title: 'Payment',
+          icon: Icons.payments_outlined,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                horizontal: context.w(12),
+                vertical: context.h(12),
+              ),
+              decoration: BoxDecoration(
                 color: AppColors.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(context.h(8))),
-            child: Row(children: [
-              Text('Total due',
-                  style: AppTextStyles.bodyLargeSemi(context)
-                      .copyWith(color: colors.textPrimary)),
-              const Spacer(),
-              Text('₹${order.total.toStringAsFixed(2)}',
-                  style: AppTextStyles.bodyLargeSemi(context)
-                      .copyWith(color: AppColors.primary)),
-            ])),
-        SizedBox(height: context.h(12)),
-        _PaymentStatusCard(order: order),
-      ]),
+                borderRadius: BorderRadius.circular(context.h(8)),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    'Total due',
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '₹${order.total.toStringAsFixed(2)}',
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: AppColors.primary),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: context.h(12)),
+            _PaymentStatusCard(order: order),
+          ],
+        ),
+      ],
     ]);
   }
 
@@ -317,12 +380,14 @@ class _RightOrderSummary extends ConsumerWidget {
   final double subtotal;
   final double tax;
   final double taxPercent;
+  final bool readOnly;
 
   const _RightOrderSummary({
     required this.order,
     required this.subtotal,
     required this.tax,
     required this.taxPercent,
+    required this.readOnly,
   });
 
   @override
@@ -377,87 +442,88 @@ class _RightOrderSummary extends ConsumerWidget {
                         return _CartStyleItemCard(item: order.items[index]);
                       })),
 
-          // Totals + Print (primary only — no Paid button)
-          Container(
-              padding: EdgeInsets.fromLTRB(
-                  context.w(12), context.h(10), context.w(12), context.h(12)),
-              decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: colors.border))),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _amountRow(context, colors, 'Subtotal', subtotal),
-                    SizedBox(height: context.h(6)),
-                    _amountRow(context, colors,
-                        'GST (${taxPercent.toStringAsFixed(0)}%)', tax),
-                    if (order.deliveryFee > 0) ...[
+          if (!readOnly)
+            Container(
+                padding: EdgeInsets.fromLTRB(
+                    context.w(12), context.h(10), context.w(12), context.h(12)),
+                decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: colors.border))),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _amountRow(context, colors, 'Subtotal', subtotal),
                       SizedBox(height: context.h(6)),
-                      _amountRow(
-                          context, colors, 'Delivery fee', order.deliveryFee),
-                    ],
-                    if (order.lateNightFee > 0) ...[
-                      SizedBox(height: context.h(6)),
-                      _amountRow(context, colors, 'Late Night Delivery',
-                          order.lateNightFee),
-                    ],
-                    if (order.longDistanceFee > 0) ...[
-                      SizedBox(height: context.h(6)),
-                      _amountRow(context, colors, 'Long Distance Fee',
-                          order.longDistanceFee),
-                    ],
-                    SizedBox(height: context.h(10)),
-                    Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Total due',
-                              style: AppTextStyles.bodyLargeSemi(context)),
-                          Text('₹${order.total.toStringAsFixed(2)}',
-                              style: AppTextStyles.bodyLargeSemi(context)
-                                  .copyWith(color: AppColors.primary)),
-                        ]),
-                    SizedBox(height: context.h(14)),
-                    if (!isPaid)
-                      SizedBox(
+                      _amountRow(context, colors,
+                          'GST (${taxPercent.toStringAsFixed(0)}%)', tax),
+                      if (order.deliveryFee > 0) ...[
+                        SizedBox(height: context.h(6)),
+                        _amountRow(
+                            context, colors, 'Delivery fee', order.deliveryFee),
+                      ],
+                      if (order.lateNightFee > 0) ...[
+                        SizedBox(height: context.h(6)),
+                        _amountRow(context, colors, 'Late Night Delivery',
+                            order.lateNightFee),
+                      ],
+                      if (order.longDistanceFee > 0) ...[
+                        SizedBox(height: context.h(6)),
+                        _amountRow(context, colors, 'Long Distance Fee',
+                            order.longDistanceFee),
+                      ],
+                      SizedBox(height: context.h(10)),
+                      Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Total due',
+                                style: AppTextStyles.bodyLargeSemi(context)),
+                            Text('₹${order.total.toStringAsFixed(2)}',
+                                style: AppTextStyles.bodyLargeSemi(context)
+                                    .copyWith(color: AppColors.primary)),
+                          ]),
+                      SizedBox(height: context.h(14)),
+                      if (!isPaid)
+                        SizedBox(
+                            width: double.infinity,
+                            child: RdxActionButton(
+                                label: 'Pay Now',
+                                isPrimary: true,
+                                onPressed: () =>
+                                    _openSettlement(context, ref))),
+                      // Edit: staff/POS only. App orders cannot be edited.
+                      if (order.orderSource != OrderSource.app &&
+                          order.status == OrderStatus.pending &&
+                          order.paymentStatus != PaymentStatus.paid) ...[
+                        SizedBox(height: context.h(10)),
+                        SizedBox(
                           width: double.infinity,
                           child: RdxActionButton(
-                              label: 'Pay Now',
-                              isPrimary: true,
-                              onPressed: () => _openSettlement(context, ref))),
-                    // Edit: staff/POS only. App orders cannot be edited.
-                    if (order.orderSource != OrderSource.app &&
-                        order.status == OrderStatus.pending &&
-                        order.paymentStatus != PaymentStatus.paid) ...[
-                      SizedBox(height: context.h(10)),
-                      SizedBox(
-                        width: double.infinity,
-                        child: RdxActionButton(
-                          label: 'Edit',
-                          isPrimary: false,
-                          onPressed: () => _openEdit(context, ref),
+                            label: 'Edit',
+                            isPrimary: false,
+                            onPressed: () => _openEdit(context, ref),
+                          ),
                         ),
-                      ),
-                    ] else if (order.orderSource != OrderSource.app &&
-                        order.status != OrderStatus.pending &&
-                        order.status != OrderStatus.cancelled &&
-                        order.status != OrderStatus.delivered) ...[
-                      // Disabled Edit after kitchen starts (staff orders only).
-                      SizedBox(height: context.h(10)),
-                      SizedBox(
-                        width: double.infinity,
-                        child: RdxActionButton(
-                          label: 'Edit',
-                          isPrimary: false,
-                          enabled: false,
-                          onPressed: null,
+                      ] else if (order.orderSource != OrderSource.app &&
+                          order.status != OrderStatus.pending &&
+                          order.status != OrderStatus.cancelled &&
+                          order.status != OrderStatus.delivered) ...[
+                        // Disabled Edit after kitchen starts (staff orders only).
+                        SizedBox(height: context.h(10)),
+                        SizedBox(
+                          width: double.infinity,
+                          child: RdxActionButton(
+                            label: 'Edit',
+                            isPrimary: false,
+                            enabled: false,
+                            onPressed: null,
+                          ),
                         ),
-                      ),
-                    ],
-                    if (order.status != OrderStatus.cancelled &&
-                        order.status != OrderStatus.delivered) ...[
-                      SizedBox(height: context.h(10)),
-                      _TerminateAction(order: order),
-                    ],
-                  ])),
+                      ],
+                      if (order.status != OrderStatus.cancelled &&
+                          order.status != OrderStatus.delivered) ...[
+                        SizedBox(height: context.h(10)),
+                        _TerminateAction(order: order),
+                      ],
+                    ])),
         ]));
   }
 

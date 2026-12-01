@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { resolveCustomWindows } = require("./getDashboardStats");
+const { resolveCustomWindows, resolveWindows } = require("./getDashboardStats");
 
 const NOW = new Date("2026-12-01T04:00:00.000Z");
 
@@ -21,6 +21,26 @@ test("a start date without an end date resolves to that single day", () => {
 
   assert.equal(windows.label, "30 Nov 2026");
   assert.equal(windows.periodEnd.getTime() - windows.periodStart.getTime(), 86400000);
+});
+
+test("last 30 days uses inclusive current and previous windows", () => {
+  const windows = resolveWindows("last_30_days", NOW);
+
+  assert.equal(windows.label, "Last 30 days");
+  assert.equal(windows.periodEnd.getTime() - windows.periodStart.getTime(), 30 * 86400000);
+  assert.equal(windows.previousEnd.getTime(), windows.periodStart.getTime());
+  assert.equal(windows.periodStart.toISOString(), "2026-11-01T18:30:00.000Z");
+  assert.equal(windows.trendStart.getTime(), windows.previousStart.getTime());
+});
+
+test("last 90 days uses inclusive current and previous windows", () => {
+  const windows = resolveWindows("last_90_days", NOW);
+
+  assert.equal(windows.label, "Last 90 days");
+  assert.equal(windows.periodEnd.getTime() - windows.periodStart.getTime(), 90 * 86400000);
+  assert.equal(windows.previousEnd.getTime(), windows.periodStart.getTime());
+  assert.equal(windows.periodStart.toISOString(), "2026-09-02T18:30:00.000Z");
+  assert.equal(windows.trendStart.getTime(), windows.previousStart.getTime());
 });
 
 test("rejects invalid, reversed, and future custom dates", () => {

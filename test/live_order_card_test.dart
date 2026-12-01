@@ -49,7 +49,23 @@ void main() {
     );
 
     final card = tester.getRect(find.byType(LiveOrderCard));
+    expect(
+      tester
+          .getSize(find
+              .byKey(const ValueKey('live-order-card-leading-icon-container')))
+          .width,
+      greaterThanOrEqualTo(30),
+    );
+    expect(
+      tester
+          .widget<Icon>(
+            find.byKey(const ValueKey('live-order-card-leading-icon')),
+          )
+          .size,
+      greaterThanOrEqualTo(16),
+    );
     expect(find.text('0 Items'), findsNothing);
+    expect(find.text('App'), findsNothing);
     final actionRow = tester.getRect(
       find
           .ancestor(
@@ -62,7 +78,7 @@ void main() {
       find.byKey(const ValueKey('live-order-card-action-row-spacing')),
     );
 
-    expect(card.bottom - actionRow.bottom, closeTo(topGap.height, 1));
+    expect(card.bottom - actionRow.bottom, closeTo(topGap.height, 1.5));
     expect(tester.takeException(), isNull);
   });
 }

@@ -98,6 +98,9 @@ void main() {
     await _pumpLiveOrders(tester, _orders(1));
 
     final orderCard = find.byType(LiveOrderCard).first;
+    final section = find.byKey(
+      const ValueKey('live-orders-section-PREPARING'),
+    );
     final emptyState = find.byKey(
       const ValueKey('live-orders-empty-PREPARING'),
     );
@@ -105,7 +108,15 @@ void main() {
         closeTo(tester.getSize(orderCard).width, 1));
     expect(
       tester.getSize(emptyState).height,
-      closeTo(tester.getSize(orderCard).height, 12),
+      closeTo(tester.getSize(orderCard).height, 16),
+    );
+    expect(
+      tester.getRect(emptyState).center.dx,
+      closeTo(tester.getRect(section).center.dx, 1),
+    );
+    expect(
+      tester.getRect(find.text('No orders preparing')).center.dx,
+      closeTo(tester.getRect(section).center.dx, 1),
     );
     expect(tester.takeException(), isNull);
   });

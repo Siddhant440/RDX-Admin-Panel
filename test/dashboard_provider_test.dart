@@ -24,6 +24,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Last 30 days'), findsOneWidget);
+    expect(find.text('Last 90 days'), findsOneWidget);
     final dateRangeButton = find.byKey(
       const ValueKey('dashboard-date-range-button'),
     );
@@ -60,9 +62,33 @@ void main() {
 
     expect(provider.selectedStartDate, isNotNull);
     expect(provider.selectedEndDate, isNull);
-    await tester.tap(dateRangeButton);
-    await tester.pumpAndSettle();
+    expect(tester.getSize(dateRangeButton).width, greaterThan(300));
+    expect(find.text('Select date range'), findsOneWidget);
     expect(tester.widget<InkWell>(endField).onTap, isNotNull);
+
+    await tester.tap(endField);
+    await tester.pumpAndSettle();
+    final endPicker = find.byType(DatePickerDialog);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(CalendarDatePicker),
+            matching: find.text(todayLabel),
+          )
+          .last,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: endPicker, matching: find.text('OK')),
+    );
+    await tester.pumpAndSettle();
+
+    final rangeText = tester.widget<Text>(
+      find.descendant(of: dateRangeButton, matching: find.byType(Text)),
+    );
+    expect(rangeText.data, contains(' - '));
+    expect(provider.selectedEndDate, isNotNull);
+    expect(find.text('Select date range'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   test('custom dashboard range sends one-day then inclusive date bounds',
@@ -139,6 +165,17 @@ void main() {
     expect(provider.selectedStartDate, isNull);
     expect(provider.selectedEndDate, isNull);
     expect(service.requests.last.period, 'last_7_days');
+  });
+
+  test('last 30 and 90 day presets request their matching periods', () async {
+    final service = _FakeDashboardStatsService();
+    final provider = DashboardProvider(service: service);
+
+    await provider.setPeriod('Last 30 days');
+    expect(service.requests.last.period, 'last_30_days');
+
+    await provider.setPeriod('Last 90 days');
+    expect(service.requests.last.period, 'last_90_days');
   });
 }
 

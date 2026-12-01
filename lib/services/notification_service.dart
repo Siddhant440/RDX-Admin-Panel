@@ -94,4 +94,76 @@ class NotificationService {
 
     await _col.add(data);
   }
+
+  Future<void> updateScheduledBroadcast({
+    required String notificationId,
+    required String title,
+    required String message,
+    required DateTime scheduledAt,
+  }) async {
+    final ref = _col.doc(notificationId);
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
+      final data = snapshot.data();
+      if (!snapshot.exists ||
+          data == null ||
+          !_isEditableScheduledBroadcast(data)) {
+        throw StateError(
+            'This scheduled notification can no longer be edited.');
+      }
+
+      transaction.update(ref, {
+        'title': title.trim(),
+        'message': message.trim(),
+        'audience': NotificationAudience.allApp.name,
+        'category': 'broadcast',
+        'scheduled_at': Timestamp.fromDate(scheduledAt),
+        'scheduled': true,
+        'delivery_status': 'scheduled',
+        'delivery_attempts': 0,
+        'delivery_started_at': FieldValue.delete(),
+        'delivery_error': FieldValue.delete(),
+      });
+    });
+  }
+
+  Future<void> deleteScheduledBroadcast(String notificationId) async {
+    final ref = _col.doc(notificationId);
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
+      final data = snapshot.data();
+      if (!snapshot.exists ||
+          data == null ||
+          !_isEditableScheduledBroadcast(data)) {
+        throw StateError(
+          'This scheduled notification can no longer be deleted.',
+        );
+      }
+
+      transaction.delete(ref);
+    });
+  }
+
+  Future<void> sendScheduledBroadcastNow({
+    required String notificationId,
+    required String title,
+    required String message,
+  }) async {
+    await _functions.httpsCallable('sendScheduledBroadcastNow').call({
+      'notificationId': notificationId,
+      'title': title.trim(),
+      'message': message.trim(),
+    });
+  }
+
+  bool _isEditableScheduledBroadcast(Map<String, dynamic> data) {
+    return data['source'] == 'admin' &&
+        (data['audience'] == null ||
+            data['audience'] == NotificationAudience.allApp.name) &&
+        (data['category'] == null || data['category'] == 'broadcast') &&
+        data['scheduled'] == true &&
+        data['sent_at'] == null &&
+        data['delivery_status'] != 'sent' &&
+        data['delivery_status'] != 'sending';
+  }
 }

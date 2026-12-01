@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/core/router/app_router.dart';
+import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/screens/notifications/notification_activity_screen.dart';
@@ -158,10 +161,241 @@ void main() {
       tester.getRect(cards.at(2)),
     ];
 
+    for (final card in tester.widgetList<StatCard>(cards)) {
+      expect(card.showBottomBorder, isFalse);
+    }
     expect(rects[0].top, closeTo(rects[1].top, 0.1));
     expect(rects[1].top, closeTo(rects[2].top, 0.1));
     expect(rects[0].left, lessThan(rects[1].left));
     expect(rects[1].left, lessThan(rects[2].left));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('schedule dialog uses standard app dialog and picker controls',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final provider = NotificationProvider(_ActivityNotificationService());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Scheduled title');
+    await tester.enterText(fields.at(1), 'Scheduled message');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Schedule'));
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.ancestor(
+              of: find.text('Schedule'),
+              matching: find.byType(OutlinedButton),
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.text('Schedule'));
+    await tester.pumpAndSettle();
+
+    final scheduleDialog = find.ancestor(
+      of: find.text('Schedule Notification'),
+      matching: find.byType(Dialog),
+    );
+    expect(scheduleDialog, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Cancel'),
+        matching: find.byType(TextButton),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: scheduleDialog,
+        matching: find.byType(OutlinedButton),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('MM/DD/YYYY'));
+    await tester.pumpAndSettle();
+    final datePicker = find.byType(DatePickerDialog);
+    expect(datePicker, findsOneWidget);
+    expect(
+      Theme.of(tester.element(datePicker)).colorScheme.primary,
+      AppColors.secondary,
+    );
+    await tester.tap(
+      find.descendant(of: datePicker, matching: find.text('Cancel')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('02:30 PM'));
+    await tester.pumpAndSettle();
+    final timePicker = find.byType(TimePickerDialog);
+    expect(timePicker, findsOneWidget);
+    expect(
+      Theme.of(tester.element(timePicker)).colorScheme.primary,
+      AppColors.secondary,
+    );
+    await tester.tap(
+      find.descendant(of: timePicker, matching: find.text('Cancel')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Schedule Notification'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('broadcast actions require a non-blank title and message',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final provider = NotificationProvider(_ActivityNotificationService());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    final scheduleButton = find.ancestor(
+      of: find.text('Schedule'),
+      matching: find.byType(OutlinedButton),
+    );
+    final sendButton = find.ancestor(
+      of: find.text('Send Now'),
+      matching: find.byType(ElevatedButton),
+    );
+
+    void expectActionsDisabled() {
+      expect(tester.widget<OutlinedButton>(scheduleButton).onPressed, isNull);
+      expect(tester.widget<ElevatedButton>(sendButton).onPressed, isNull);
+    }
+
+    void expectActionsEnabled() {
+      expect(
+          tester.widget<OutlinedButton>(scheduleButton).onPressed, isNotNull);
+      expect(tester.widget<ElevatedButton>(sendButton).onPressed, isNotNull);
+    }
+
+    expectActionsDisabled();
+
+    await tester.enterText(fields.at(0), '   ');
+    await tester.enterText(fields.at(1), 'A message');
+    await tester.pump();
+    expectActionsDisabled();
+
+    await tester.enterText(fields.at(0), 'A title');
+    await tester.pump();
+    expectActionsEnabled();
+
+    await tester.enterText(fields.at(1), '  ');
+    await tester.pump();
+    expectActionsDisabled();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('send button retains its width while the broadcast loads',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = _ActivityNotificationService()
+      ..sendBroadcastCompleter = Completer<void>();
+    final provider = NotificationProvider(service);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Broadcast title');
+    await tester.enterText(fields.at(1), 'Broadcast message');
+    await tester.pump();
+
+    final sendButton = find.byKey(
+      const ValueKey('broadcast-send-now-button'),
+    );
+    final initialWidth = tester.getSize(sendButton).width;
+    await tester.ensureVisible(find.text('Send Now'));
+    await tester.tap(find.text('Send Now'));
+    await tester.pump();
+
+    expect(provider.isLoading, isTrue);
+    expect(tester.getSize(sendButton).width, closeTo(initialWidth, 0.1));
+
+    service.sendBroadcastCompleter!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('recent business activity renders notification card tiles',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final provider = NotificationProvider(_ActivityNotificationService())
+      ..activity = [
+        _activity('new-order', 'New app order', 'order'),
+        _activity('payment', 'Payment received', 'payment'),
+      ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NotificationActivityCard), findsNWidgets(2));
+    expect(find.text('COMMUNICATION HUB'), findsNothing);
+    expect(find.text('Broadcast System'), findsOneWidget);
+    final activityPreview = tester.widget<Container>(
+      find.byKey(const ValueKey('notification-recent-activity-preview')),
+    );
+    final previewPadding = activityPreview.padding! as EdgeInsets;
+    expect(previewPadding.top, lessThan(previewPadding.left));
+    final composeCard = tester.widget<Container>(
+      find.byKey(const ValueKey('notification-compose-card')),
+    );
+    final composePadding = composeCard.padding! as EdgeInsets;
+    expect(composePadding.left, previewPadding.left);
+    expect(composePadding.right, previewPadding.right);
+    expect(find.text('New app order'), findsOneWidget);
+    expect(find.text('Payment received'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -252,8 +486,7 @@ void main() {
     expect(find.text('Done'), findsOneWidget);
   });
 
-  testWidgets('activity card shows unread icon and total without order ID',
-      (tester) async {
+  testWidgets('activity card omits price and order ID', (tester) async {
     final orderNotification = NotificationModel(
       id: 'order-card',
       title: 'Order placed successfully',
@@ -286,7 +519,7 @@ void main() {
     expect(unreadDotRect.width, lessThanOrEqualTo(10));
     expect(cardRect.right - unreadDotRect.right, lessThan(40));
     expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
-    expect(find.text('Total: Rs. 134.00'), findsOneWidget);
+    expect(find.textContaining('Rs.'), findsNothing);
     expect(find.text('Order'), findsNothing);
     expect(find.text('20/11/2026 6:30 PM'), findsOneWidget);
     expect(find.byIcon(Icons.access_time_rounded), findsNothing);
@@ -294,7 +527,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('activity card moves an existing message total to its footer',
+  testWidgets('activity card removes an embedded message price',
       (tester) async {
     final oldOrderNotification = NotificationModel(
       id: 'legacy-order-card',
@@ -321,7 +554,7 @@ void main() {
     );
 
     expect(find.text('A customer placed an order.'), findsOneWidget);
-    expect(find.text('Total: Rs. 1234.50'), findsOneWidget);
+    expect(find.textContaining('Rs.'), findsNothing);
     expect(
       find.byKey(const ValueKey('unread-activity-indicator')),
       findsNothing,
@@ -609,6 +842,8 @@ NotificationModel _activity(String id, String title, String category) {
 }
 
 class _ActivityNotificationService implements NotificationService {
+  Completer<void>? sendBroadcastCompleter;
+
   @override
   Future<List<NotificationModel>> fetchHistory() async => const [];
 
@@ -628,11 +863,32 @@ class _ActivityNotificationService implements NotificationService {
   ) async {}
 
   @override
-  Future<void> sendBroadcast(NotificationModel notification) async {}
+  Future<void> sendBroadcast(NotificationModel notification) async {
+    final completer = sendBroadcastCompleter;
+    if (completer != null) await completer.future;
+  }
 
   @override
   Future<void> scheduleBroadcast(
     NotificationModel notification,
     DateTime scheduledAt,
   ) async {}
+
+  @override
+  Future<void> updateScheduledBroadcast({
+    required String notificationId,
+    required String title,
+    required String message,
+    required DateTime scheduledAt,
+  }) async {}
+
+  @override
+  Future<void> deleteScheduledBroadcast(String notificationId) async {}
+
+  @override
+  Future<void> sendScheduledBroadcastNow({
+    required String notificationId,
+    required String title,
+    required String message,
+  }) async {}
 }

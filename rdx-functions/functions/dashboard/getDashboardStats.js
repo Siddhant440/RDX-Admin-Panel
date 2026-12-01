@@ -5,7 +5,7 @@
  * orders. This callable is the single source of truth.
  *
  * Request:
- *   { period: "today" | "yesterday" | "last_7_days" }
+ *   { period: "today" | "yesterday" | "last_7_days" | "last_30_days" | "last_90_days" }
  *   { period: "custom", start_date: "YYYY-MM-DD", end_date?: "YYYY-MM-DD" }
  *
  * Response matches Flutter DashboardStatsModel field names (snake_case).
@@ -118,8 +118,8 @@ function normalizeSource(s) {
 
 // ── Period windows ────────────────────────────────────────────────────────
 
-function resolveWindows(period) {
-  const todayStart = startOfDayIST(new Date());
+function resolveWindows(period, now = new Date()) {
+  const todayStart = startOfDayIST(now);
   const tomorrow = addDays(todayStart, 1);
 
   if (period === "yesterday") {
@@ -136,16 +136,15 @@ function resolveWindows(period) {
   }
 
   if (period === "last_7_days") {
-    const from = addDays(todayStart, -6);
-    return {
-      label: "Last 7 days",
-      periodStart: from,
-      periodEnd: tomorrow,
-      previousStart: addDays(from, -7),
-      previousEnd: from,
-      trendStart: addDays(todayStart, -13),
-      trendEnd: tomorrow,
-    };
+    return resolveRollingWindows(todayStart, tomorrow, 7, "Last 7 days");
+  }
+
+  if (period === "last_30_days") {
+    return resolveRollingWindows(todayStart, tomorrow, 30, "Last 30 days");
+  }
+
+  if (period === "last_90_days") {
+    return resolveRollingWindows(todayStart, tomorrow, 90, "Last 90 days");
   }
 
   // today (default)
@@ -156,6 +155,19 @@ function resolveWindows(period) {
     previousStart: addDays(todayStart, -1),
     previousEnd: todayStart,
     trendStart: addDays(todayStart, -13),
+    trendEnd: tomorrow,
+  };
+}
+
+function resolveRollingWindows(todayStart, tomorrow, days, label) {
+  const from = addDays(todayStart, -(days - 1));
+  return {
+    label,
+    periodStart: from,
+    periodEnd: tomorrow,
+    previousStart: addDays(from, -days),
+    previousEnd: from,
+    trendStart: addDays(from, -days),
     trendEnd: tomorrow,
   };
 }
@@ -693,9 +705,13 @@ exports.getDashboardStats = functions
         ? "custom"
         : periodRaw === "yesterday"
           ? "yesterday"
-          : periodRaw === "last_7_days" || periodRaw === "last 7 days"
+          : ["last_7_days", "last 7 days"].includes(periodRaw)
             ? "last_7_days"
-            : "today";
+            : ["last_30_days", "last 30 days"].includes(periodRaw)
+              ? "last_30_days"
+              : ["last_90_days", "last 90 days"].includes(periodRaw)
+                ? "last_90_days"
+                : "today";
 
       const windows =
         period === "custom"
@@ -724,34 +740,38 @@ exports.getDashboardStats = functions
         windows.previousEnd
       );
 
-      // Built-in periods retain the 7-day trend. Custom ranges chart every
-      // selected day so the visualization reflects the requested dates.
-      const trendOrders = period === "custom" ? periodOrders : allTrendOrders;
+      const periodDays = Math.round(
+        (windows.periodEnd.getTime() - windows.periodStart.getTime()) /
+          86400000
+      );
+      const hasExtendedPeriod = ["last_30_days", "last_90_days"].includes(period);
+      const trendOrders =
+        period === "custom" || hasExtendedPeriod ? periodOrders : allTrendOrders;
+      const trendStart =
+        period === "custom" || hasExtendedPeriod
+          ? windows.periodStart
+          : addDays(startOfDayIST(new Date()), -6);
+      const trendDays =
+        period === "custom" || hasExtendedPeriod ? periodDays : 7;
       const sparkStart =
         period === "custom"
           ? windows.periodStart
           : addDays(startOfDayIST(new Date()), -6);
-      const sparkDays =
-        period === "custom"
-          ? Math.round(
-              (windows.periodEnd.getTime() - windows.periodStart.getTime()) /
-                86400000
-            )
-          : 7;
+      const sparkDays = period === "custom" ? periodDays : 7;
       const spark = buildSparklines(trendOrders, sparkStart, sparkDays);
       const salesTrend = buildDailySeries(
         trendOrders,
-        sparkStart,
-        sparkDays,
+        trendStart,
+        trendDays,
         (o) => (o.isPaid ? o.total : 0)
       );
       const ordersTrend = buildDailySeries(
         trendOrders,
-        sparkStart,
-        sparkDays,
+        trendStart,
+        trendDays,
         () => 1
       );
-      const aovTrend = buildDailyAov(trendOrders, sparkStart, sparkDays);
+      const aovTrend = buildDailyAov(trendOrders, trendStart, trendDays);
 
       const current = aggregatePeriod(periodOrders);
       const previous = aggregatePeriod(previousOrders);
@@ -874,6 +894,7 @@ exports.getDashboardStats = functions
   });
 
 exports.resolveCustomWindows = resolveCustomWindows;
+exports.resolveWindows = resolveWindows;
 
 // APP: CUSTOMER APP — exposes only ranked menu item names, not dashboard data.
 exports.getTopSellingProducts = functions

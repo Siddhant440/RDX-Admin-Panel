@@ -28,17 +28,40 @@ function isDue(data, now = Date.now()) {
     scheduledDate.getTime() <= now;
 }
 
-async function deliverNotification(notificationRef, topic) {
+async function deliverNotification(notificationRef, topic, options = {}) {
+  const sendNow = options.sendNow === true;
   const claim = await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(notificationRef);
     if (!snapshot.exists) return null;
 
     const notification = snapshot.data() || {};
-    if (notification.delivery_status === "sent" || !isDue(notification)) {
+    if (
+      notification.delivery_status === "sent" ||
+      (!sendNow && !isDue(notification))
+    ) {
       return null;
     }
 
-    const attempts = Number(notification.delivery_attempts) || 0;
+    if (
+      sendNow &&
+      (notification.source !== "admin" ||
+        (notification.audience != null &&
+          notification.audience !== "allApp") ||
+        (notification.category != null &&
+          notification.category !== "broadcast") ||
+        notification.scheduled !== true ||
+        notification.sent_at != null ||
+        !notification.scheduled_at)
+    ) {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        "This notification is no longer scheduled."
+      );
+    }
+
+    const attempts = sendNow
+      ? 0
+      : Number(notification.delivery_attempts) || 0;
     if (attempts >= MAX_DELIVERY_ATTEMPTS) return null;
 
     if (notification.delivery_status === "sending") {
@@ -54,13 +77,23 @@ async function deliverNotification(notificationRef, topic) {
       }
     }
 
-    const title = cleanText(notification.title);
-    const message = cleanText(notification.message);
+    const title = cleanText(sendNow ? options.title : notification.title);
+    const message = cleanText(sendNow ? options.message : notification.message);
     if (!title || !message) {
       throw new Error("Notification title and message are required.");
     }
 
     transaction.update(notificationRef, {
+      ...(sendNow
+        ? {
+            title: cleanText(options.title),
+            message: cleanText(options.message),
+            audience: "allApp",
+            category: "broadcast",
+            scheduled: false,
+            scheduled_at: null,
+          }
+        : {}),
       delivery_status: "sending",
       delivery_attempts: attempts + 1,
       delivery_started_at: admin.firestore.FieldValue.serverTimestamp(),
@@ -76,6 +109,7 @@ async function deliverNotification(notificationRef, topic) {
         cleanText(notification.audience) === "admin"
           ? ADMIN_TOPIC
           : undefined,
+      scheduledAt: notification.scheduled_at || null,
     };
   });
 
@@ -100,6 +134,12 @@ async function deliverNotification(notificationRef, topic) {
       delivery_status: "failed",
       delivery_error: String(error.code || error.message || "send-failed")
         .slice(0, 200),
+      ...(sendNow
+        ? {
+            scheduled: true,
+            scheduled_at: claim.scheduledAt,
+          }
+        : {}),
     });
     throw error;
   }
@@ -193,6 +233,56 @@ exports.sendBroadcastNotification = functions
       throw new functions.https.HttpsError(
         "internal",
         "The notification could not be sent."
+      );
+    }
+  });
+
+exports.sendScheduledBroadcastNow = functions
+  .region("us-central1")
+  .https.onCall(async (data, context) => {
+    requireAdmin(context);
+    const notificationId = cleanText(data && data.notificationId);
+    const title = cleanText(data && data.title);
+    const message = cleanText(data && data.message);
+
+    if (!notificationId || notificationId.includes("/") || !title || !message) {
+      throw new functions.https.HttpsError(
+        "invalid-argument",
+        "A notification ID, title, and message are required."
+      );
+    }
+    if (
+      Buffer.byteLength(title, "utf8") > 1000 ||
+      Buffer.byteLength(message, "utf8") > 3000
+    ) {
+      throw new functions.https.HttpsError(
+        "invalid-argument",
+        "The notification title or message is too long."
+      );
+    }
+
+    try {
+      const sent = await deliverNotification(
+        db.collection("notifications").doc(notificationId),
+        undefined,
+        { sendNow: true, title, message }
+      );
+      if (!sent) {
+        throw new functions.https.HttpsError(
+          "failed-precondition",
+          "This notification is already being processed or cannot be sent."
+        );
+      }
+      return { id: notificationId, delivery_status: "sent" };
+    } catch (error) {
+      if (error instanceof functions.https.HttpsError) throw error;
+      functions.logger.error("Scheduled broadcast delivery failed.", {
+        notificationId,
+        errorCode: error.code || "unknown",
+      });
+      throw new functions.https.HttpsError(
+        "internal",
+        "The scheduled notification could not be sent."
       );
     }
   });

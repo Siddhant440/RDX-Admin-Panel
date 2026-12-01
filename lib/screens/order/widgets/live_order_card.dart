@@ -65,6 +65,11 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     final hasFooterActions =
         (secondaryActionText != null && onSecondaryAction != null) ||
             (actionText != null && onAdvance != null);
+    final isMobile = Responsive.isMobile(context);
+    final leadingIconContainerSize =
+        isMobile ? context.h(32).clamp(30.0, 32.0) : context.w(28);
+    final leadingIconSize =
+        isMobile ? context.h(18).clamp(16.0, 18.0) : context.w(15);
     final actionRowSpacing = context.h(10);
     final footerBottomSpacing =
         Responsive.isMobile(context) ? actionRowSpacing : context.h(12);
@@ -103,16 +108,22 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
                                   Container(
-                                      width: context.w(28),
-                                      height: context.w(28),
+                                      key: const ValueKey(
+                                          'live-order-card-leading-icon-container'),
+                                      width: leadingIconContainerSize,
+                                      height: leadingIconContainerSize,
                                       decoration: BoxDecoration(
                                           color: colors.surfaceVariant,
                                           borderRadius: BorderRadius.circular(
-                                              context.w(7)),
+                                              isMobile
+                                                  ? context.h(8)
+                                                  : context.w(7)),
                                           border:
                                               Border.all(color: colors.border)),
                                       child: Icon(primaryIcon,
-                                          size: context.w(15),
+                                          key: const ValueKey(
+                                              'live-order-card-leading-icon'),
+                                          size: leadingIconSize,
                                           color: colors.textPrimary)),
                                   SizedBox(width: context.w(9)),
                                   Expanded(
@@ -122,8 +133,6 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
                                           style: AppTextStyles.bodySemi(context)
                                               .copyWith(
                                                   color: colors.textPrimary))),
-                                  SizedBox(width: context.w(6)),
-                                  _orderTypeBadge(context, colors),
                                 ]),
 
                             SizedBox(height: context.h(15)),
@@ -378,31 +387,6 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
       .fold<double>(0, (sum, item) => sum + (item.price * item.quantity));
 
   // -------------------------------------------------------------------------
-  // ORDER TYPE BADGE
-  // -------------------------------------------------------------------------
-
-  /// Badge priority:
-  /// - App-sourced orders → always "App" (never show Delivery/Dine-in as source).
-  /// - Walk-in (staff POS) → order type label (Dine In / Takeaway / Delivery).
-  Widget _orderTypeBadge(BuildContext context, AppColorScheme colors) {
-    final isApp = order.orderSource == OrderSource.app;
-    final label = isApp ? 'App' : _formatEnumLabel(order.orderType.name);
-    final accent = isApp ? colors.accent : colors.primary;
-
-    return Container(
-        padding: EdgeInsets.symmetric(
-            horizontal: context.w(7), vertical: context.h(4)),
-        decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(context.h(20)),
-            border: Border.all(color: accent.withValues(alpha: 0.35))),
-        child: Text(label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption(context).copyWith(color: accent)));
-  }
-
-  // -------------------------------------------------------------------------
   // PAYMENT STATUS BADGE
   // -------------------------------------------------------------------------
 
@@ -497,28 +481,5 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     ];
 
     return months[month - 1];
-  }
-
-  // -------------------------------------------------------------------------
-  // ENUM LABEL FORMATTING (e.g. dineIn -> "Dine In")
-  // -------------------------------------------------------------------------
-
-  String _formatEnumLabel(String raw) {
-    if (raw.isEmpty) return raw;
-
-    final buffer = StringBuffer();
-
-    for (var i = 0; i < raw.length; i++) {
-      final char = raw[i];
-      final isUpper = char == char.toUpperCase() && char != char.toLowerCase();
-
-      if (i > 0 && isUpper) {
-        buffer.write(' ');
-      }
-
-      buffer.write(i == 0 ? char.toUpperCase() : char);
-    }
-
-    return buffer.toString();
   }
 }
