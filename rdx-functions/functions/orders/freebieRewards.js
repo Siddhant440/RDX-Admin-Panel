@@ -1,6 +1,6 @@
 "use strict";
 
-function getFreebieRewardPlan(lines, offer) {
+function getFreebieRewardPlan(lines, offer, { countAllCartItems = false } = {}) {
   const qualifyingItemId = String(
     offer?.qualifying_item_id || offer?.qualifyingItemId || ""
   ).trim();
@@ -44,7 +44,7 @@ function getFreebieRewardPlan(lines, offer) {
   const qualifyingQuantity = lines.reduce((sum, line) => {
     const productId = String(line?.product_id || line?.productId || "").trim();
     const quantity = Number(line?.quantity);
-    return productId === qualifyingItemId &&
+    return (countAllCartItems || productId === qualifyingItemId) &&
         Number.isInteger(quantity) &&
         quantity > 0
       ? sum + quantity

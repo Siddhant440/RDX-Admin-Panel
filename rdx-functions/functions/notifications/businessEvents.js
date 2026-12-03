@@ -7,6 +7,7 @@ const {
   isPromotionActive,
   notificationDocumentId,
   buildAdminOrderNotification,
+  buildPaymentNotificationCopy,
   buildOrderStatusNotificationCopy,
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
@@ -64,13 +65,6 @@ function publishEvent(
     }));
   }
   return Promise.all(deliveries);
-}
-
-function orderAmount(order) {
-  const amount = Number(order.total);
-  return Number.isFinite(amount) && amount > 0
-    ? ` Total: Rs. ${amount.toFixed(2)}.`
-    : "";
 }
 
 function itemName(data, fallback = "A menu item") {
@@ -220,21 +214,19 @@ exports.notifyOrderPaymentChanged = functions
     if (beforePaid === afterPaid || !afterPaid) return null;
 
     const orderId = context.params.orderId;
-    const method = String(after.payment_method || "").trim() ||
-      "the selected payment method";
+    const copy = buildPaymentNotificationCopy(orderId, after);
     return publishEvent(
       "payment",
       context.eventId,
-      "Payment received",
-      "We received your payment successfully.",
+      copy.title,
+      copy.message,
       orderId,
       {
-        customer: true,
+        customer: false,
         admin: !isAdminInitiatedPaymentChange(after),
         orderTotal: after.total,
-        adminTitle: "Payment received",
-        adminMessage:
-          `Payment received for Id} via ${method}.${orderAmount(after)}`,
+        adminTitle: copy.title,
+        adminMessage: copy.message,
       }
     );
   });

@@ -37,6 +37,24 @@ test("does not unlock a bundle before the qualifying quantity is reached", () =>
   assert.equal(plan.rewardCount, 0);
 });
 
+test("customer app freebie counts quantity across different cart products", () => {
+  const plan = getFreebieRewardPlan(
+    [
+      { product_id: "samosa", quantity: 1 },
+      { product_id: "veg-momo", quantity: 1 },
+    ],
+    {
+      qualifying_item_id: "samosa",
+      qualifying_item_quantity: 2,
+      free_item_ids: ["dessert"],
+    },
+    { countAllCartItems: true }
+  );
+
+  assert.equal(plan.qualifyingQuantity, 2);
+  assert.equal(plan.rewardCount, 1);
+});
+
 test("rejects malformed freebie rules and duplicate reward items", () => {
   for (const offer of [
     {

@@ -38,6 +38,20 @@ function buildAdminOrderNotification(orderId, order = {}, createdAt = null) {
   };
 }
 
+function buildPaymentNotificationCopy(orderId, order = {}) {
+  const method = String(order.payment_method || "").trim() ||
+    "the selected payment method";
+  const amount = Number(order.total);
+  const amountText = Number.isFinite(amount) && amount > 0
+    ? ` Total: Rs. ${amount.toFixed(2)}.`
+    : "";
+
+  return {
+    title: "Payment received",
+    message: `Payment received for order #${orderId} via ${method}.${amountText}`,
+  };
+}
+
 function statusLabel(status) {
   const value = String(status || "").trim().toLowerCase();
   if (!value) return "updated";
@@ -172,6 +186,7 @@ module.exports = {
   ADMIN_TOPIC,
   notificationDocumentId,
   buildAdminOrderNotification,
+  buildPaymentNotificationCopy,
   buildOrderStatusNotificationCopy,
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,

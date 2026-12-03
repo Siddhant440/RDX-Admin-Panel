@@ -921,7 +921,9 @@ exports.createUserOrder = functions
       const isFreebie =
         offer.offer_type === "freebie" || offer.is_freebie === true;
       if (isFreebie) {
-        const rewardPlan = getFreebieRewardPlan(orderItems, offer);
+        const rewardPlan = getFreebieRewardPlan(orderItems, offer, {
+          countAllCartItems: true,
+        });
         if (!rewardPlan.valid) {
           throw new functions.https.HttpsError(
             "failed-precondition",

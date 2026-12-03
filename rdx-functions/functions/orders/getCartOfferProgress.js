@@ -151,7 +151,9 @@ function progressForFreebie(offer, offerId, lines, now) {
   const usageCount = Number(offer.usage_count ?? offer.usageCount ?? 0);
   if (usageLimit > 0 && usageCount >= usageLimit) return null;
 
-  const plan = getFreebieRewardPlan(lines, offer);
+  const plan = getFreebieRewardPlan(lines, offer, {
+    countAllCartItems: true,
+  });
   if (!plan.valid) return null;
 
   const remainder = plan.qualifyingQuantity % plan.qualifyingItemQuantity;

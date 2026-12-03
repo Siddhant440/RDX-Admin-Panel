@@ -7,6 +7,7 @@ const {
   ADMIN_TOPIC,
   notificationDocumentId,
   buildAdminOrderNotification,
+  buildPaymentNotificationCopy,
   buildOrderStatusNotificationCopy,
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
@@ -121,6 +122,27 @@ test("admin order notification has a stable ID and correct order details", () =>
   assert.equal(notification.data.order_total, 250);
   assert.equal(notification.data.audience, "admin");
   assert.equal(notification.data.delivery_status, "pending");
+});
+
+test("payment notification copy includes the order, method, and amount", () => {
+  assert.deepEqual(
+    buildPaymentNotificationCopy("ORD-123", {
+      payment_method: "online",
+      total: 250,
+    }),
+    {
+      title: "Payment received",
+      message: "Payment received for order #ORD-123 via online. Total: Rs. 250.00.",
+    }
+  );
+  assert.deepEqual(
+    buildPaymentNotificationCopy("ORD-124", {}),
+    {
+      title: "Payment received",
+      message:
+        "Payment received for order #ORD-124 via the selected payment method.",
+    }
+  );
 });
 
 test("order status notification copy is audience-specific", () => {

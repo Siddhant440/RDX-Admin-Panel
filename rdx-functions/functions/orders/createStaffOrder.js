@@ -20,6 +20,7 @@ const { requireRestaurantUser } = require("../auth/roles");
 const { generateOrderId } = require("./orderId");
 const { getFreebieRewardPlan } = require("./freebieRewards");
 const { calculatePromotionDiscount } = require("./promotionPricing");
+const razorpayPayments = require("./razorpayPayments");
 
 const db = admin.firestore();
 
@@ -153,8 +154,13 @@ function sanitizeAddOns(raw) {
 // APP: ADMIN APP — restaurant staff/POS order creation.
 exports.createStaffOrder = functions
   .region("us-central1")
+  .runWith({ secrets: razorpayPayments.secrets })
   .https.onCall(async (data, context) => {
     const { uid } = requireRestaurantUser(context);
+    const paymentIntent = data && data.payment_intent === true;
+    if (paymentIntent && data.payment_method != null) {
+      throw bad("Do not send payment_method when starting Razorpay checkout.");
+    }
 
     // Reject any client attempt to push money fields
     const forbiddenKeys = [
@@ -297,6 +303,7 @@ exports.createStaffOrder = functions
         spice_level: line.spice_level || line.spiceLevel || null,
         add_ons: sanitizeAddOns(line.add_ons || line.addOns),
       });
+
     }
     itemTotal = round2(itemTotal);
 
@@ -727,11 +734,16 @@ exports.createStaffOrder = functions
       discountedSubtotal + taxes + deliveryFee + lateNightFee + longDistanceFee
     );
 
-    const method = payment_method
+    const method = paymentIntent
+      ? "online"
+      : payment_method
       ? String(payment_method).toLowerCase().trim()
       : null;
-    if (method && !["cash", "upi", "card"].includes(method)) {
+    if (method && !["cash", "upi", "card", "online"].includes(method)) {
       throw bad("payment_method must be cash, upi, or card.");
+    }
+    if (method === "online" && !paymentIntent) {
+      throw bad("Online payment must use the Razorpay payment flow.");
     }
 
     const base = {
@@ -750,7 +762,7 @@ exports.createStaffOrder = functions
           ? String(table_number).trim().slice(0, 20)
           : null,
       payment_method: method,
-      payment_status: method ? "paid" : "unpaid",
+      payment_status: method && !paymentIntent ? "paid" : "unpaid",
       items: orderItems,
       item_total: itemTotal,
       taxes,
@@ -774,6 +786,48 @@ exports.createStaffOrder = functions
       created_at: admin.firestore.FieldValue.serverTimestamp(),
       updated_at: admin.firestore.FieldValue.serverTimestamp(),
     };
+
+    if (paymentIntent) {
+      const promotionRefs = [couponRef, offerRef, freebieOfferRef].filter(
+        Boolean
+      );
+      if (
+        new Set(promotionRefs.map((ref) => ref.path)).size !==
+        promotionRefs.length
+      ) {
+        throw bad("A promotion cannot be applied more than once.");
+      }
+
+      const paymentDraftRef = db.collection("staff_payment_drafts").doc();
+      const gatewayOrder = await razorpayPayments.createStaffGatewayOrder({
+        paymentDraftId: paymentDraftRef.id,
+        total,
+      });
+      const now = admin.firestore.Timestamp.now();
+      const orderData = {
+        ...base,
+        payment_method: "online",
+        payment_status: "unpaid",
+        created_at: now,
+        updated_at: now,
+      };
+      await paymentDraftRef.create({
+        created_by: uid,
+        created_at: now,
+        updated_at: now,
+        status: "pending",
+        razorpay_order_id: gatewayOrder.razorpay_order_id,
+        order_data: orderData,
+        promotion_refs: promotionRefs.map((ref) => ({
+          collection: ref.parent.id,
+          id: ref.id,
+        })),
+      });
+      return {
+        payment_draft_id: paymentDraftRef.id,
+        ...gatewayOrder,
+      };
+    }
 
     let orderRef;
     for (let attempt = 0; attempt < 5; attempt++) {
