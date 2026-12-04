@@ -175,7 +175,25 @@ service cloud.firestore {
       allow write: if false;
     }
     match /notifications/{notificationId} {
-      allow read, write: if isAdmin();
+      // Customer inbox queries filter exactly on these fields, so the rules
+      // engine can prove the query only returns documents that pass the check.
+      allow read: if isAdmin() ||
+          (isSignedIn() &&
+              resource.data.audience == 'allApp' &&
+              resource.data.delivery_status == 'sent' &&
+              (
+                resource.data.source == 'automatic' ||
+                (resource.data.source == 'admin' &&
+                    resource.data.category == 'broadcast')
+              ));
+      allow create: if isAdmin() &&
+          !(request.resource.data.category == 'order' &&
+              request.resource.data.audience == 'admin' &&
+              request.resource.data.title == 'New app order');
+      allow update: if isAdmin() &&
+          request.resource.data.get('order_decision_expires_at', null) ==
+              resource.data.get('order_decision_expires_at', null);
+      allow delete: if isAdmin();
     }
     match /support_requests/{requestId} {
       allow read: if isAdmin();

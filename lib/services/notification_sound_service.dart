@@ -12,4 +12,6 @@ class NotificationSoundService {
       volume: 0.7,
     );
   }
+
+  static Future<void> stop() => _player.stop();
 }

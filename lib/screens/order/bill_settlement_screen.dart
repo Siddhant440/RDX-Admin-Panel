@@ -5,11 +5,12 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/models/order_model.dart';
 import 'package:rdx_admin/providers/order_providers.dart';
-import 'package:rdx_admin/providers/settings_provider.dart';
+import 'package:rdx_admin/services/razorpay_checkout_result.dart';
+import 'package:rdx_admin/services/razorpay_payment_service.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
-import 'package:rdx_admin/widgets/buttons/rdx_toggle_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
+import 'widgets/payment_method_selector.dart';
 
 // =============================================================================
 // DATA (public API — keep stable for callers)
@@ -31,6 +32,10 @@ class BillSettlementData {
   final String? cardLastFour;
   final double subtotal;
   final double discount;
+  final double deliveryFee;
+  final double? totalAmount;
+  final double? paidAmount;
+  final bool paymentCompleted;
   final String? discountLabel;
   final double taxPercentage;
   final double lateNightFee;
@@ -38,9 +43,11 @@ class BillSettlementData {
   final String guestName;
   final String phoneNumber;
   final String deliveryAddress;
+  final String? kitchenNotes;
   final bool sendDigitalReceipt;
   final String invoiceReference;
   final DateTime receiptDateTime;
+  final bool isAppOrder;
 
   BillSettlementData({
     required this.orderNumber,
@@ -58,6 +65,10 @@ class BillSettlementData {
     this.cardLastFour,
     required this.subtotal,
     this.discount = 0,
+    this.deliveryFee = 0,
+    this.totalAmount,
+    this.paidAmount,
+    this.paymentCompleted = false,
     this.discountLabel,
     required this.taxPercentage,
     this.lateNightFee = 0,
@@ -65,10 +76,75 @@ class BillSettlementData {
     required this.guestName,
     required this.phoneNumber,
     this.deliveryAddress = '',
+    this.kitchenNotes,
     required this.sendDigitalReceipt,
     required this.invoiceReference,
     required this.receiptDateTime,
+    this.isAppOrder = false,
   });
+
+  factory BillSettlementData.fromOrder(OrderModel order) {
+    final orderType = switch (order.orderType) {
+      OrderType.dineIn => 'Eat in',
+      OrderType.delivery => 'Delivery',
+      OrderType.takeaway => 'To go',
+    };
+    final subtotal = order.itemTotal > 0
+        ? order.itemTotal
+        : order.items
+            .fold<double>(0, (sum, item) => sum + item.price * item.quantity);
+
+    return BillSettlementData(
+      orderNumber: order.id,
+      restaurantName: 'RDX Fast Food',
+      orderType: orderType,
+      tableNumber: order.tableNumber,
+      billingMode: orderType,
+      cashier: 'Admin',
+      server: 'Admin',
+      kitchenName: 'Main Kitchen',
+      sequence: null,
+      covers: 1,
+      items: [
+        for (final item in order.items)
+          BillItemData(
+            name: item.name,
+            quantity: item.quantity,
+            amount: item.price * item.quantity,
+            modifiers: [
+              if (item.size != null && item.size!.trim().isNotEmpty)
+                'Size: ${item.size}',
+              if (item.spiceLevel != null && item.spiceLevel!.trim().isNotEmpty)
+                item.spiceLevel!,
+              ...item.addOns,
+              if (item.notes != null && item.notes!.trim().isNotEmpty)
+                'Note: ${item.notes}',
+            ],
+          ),
+      ],
+      paymentMethod: order.paymentMethod?.label,
+      cardLastFour: null,
+      subtotal: subtotal,
+      discount: order.couponDiscount,
+      discountLabel: 'Promotion',
+      taxPercentage: order.gstPercent,
+      deliveryFee: order.deliveryFee,
+      totalAmount: order.total,
+      paymentCompleted: order.isPaid,
+      lateNightFee: order.lateNightFee,
+      longDistanceFee: order.longDistanceFee,
+      guestName: order.customerName.trim().isNotEmpty
+          ? order.customerName
+          : 'Walk-in Customer',
+      phoneNumber: order.customerPhone,
+      deliveryAddress: order.deliveryAddress,
+      kitchenNotes: order.notes,
+      sendDigitalReceipt: false,
+      invoiceReference: order.id,
+      receiptDateTime: order.createdAt,
+      isAppOrder: order.orderSource == OrderSource.app,
+    );
+  }
 
   BillSettlementData withFees({
     required double lateNightFee,
@@ -90,6 +166,10 @@ class BillSettlementData {
         cardLastFour: cardLastFour,
         subtotal: subtotal,
         discount: discount,
+        deliveryFee: deliveryFee,
+        totalAmount: totalAmount,
+        paidAmount: paidAmount,
+        paymentCompleted: paymentCompleted,
         discountLabel: discountLabel,
         taxPercentage: taxPercentage,
         lateNightFee: lateNightFee,
@@ -97,9 +177,11 @@ class BillSettlementData {
         guestName: guestName,
         phoneNumber: phoneNumber,
         deliveryAddress: deliveryAddress,
+        kitchenNotes: kitchenNotes,
         sendDigitalReceipt: sendDigitalReceipt,
         invoiceReference: invoiceReference,
-        receiptDateTime: receiptDateTime);
+        receiptDateTime: receiptDateTime,
+        isAppOrder: isAppOrder);
   }
 
   double get discountedSubtotal => (subtotal - discount).clamp(0, subtotal);
@@ -107,7 +189,13 @@ class BillSettlementData {
   double get taxAmount => discountedSubtotal * taxPercentage / 100;
 
   double get total =>
-      discountedSubtotal + taxAmount + lateNightFee + longDistanceFee;
+      totalAmount ??
+      paidAmount ??
+      (discountedSubtotal +
+          taxAmount +
+          deliveryFee +
+          lateNightFee +
+          longDistanceFee);
 
   int get totalQuantity => items.fold(0, (sum, item) => sum + item.quantity);
 }
@@ -132,13 +220,25 @@ class BillItemData {
 
 class BillSettlementScreen extends ConsumerStatefulWidget {
   final BillSettlementData bill;
+  final OrderModel? order;
+  final bool readOnly;
   final VoidCallback? onClose;
+  final VoidCallback? onReadOnlyAction;
+  final VoidCallback? onEditOrder;
+  final VoidCallback? onTerminateOrder;
+  final Future<void> Function()? onOrderUpdated;
   final ValueChanged<OrderModel>? onSettled;
 
   const BillSettlementScreen({
     super.key,
     required this.bill,
+    this.order,
+    this.readOnly = false,
     this.onClose,
+    this.onReadOnlyAction,
+    this.onEditOrder,
+    this.onTerminateOrder,
+    this.onOrderUpdated,
     this.onSettled,
   });
 
@@ -150,35 +250,27 @@ class BillSettlementScreen extends ConsumerStatefulWidget {
 class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
   String? _selectedPayment;
   bool _isSettling = false;
-
-  /// Per-order fee toggles — staff decide at settlement, not from global settings.
-  bool _applyLateNightFee = false;
-  bool _applyLongDistanceFee = false;
+  bool _isAdvancingOrder = false;
+  String? _orderActionError;
+  bool get _isPaymentCompleted => widget.bill.paymentCompleted;
+  bool get _hasPayment =>
+      _isPaymentCompleted ||
+      !widget.readOnly &&
+          !widget.bill.isAppOrder &&
+          _selectedPayment != null &&
+          _selectedPayment!.trim().isNotEmpty;
 
   @override
   void initState() {
     super.initState();
-    _selectedPayment = widget.bill.paymentMethod;
-    // Pre-check if the order already carried these fees from create time.
-    _applyLateNightFee = widget.bill.lateNightFee > 0;
-    _applyLongDistanceFee = widget.bill.longDistanceFee > 0;
-  }
-
-  /// Bill snapshot with the fees the staff toggled on this screen.
-  BillSettlementData get _effectiveBill {
-    final settings = ref.read(settingsProvider);
-    final lateNight = _applyLateNightFee
-        ? (widget.bill.lateNightFee > 0
-            ? widget.bill.lateNightFee
-            : settings.lateNightFee)
-        : 0.0;
-    final longDistance = _applyLongDistanceFee
-        ? (widget.bill.longDistanceFee > 0
-            ? widget.bill.longDistanceFee
-            : settings.longDistanceFee)
-        : 0.0;
-    return widget.bill
-        .withFees(lateNightFee: lateNight, longDistanceFee: longDistance);
+    if (_isPaymentCompleted) {
+      final method = widget.bill.paymentMethod?.trim().toLowerCase();
+      _selectedPayment = switch (method) {
+        'cash' => 'Cash',
+        'online' || 'card' || 'upi' => 'UPI / Card',
+        _ => null,
+      };
+    }
   }
 
   void _close() {
@@ -201,7 +293,11 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
   }
 
   Future<void> _markPaidAndComplete() async {
-    if (_isSettling) return;
+    if (_isSettling || widget.readOnly) return;
+    if (_isPaymentCompleted) {
+      _close();
+      return;
+    }
 
     final selected = _selectedPayment;
     if (selected == null || selected.trim().isEmpty) {
@@ -209,26 +305,27 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
       return;
     }
 
-    // Map UI labels → Cloud Function values (cash | upi | card only).
-    final method = _paymentMethodString(selected);
-    if (method == null) {
-      await _showNotice('Unsupported payment method. Use Cash, UPI or Card.');
-      return;
-    }
-
     setState(() => _isSettling = true);
 
     try {
-      // Secure path — marks paid + applies optional per-order fees server-side.
-      final settledOrder = await ref.read(orderServiceProvider).settleOrder(
-          orderId: widget.bill.orderNumber,
-          paymentMethod: method,
-          applyLateNightFee: _applyLateNightFee,
-          applyLongDistanceFee: _applyLongDistanceFee);
+      final settledOrder = selected == 'UPI / Card'
+          ? await ref
+              .read(razorpayPaymentServiceProvider)
+              .payForExistingStaffOrder(
+                orderId: widget.bill.orderNumber,
+                customerName: widget.bill.guestName,
+                customerPhone: widget.bill.phoneNumber,
+              )
+          : await ref.read(orderServiceProvider).settleOrder(
+                orderId: widget.bill.orderNumber,
+                paymentMethod: 'cash',
+              );
       widget.onSettled?.call(settledOrder);
 
       if (!mounted) return;
       _close();
+    } on RazorpayPaymentCancelledException {
+      // Keep the settlement screen ready so payment can be retried.
     } catch (e) {
       if (!mounted) return;
       final message = e.toString().replaceFirst('Exception: ', '');
@@ -240,34 +337,48 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     }
   }
 
-  /// Converts the payment tile label to the string expected by settleOrder.
-  String? _paymentMethodString(String label) {
-    switch (label.trim().toLowerCase()) {
-      case 'cash':
-        return 'cash';
-      case 'card':
-      case 'credit / debit':
-        return 'card';
-      case 'upi':
-      case 'upi / qr':
-        return 'upi';
-      default:
-        return null;
+  Future<void> _advanceOrderStatus() async {
+    final order = widget.order;
+    final nextStatus = order?.status.nextStatus;
+    if (order == null ||
+        nextStatus == null ||
+        widget.readOnly ||
+        _isAdvancingOrder) {
+      return;
+    }
+
+    setState(() {
+      _isAdvancingOrder = true;
+      _orderActionError = null;
+    });
+    try {
+      await ref.read(orderServiceProvider).updateOrderStatus(
+            orderId: order.id,
+            newStatus: nextStatus,
+          );
+      await widget.onOrderUpdated?.call();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _orderActionError = 'Could not update the order status. Please retry.';
+      });
+      await _showNotice('Failed to update order status. $error');
+    } finally {
+      if (mounted) setState(() => _isAdvancingOrder = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final settings = ref.watch(settingsProvider);
-    final bill = _effectiveBill;
+    final bill = widget.bill;
     final narrow = MediaQuery.sizeOf(context).width < 900;
 
     return Scaffold(
         backgroundColor: colors.background,
         body: Column(children: [
           const RdxHeader(
-              title: 'Bill & Receipt settlement', showBackButton: true),
+              title: 'Order and Billing Details', showBackButton: true),
           Expanded(
               child: narrow
                   ? SingleChildScrollView(
@@ -275,34 +386,31 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
                           context.w(20), context.h(24)),
                       child: Column(children: [
                         _ServiceCustomerPanel(bill: bill),
-                        SizedBox(height: context.h(14)),
-                        _PaymentMethodPanel(
-                            selected: _selectedPayment,
-                            total: bill.total,
-                            onSelected: (v) =>
-                                setState(() => _selectedPayment = v)),
-                        SizedBox(height: context.h(14)),
-                        _ExtraFeesPanel(
-                            applyLateNight: _applyLateNightFee,
-                            applyLongDistance: _applyLongDistanceFee,
-                            lateNightAmount: settings.lateNightFee > 0
-                                ? settings.lateNightFee
-                                : widget.bill.lateNightFee,
-                            longDistanceAmount: settings.longDistanceFee > 0
-                                ? settings.longDistanceFee
-                                : widget.bill.longDistanceFee,
-                            enabled: !_isSettling,
-                            onLateNightChanged: (v) =>
-                                setState(() => _applyLateNightFee = v),
-                            onLongDistanceChanged: (v) =>
-                                setState(() => _applyLongDistanceFee = v)),
+                        if (widget.order != null) ...[
+                          SizedBox(height: context.h(14)),
+                          _orderFlowPanel(context),
+                        ],
+                        if (bill.kitchenNotes?.trim().isNotEmpty == true) ...[
+                          SizedBox(height: context.h(14)),
+                          _KitchenNotesPanel(notes: bill.kitchenNotes!.trim()),
+                        ],
                         SizedBox(height: context.h(14)),
                         _BillingPanel(bill: bill),
                         SizedBox(height: context.h(14)),
                         SizedBox(
                             height: context.h(420),
                             child: _ReceiptPanel(
-                                bill: bill, selectedPayment: _selectedPayment)),
+                              bill: bill,
+                              selectedPayment: _selectedPayment,
+                              canPrint: _hasPayment,
+                              onPrint: _printBill,
+                            )),
+                        if (!widget.readOnly &&
+                            !bill.isAppOrder &&
+                            !_isPaymentCompleted) ...[
+                          SizedBox(height: context.h(14)),
+                          _paymentMethodPanel(),
+                        ],
                         SizedBox(height: context.h(14)),
                         _actionButtons(context),
                       ]))
@@ -318,31 +426,19 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
                                         EdgeInsets.only(right: context.w(18)),
                                     child: Column(children: [
                                       _ServiceCustomerPanel(bill: bill),
-                                      SizedBox(height: context.h(14)),
-                                      _PaymentMethodPanel(
-                                          selected: _selectedPayment,
-                                          total: bill.total,
-                                          onSelected: (v) => setState(
-                                              () => _selectedPayment = v)),
-                                      SizedBox(height: context.h(14)),
-                                      _ExtraFeesPanel(
-                                          applyLateNight: _applyLateNightFee,
-                                          applyLongDistance:
-                                              _applyLongDistanceFee,
-                                          lateNightAmount:
-                                              settings.lateNightFee > 0
-                                                  ? settings.lateNightFee
-                                                  : widget.bill.lateNightFee,
-                                          longDistanceAmount:
-                                              settings.longDistanceFee > 0
-                                                  ? settings.longDistanceFee
-                                                  : widget.bill.longDistanceFee,
-                                          enabled: !_isSettling,
-                                          onLateNightChanged: (v) => setState(
-                                              () => _applyLateNightFee = v),
-                                          onLongDistanceChanged: (v) =>
-                                              setState(() =>
-                                                  _applyLongDistanceFee = v)),
+                                      if (widget.order != null) ...[
+                                        SizedBox(height: context.h(14)),
+                                        _orderFlowPanel(context),
+                                      ],
+                                      if (bill.kitchenNotes
+                                              ?.trim()
+                                              .isNotEmpty ==
+                                          true) ...[
+                                        SizedBox(height: context.h(14)),
+                                        _KitchenNotesPanel(
+                                          notes: bill.kitchenNotes!.trim(),
+                                        ),
+                                      ],
                                       SizedBox(height: context.h(14)),
                                       _BillingPanel(bill: bill),
                                     ]))),
@@ -362,9 +458,17 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
                                         children: [
                                           Expanded(
                                               child: _ReceiptPanel(
-                                                  bill: bill,
-                                                  selectedPayment:
-                                                      _selectedPayment)),
+                                            bill: bill,
+                                            selectedPayment: _selectedPayment,
+                                            canPrint: _hasPayment,
+                                            onPrint: _printBill,
+                                          )),
+                                          if (!widget.readOnly &&
+                                              !bill.isAppOrder &&
+                                              !_isPaymentCompleted) ...[
+                                            SizedBox(height: context.h(12)),
+                                            _paymentMethodPanel(),
+                                          ],
                                           SizedBox(height: context.h(12)),
                                           _actionButtons(context),
                                         ]))),
@@ -373,25 +477,51 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
   }
 
   /// Stacked under the receipt (desktop right column / mobile below receipt).
-  Widget _actionButtons(BuildContext context) {
-    final hasPayment =
-        _selectedPayment != null && _selectedPayment!.trim().isNotEmpty;
+  Widget _paymentMethodPanel() => PaymentMethodSelector<String>(
+        selected: _selectedPayment,
+        enabled: !_isSettling,
+        onSelected: (value) => setState(() => _selectedPayment = value),
+        options: const [
+          PaymentMethodOption(
+            value: 'Cash',
+            label: 'Cash',
+            icon: Icons.payments_outlined,
+          ),
+          PaymentMethodOption(
+            value: 'UPI / Card',
+            label: 'UPI / Card',
+            icon: Icons.credit_card_outlined,
+          ),
+        ],
+      );
 
+  Widget _orderFlowPanel(BuildContext context) => _OrderFlowPanel(
+        order: widget.order!,
+        readOnly: widget.readOnly,
+        isAdvancing: _isAdvancingOrder,
+        error: _orderActionError,
+        onAdvance: _advanceOrderStatus,
+        onEdit: widget.onEditOrder,
+        onTerminate: widget.onTerminateOrder,
+      );
+
+  Widget _actionButtons(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      RdxActionButton(
-          label: 'Print bill & receipt',
-          leadingIcon: Icons.print_outlined,
+      if (widget.readOnly)
+        RdxActionButton(
+          key: const ValueKey('open-live-orders'),
+          label: 'Go to Live Orders',
           isPrimary: true,
-          // Print only after a payment method is chosen
-          enabled: !_isSettling && hasPayment,
-          onPressed: _printBill),
-      SizedBox(height: context.h(10)),
-      RdxActionButton(
-          label: _isSettling ? 'Processing…' : 'Mark paid & complete',
-          leadingIcon: Icons.check_circle_outline,
-          isPrimary: true,
-          enabled: !_isSettling && hasPayment,
-          onPressed: _markPaidAndComplete),
+          trailingIcon: Icons.arrow_forward_rounded,
+          onPressed: widget.onReadOnlyAction,
+        )
+      else if (!widget.bill.isAppOrder && !_isPaymentCompleted)
+        RdxActionButton(
+            label: 'Pay',
+            isPrimary: true,
+            isLoading: _isSettling,
+            enabled: !_isSettling && _hasPayment,
+            onPressed: _markPaidAndComplete),
       SizedBox(height: context.h(10)),
       RdxActionButton(
           label: 'Close',
@@ -399,6 +529,310 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
           enabled: !_isSettling,
           onPressed: _close),
     ]);
+  }
+}
+
+class _OrderFlowPanel extends StatelessWidget {
+  const _OrderFlowPanel({
+    required this.order,
+    required this.readOnly,
+    required this.isAdvancing,
+    required this.onAdvance,
+    required this.onEdit,
+    required this.onTerminate,
+    this.error,
+  });
+
+  final OrderModel order;
+  final bool readOnly;
+  final bool isAdvancing;
+  final Future<void> Function() onAdvance;
+  final VoidCallback? onEdit;
+  final VoidCallback? onTerminate;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final nextStatus = order.status.nextStatus;
+    final canEdit = order.orderSource != OrderSource.app &&
+        order.status == OrderStatus.pending &&
+        !order.isPaid;
+    final showDisabledEdit = order.orderSource != OrderSource.app &&
+        order.status != OrderStatus.pending &&
+        order.status != OrderStatus.cancelled &&
+        order.status != OrderStatus.delivered;
+    final canTerminate = order.status != OrderStatus.cancelled &&
+        order.status != OrderStatus.delivered;
+    final canAdvance = !readOnly && nextStatus != null;
+    final actions = <Widget>[
+      if (!readOnly && canTerminate)
+        RdxActionButton(
+          label: 'Terminate',
+          isPrimary: false,
+          compact: true,
+          textColor: AppColors.danger,
+          enabled: !isAdvancing,
+          onPressed: isAdvancing ? null : onTerminate,
+        ),
+      if (!readOnly && (canEdit || showDisabledEdit))
+        RdxActionButton(
+          label: 'Edit',
+          isPrimary: false,
+          compact: true,
+          enabled: canEdit && !isAdvancing,
+          onPressed: canEdit && !isAdvancing ? onEdit : null,
+        ),
+      if (canAdvance)
+        RdxActionButton(
+          label: isAdvancing
+              ? 'Updating…'
+              : switch (order.status) {
+                  OrderStatus.pending => 'Move to preparing',
+                  OrderStatus.preparing => 'Mark ready',
+                  OrderStatus.ready => order.orderSource == OrderSource.app
+                      ? 'Mark delivered'
+                      : 'Mark served',
+                  OrderStatus.delivered => 'Delivered',
+                  OrderStatus.cancelled => 'Cancelled',
+                },
+          trailingIcon: Icons.arrow_forward_outlined,
+          isLoading: isAdvancing,
+          isPrimary: true,
+          compact: true,
+          enabled: !isAdvancing,
+          onPressed: onAdvance,
+        ),
+    ];
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(context.h(14)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(context.h(10)),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.sync_alt_outlined,
+                size: context.h(18),
+                color: AppColors.primary,
+              ),
+              SizedBox(width: context.w(8)),
+              Text(
+                'Order actions',
+                style: AppTextStyles.bodyLargeSemi(context)
+                    .copyWith(color: colors.textPrimary),
+              ),
+            ],
+          ),
+          SizedBox(height: context.h(16)),
+          if (order.status == OrderStatus.cancelled)
+            SizedBox(
+              key: const ValueKey('cancelled-order-status'),
+              width: double.infinity,
+              height: context.h(48),
+              child: Center(
+                child: Text(
+                  'Order cancelled',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.bodyLargeSemi(context)
+                      .copyWith(color: AppColors.danger),
+                ),
+              ),
+            )
+          else
+            _OrderStatusSteps(order: order),
+          if (error != null) ...[
+            SizedBox(height: context.h(10)),
+            Text(
+              error!,
+              style:
+                  AppTextStyles.body(context).copyWith(color: AppColors.danger),
+            ),
+          ],
+          if (actions.isNotEmpty) ...[
+            SizedBox(height: context.h(14)),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final gap = context.w(8).clamp(6.0, 10.0);
+                final buttonWidth =
+                    ((constraints.maxWidth - gap * (actions.length - 1)) /
+                            actions.length)
+                        .clamp(72.0, 140.0)
+                        .toDouble();
+                return Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var index = 0; index < actions.length; index++) ...[
+                        if (index > 0) SizedBox(width: gap),
+                        SizedBox(
+                          width: buttonWidth,
+                          child: actions[index],
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OrderStatusSteps extends StatelessWidget {
+  const _OrderStatusSteps({required this.order});
+
+  final OrderModel order;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    const steps = [
+      OrderStatus.pending,
+      OrderStatus.preparing,
+      OrderStatus.ready,
+      OrderStatus.delivered,
+    ];
+    final currentIndex = steps.indexOf(order.status);
+
+    return Row(
+      children: [
+        for (var index = 0; index < steps.length; index++) ...[
+          Expanded(
+            child: Column(
+              children: [
+                Container(
+                  width: context.h(28),
+                  height: context.h(28),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: index <= currentIndex
+                        ? AppColors.primary
+                        : colors.surfaceVariant,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: index <= currentIndex
+                          ? AppColors.primary
+                          : colors.border,
+                    ),
+                  ),
+                  child: index <= currentIndex
+                      ? Icon(Icons.check,
+                          size: context.h(14), color: AppColors.white)
+                      : Text(
+                          '${index + 1}',
+                          style: AppTextStyles.caption(context).copyWith(
+                            color: colors.textMuted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
+                SizedBox(height: context.h(6)),
+                Text(
+                  _statusLabel(steps[index], order.orderSource),
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.caption(context).copyWith(
+                    color: index <= currentIndex
+                        ? colors.textPrimary
+                        : colors.textMuted,
+                    fontWeight: index == currentIndex
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (index < steps.length - 1)
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: context.h(18)),
+                child: Container(
+                  height: 2,
+                  color:
+                      index < currentIndex ? AppColors.primary : colors.border,
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  String _statusLabel(OrderStatus status, OrderSource source) {
+    if (source == OrderSource.app) {
+      return switch (status) {
+        OrderStatus.pending => 'Live',
+        OrderStatus.preparing => 'Preparing',
+        OrderStatus.ready => 'Out for delivery',
+        OrderStatus.delivered => 'Delivered',
+        OrderStatus.cancelled => 'Cancelled',
+      };
+    }
+
+    return switch (status) {
+      OrderStatus.pending => 'Live',
+      OrderStatus.preparing => 'Preparing',
+      OrderStatus.ready => 'Ready',
+      OrderStatus.delivered => 'Served',
+      OrderStatus.cancelled => 'Cancelled',
+    };
+  }
+}
+
+class _KitchenNotesPanel extends StatelessWidget {
+  const _KitchenNotesPanel({required this.notes});
+
+  final String notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(context.h(14)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(context.h(10)),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.notes_outlined,
+                size: context.h(18),
+                color: AppColors.primary,
+              ),
+              SizedBox(width: context.w(8)),
+              Text(
+                'Kitchen notes',
+                style: AppTextStyles.bodyLargeSemi(context)
+                    .copyWith(color: colors.textPrimary),
+              ),
+            ],
+          ),
+          SizedBox(height: context.h(10)),
+          Text(
+            notes,
+            style: AppTextStyles.body(context)
+                .copyWith(color: colors.textSecondary),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -436,80 +870,42 @@ class _ServiceCustomerPanel extends StatelessWidget {
                     .copyWith(color: colors.textPrimary)),
           ]),
           SizedBox(height: context.h(16)),
-          LayoutBuilder(builder: (context, constraints) {
-            final stack = constraints.maxWidth < 400;
-            final orderIdField = _serviceInfoField(
-                context, colors, 'Order ID', bill.orderNumber);
-            final serviceField = _serviceInfoField(
-                context, colors, 'Service option', bill.orderType);
-            final orderTimeField = _serviceInfoField(context, colors,
-                'Order Time', _formatOrderTime(bill.receiptDateTime));
-            if (stack) {
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    orderIdField,
-                    SizedBox(height: context.h(14)),
-                    serviceField,
-                    SizedBox(height: context.h(14)),
-                    orderTimeField,
-                  ]);
-            }
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: orderIdField),
-              SizedBox(width: context.w(14)),
-              Expanded(child: serviceField),
-              SizedBox(width: context.w(14)),
-              Expanded(child: orderTimeField),
-            ]);
-          }),
-          SizedBox(height: context.h(16)),
-          LayoutBuilder(builder: (context, constraints) {
-            final stack = constraints.maxWidth < 400;
-            final table = _serviceInfoField(
-                context,
-                colors,
-                'Table',
-                hasTable
-                    ? 'Table ${bill.tableNumber!.trim()}'
-                    : 'No table / counter');
-            final customer =
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                  child: _serviceInfoField(
-                      context, colors, 'Customer', customerName)),
-              if (hasPhone) ...[
-                SizedBox(width: context.w(12)),
-                Expanded(
-                    child: _serviceInfoField(context, colors, 'Mobile number',
-                        bill.phoneNumber.trim())),
-              ],
-            ]);
-
-            if (stack) {
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (isDineIn) ...[
-                      table,
-                      SizedBox(height: context.h(14)),
-                    ],
-                    customer,
-                  ]);
-            }
-            if (!isDineIn) return customer;
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: table),
-              SizedBox(width: context.w(14)),
-              Expanded(child: customer),
-            ]);
-          }),
+          _serviceInfoField(context, colors, 'Order ID', bill.orderNumber),
+          SizedBox(height: context.h(14)),
+          _serviceInfoField(context, colors, 'Customer', customerName),
+          if (hasPhone) ...[
+            SizedBox(height: context.h(14)),
+            _serviceInfoField(
+                context, colors, 'Mobile number', bill.phoneNumber.trim()),
+          ],
           if (hasAddress) ...[
             SizedBox(height: context.h(14)),
             _serviceInfoField(context, colors, 'Delivery address',
                 bill.deliveryAddress.trim()),
           ],
+          SizedBox(height: context.h(14)),
+          _serviceInfoField(context, colors, 'Order Time',
+              _formatOrderTime(bill.receiptDateTime)),
+          SizedBox(height: context.h(14)),
+          _serviceInfoField(context, colors, 'Service option',
+              _capitalizeFirst(bill.orderType)),
+          if (isDineIn) ...[
+            SizedBox(height: context.h(14)),
+            _serviceInfoField(
+                context,
+                colors,
+                'Table',
+                hasTable
+                    ? 'Table ${bill.tableNumber!.trim()}'
+                    : 'No table / counter'),
+          ],
         ]));
+  }
+
+  String _capitalizeFirst(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return trimmed;
+    return '${trimmed[0].toUpperCase()}${trimmed.substring(1)}';
   }
 
   Widget _serviceInfoField(
@@ -529,9 +925,12 @@ class _ServiceCustomerPanel extends StatelessWidget {
   String _formatOrderTime(DateTime dateTime) {
     final day = dateTime.day.toString().padLeft(2, '0');
     final year = (dateTime.year % 100).toString().padLeft(2, '0');
-    final hour = dateTime.hour.toString().padLeft(2, '0');
+    final hour = (dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12)
+        .toString()
+        .padLeft(2, '0');
     final minute = dateTime.minute.toString().padLeft(2, '0');
-    return '$day ${_monthName(dateTime.month)} $year · $hour:$minute';
+    final period = dateTime.hour >= 12 ? 'PM' : 'AM';
+    return '$day ${_monthName(dateTime.month)} $year · $hour:$minute $period';
   }
 
   String _monthName(int month) {
@@ -550,223 +949,6 @@ class _ServiceCustomerPanel extends StatelessWidget {
       'Dec',
     ];
     return months[month - 1];
-  }
-}
-
-// =============================================================================
-// PAYMENT METHOD
-// =============================================================================
-
-class _PaymentMethodPanel extends StatelessWidget {
-  final String? selected;
-  final double total;
-  final ValueChanged<String> onSelected;
-
-  const _PaymentMethodPanel({
-    required this.selected,
-    required this.total,
-    required this.onSelected,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-
-    final methods = [
-      _Method(
-          id: 'Cash',
-          title: 'Cash',
-          // subtitle: '',
-          icon: Icons.payments_outlined),
-      _Method(
-          id: 'Card',
-          title: 'Credit / Debit',
-          // subtitle: 'Credit / Debit',
-          icon: Icons.credit_card_outlined),
-      _Method(
-          id: 'UPI',
-          title: 'UPI / QR',
-          // subtitle: 'Instant scan',
-          icon: Icons.qr_code_scanner),
-    ];
-
-    return Container(
-        width: double.infinity,
-        padding: EdgeInsets.all(context.h(14)),
-        decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(context.h(10)),
-            border: Border.all(color: colors.border)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Icons.payment_outlined,
-                size: context.h(18), color: AppColors.primary),
-            SizedBox(width: context.w(8)),
-            Text('Payment method',
-                style: AppTextStyles.bodyLargeSemi(context)
-                    .copyWith(color: colors.textPrimary)),
-          ]),
-          SizedBox(height: context.h(14)),
-          Wrap(spacing: context.w(10), runSpacing: context.h(10), children: [
-            for (final method in methods) _methodTile(context, colors, method),
-          ]),
-        ]));
-  }
-
-  Widget _methodTile(BuildContext context, AppColorScheme colors, _Method m) {
-    final isSelected = selected == m.id;
-
-    return Material(
-        color: isSelected
-            ? AppColors.primary.withValues(alpha: 0.15)
-            : colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        child: InkWell(
-            onTap: () => onSelected(m.id),
-            borderRadius: BorderRadius.circular(context.h(10)),
-            child: Container(
-                padding: EdgeInsets.symmetric(
-                    horizontal: context.w(14), vertical: context.h(12)),
-                decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(context.h(10)),
-                    border: Border.all(
-                        color: isSelected ? AppColors.primary : colors.border)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(m.icon,
-                      size: context.h(18),
-                      color: isSelected
-                          ? AppColors.primary
-                          : colors.textSecondary),
-                  SizedBox(width: context.w(8)),
-                  Text(m.title,
-                      style: AppTextStyles.bodySemi(context).copyWith(
-                          color: isSelected
-                              ? colors.primary
-                              : colors.textSecondary)),
-                ]))));
-  }
-}
-
-class _Method {
-  final String id;
-  final String title;
-  // final String subtitle;
-  final IconData icon;
-
-  const _Method({
-    required this.id,
-    required this.title,
-    // required this.subtitle,
-    required this.icon,
-  });
-}
-
-// =============================================================================
-// EXTRA FEES (per-order toggles at settlement)
-// =============================================================================
-
-/// Staff choose Late Night / Long Distance fees on this bill only.
-/// Amounts come from settings (or from the order if already set).
-class _ExtraFeesPanel extends StatelessWidget {
-  final bool applyLateNight;
-  final bool applyLongDistance;
-  final double lateNightAmount;
-  final double longDistanceAmount;
-  final bool enabled;
-  final ValueChanged<bool> onLateNightChanged;
-  final ValueChanged<bool> onLongDistanceChanged;
-
-  const _ExtraFeesPanel({
-    required this.applyLateNight,
-    required this.applyLongDistance,
-    required this.lateNightAmount,
-    required this.longDistanceAmount,
-    required this.enabled,
-    required this.onLateNightChanged,
-    required this.onLongDistanceChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-
-    return Container(
-        width: double.infinity,
-        padding: EdgeInsets.all(context.h(14)),
-        decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(context.h(10)),
-            border: Border.all(color: colors.border)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Icons.add_circle_outline,
-                size: context.h(18), color: AppColors.primary),
-            SizedBox(width: context.w(8)),
-            Expanded(
-                child: Text('Extra fees for this order',
-                    style: AppTextStyles.bodyLargeSemi(context)
-                        .copyWith(color: colors.textPrimary))),
-          ]),
-          SizedBox(height: context.h(6)),
-          Text(
-              'Turn on only if this order needs the fee. Applied at settlement.',
-              style: AppTextStyles.caption(context)
-                  .copyWith(color: colors.textSecondary)),
-          SizedBox(height: context.h(12)),
-          _feeToggleRow(context, colors,
-              title: 'Late Night Delivery',
-              amount: lateNightAmount,
-              value: applyLateNight,
-              onChanged: enabled ? onLateNightChanged : null),
-          SizedBox(height: context.h(8)),
-          _feeToggleRow(context, colors,
-              title: 'Long Distance Fee',
-              amount: longDistanceAmount,
-              value: applyLongDistance,
-              onChanged: enabled ? onLongDistanceChanged : null),
-        ]));
-  }
-
-  Widget _feeToggleRow(
-    BuildContext context,
-    AppColorScheme colors, {
-    required String title,
-    required double amount,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final amountLabel = amount > 0
-        ? '₹${amount.toStringAsFixed(amount == amount.roundToDouble() ? 0 : 2)}'
-        : 'Not configured';
-
-    return Container(
-        padding: EdgeInsets.symmetric(
-            horizontal: context.w(12), vertical: context.h(10)),
-        decoration: BoxDecoration(
-            color: value
-                ? AppColors.primary.withValues(alpha: 0.08)
-                : colors.surfaceVariant,
-            borderRadius: BorderRadius.circular(context.h(8))),
-        child: Row(children: [
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(title,
-                    style: AppTextStyles.body(context).copyWith(
-                        color: colors.textPrimary,
-                        fontWeight: FontWeight.w600)),
-                SizedBox(height: context.h(2)),
-                Text(amountLabel,
-                    style: AppTextStyles.caption(context).copyWith(
-                        color:
-                            amount > 0 ? AppColors.primary : colors.textMuted)),
-              ])),
-          IgnorePointer(
-              ignoring: onChanged == null,
-              child: RdxToggleButton(
-                  value: value, onChanged: onChanged ?? (_) {})),
-        ]));
   }
 }
 
@@ -845,6 +1027,10 @@ class _BillingPanel extends StatelessWidget {
               colors,
               'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
               bill.taxAmount),
+          if (bill.deliveryFee > 0) ...[
+            SizedBox(height: context.h(6)),
+            _amountRow(context, colors, 'Delivery fee', bill.deliveryFee),
+          ],
           if (bill.lateNightFee > 0) ...[
             SizedBox(height: context.h(6)),
             _amountRow(
@@ -861,16 +1047,36 @@ class _BillingPanel extends StatelessWidget {
               padding: EdgeInsets.symmetric(
                   horizontal: context.w(12), vertical: context.h(12)),
               decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.08),
+                  color: (bill.paymentCompleted
+                          ? AppColors.success
+                          : AppColors.primary)
+                      .withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(context.h(8))),
               child: Row(children: [
-                Text('Total due',
+                if (bill.paymentCompleted) ...[
+                  Icon(
+                    Icons.check_circle,
+                    color: AppColors.success,
+                    size: context.h(18),
+                  ),
+                  SizedBox(width: context.w(8)),
+                  Text(
+                    'Payment completed',
                     style: AppTextStyles.bodyLargeSemi(context)
-                        .copyWith(color: colors.textPrimary)),
+                        .copyWith(color: AppColors.success),
+                  ),
+                ] else
+                  Text(
+                    'Total due',
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary),
+                  ),
                 const Spacer(),
                 Text('₹${bill.total.toStringAsFixed(2)}',
-                    style: AppTextStyles.bodyLargeSemi(context)
-                        .copyWith(color: AppColors.primary)),
+                    style: AppTextStyles.bodyLargeSemi(context).copyWith(
+                        color: bill.paymentCompleted
+                            ? AppColors.success
+                            : AppColors.primary)),
               ])),
         ]));
   }
@@ -896,10 +1102,14 @@ class _BillingPanel extends StatelessWidget {
 class _ReceiptPanel extends StatelessWidget {
   final BillSettlementData bill;
   final String? selectedPayment;
+  final bool canPrint;
+  final VoidCallback onPrint;
 
   const _ReceiptPanel({
     required this.bill,
     required this.selectedPayment,
+    required this.canPrint,
+    required this.onPrint,
   });
 
   @override
@@ -917,9 +1127,20 @@ class _ReceiptPanel extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(
                   context.w(14), context.h(12), context.w(14), context.h(10)),
               child: Row(children: [
-                Text('Receipt',
+                Expanded(
+                  child: Text(
+                    'Receipt',
                     style: AppTextStyles.bodyLargeSemi(context)
-                        .copyWith(color: colors.textPrimary))
+                        .copyWith(color: colors.textPrimary),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Print receipt',
+                  onPressed: canPrint ? onPrint : null,
+                  visualDensity: VisualDensity.compact,
+                  color: colors.warning,
+                  icon: Icon(Icons.print_outlined, size: context.h(20)),
+                ),
               ])),
           Divider(height: 1, color: colors.divider),
           Expanded(
@@ -927,13 +1148,15 @@ class _ReceiptPanel extends StatelessWidget {
                   padding: EdgeInsets.all(context.w(16)),
                   child: Column(children: [
                     // Restaurant header
-                    Container(
-                        width: context.h(44),
-                        height: context.h(44),
-                        decoration: BoxDecoration(
-                            color: colors.textPrimary, shape: BoxShape.circle),
-                        child: Icon(Icons.restaurant,
-                            size: context.h(22), color: colors.surface)),
+                    Image.asset(
+                      'assets/images/logo/rdx_receipt_logo.png',
+                      key: const ValueKey('receipt-logo'),
+                      width: context.w(72),
+                      height: context.h(40),
+                      fit: BoxFit.contain,
+                      color: Colors.black,
+                      colorBlendMode: BlendMode.srcIn,
+                    ),
                     SizedBox(height: context.h(8)),
                     Text(bill.restaurantName,
                         textAlign: TextAlign.center,
@@ -946,8 +1169,8 @@ class _ReceiptPanel extends StatelessWidget {
                     SizedBox(height: context.h(14)),
                     Divider(height: 1, color: colors.border),
                     SizedBox(height: context.h(10)),
-                    _receiptInfoRow(context, colors, 'Order ID',
-                        '#${_shortId(bill.orderNumber)}'),
+                    _receiptInfoRow(
+                        context, colors, 'Order ID', bill.orderNumber),
                     _receiptInfoRow(
                         context,
                         colors,
@@ -958,7 +1181,8 @@ class _ReceiptPanel extends StatelessWidget {
                     if (bill.guestName.trim().isNotEmpty &&
                         bill.guestName.trim().toLowerCase() !=
                             'walk-in customer')
-                      _receiptInfoRow(context, colors, 'Guest', bill.guestName),
+                      _receiptInfoRow(
+                          context, colors, 'Customer Name', bill.guestName),
                     SizedBox(height: context.h(10)),
                     Divider(height: 1, color: colors.border),
                     SizedBox(height: context.h(10)),
@@ -1090,11 +1314,6 @@ class _ReceiptPanel extends StatelessWidget {
           style: AppTextStyles.body(context).copyWith(
               color: colors.textPrimary, fontWeight: FontWeight.w600)),
     ]);
-  }
-
-  String _shortId(String id) {
-    if (id.length <= 8) return id;
-    return id.substring(id.length - 8);
   }
 
   String _formatFullDate(DateTime dt) {

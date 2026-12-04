@@ -18,21 +18,32 @@ class DashboardFunnel extends StatelessWidget {
     final total = stats.funnelTotal;
 
     final stages = [
-      _Stage('Pending', stats.funnelPending, stats.funnelPendingPercent,
+      _Stage(
+          'Pending',
+          stats.funnelPending,
+          stats.funnelPendingPercent,
           stats.funnelFractions['pending'] ?? 0,
-          const Color(0xFFFDE68A)),
-      _Stage('Preparing', stats.funnelPreparing, stats.funnelPreparingPercent,
+          DashboardCardStyle.chartPrimary),
+      _Stage(
+          'Preparing',
+          stats.funnelPreparing,
+          stats.funnelPreparingPercent,
           stats.funnelFractions['preparing'] ?? 0,
-          const Color(0xFFD97706)),
+          DashboardCardStyle.chartSecondary),
       _Stage('Ready', stats.funnelReady, stats.funnelReadyPercent,
-          stats.funnelFractions['ready'] ?? 0,
-          const Color(0xFF86EFAC)),
-      _Stage('Delivered', stats.funnelDelivered, stats.funnelDeliveredPercent,
+          stats.funnelFractions['ready'] ?? 0, DashboardCardStyle.chartPrimary),
+      _Stage(
+          'Delivered',
+          stats.funnelDelivered,
+          stats.funnelDeliveredPercent,
           stats.funnelFractions['delivered'] ?? 0,
-          AppColors.success),
-      _Stage('Cancelled', stats.funnelCancelled, stats.funnelCancelledPercent,
+          DashboardCardStyle.chartSecondary),
+      _Stage(
+          'Cancelled',
+          stats.funnelCancelled,
+          stats.funnelCancelledPercent,
           stats.funnelFractions['cancelled'] ?? 0,
-          AppColors.danger),
+          DashboardCardStyle.chartPrimary),
     ];
     final conversions = [
       stats.preparingFromPendingPercent,
@@ -47,7 +58,7 @@ class DashboardFunnel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (total > 0) _header(context, colors, total),
+          _header(context, total),
           if (total == 0)
             SizedBox(
               height: context.h(300),
@@ -96,7 +107,7 @@ class DashboardFunnel extends StatelessWidget {
     );
   }
 
-  Widget _header(BuildContext context, AppColorScheme colors, int total) {
+  Widget _header(BuildContext context, int total) {
     return Row(
       children: [
         Expanded(
@@ -104,9 +115,11 @@ class DashboardFunnel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Order funnel', style: DashboardCardStyle.title(context)),
-              SizedBox(height: context.h(3)),
-              Text('$total total orders during this period',
-                  style: DashboardCardStyle.description(context)),
+              if (total > 0) ...[
+                SizedBox(height: context.h(3)),
+                Text('$total total orders during this period',
+                    style: DashboardCardStyle.description(context)),
+              ],
             ],
           ),
         ),

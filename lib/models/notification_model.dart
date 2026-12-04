@@ -34,6 +34,7 @@ class NotificationModel {
   final String? deliveryStatus;
   final String? source;
   final List<String> readBy;
+  final DateTime? orderDecisionExpiresAt;
 
   const NotificationModel({
     required this.id,
@@ -51,7 +52,13 @@ class NotificationModel {
     this.deliveryStatus,
     this.source,
     this.readBy = const [],
+    this.orderDecisionExpiresAt,
   });
+
+  static const orderDecisionWindow = Duration(minutes: 5);
+
+  DateTime get orderDecisionDeadline =>
+      orderDecisionExpiresAt ?? createdAt.add(orderDecisionWindow);
 
   factory NotificationModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data();
@@ -89,6 +96,8 @@ class NotificationModel {
       deliveryStatus: json['delivery_status'] as String?,
       source: json['source'] as String?,
       readBy: _parseStringList(json['read_by']),
+      orderDecisionExpiresAt:
+          _parseTimestamp(json['order_decision_expires_at']),
     );
   }
 
@@ -117,6 +126,7 @@ class NotificationModel {
       deliveryStatus: deliveryStatus,
       source: source,
       readBy: [...readBy, uid],
+      orderDecisionExpiresAt: orderDecisionExpiresAt,
     );
   }
 
@@ -137,6 +147,9 @@ class NotificationModel {
       'delivery_status': deliveryStatus,
       'source': source,
       'read_by': readBy,
+      if (orderDecisionExpiresAt != null)
+        'order_decision_expires_at':
+            Timestamp.fromDate(orderDecisionExpiresAt!),
     };
   }
 

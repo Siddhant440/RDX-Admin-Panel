@@ -30,9 +30,6 @@ class OrderActionsNotifier extends StateNotifier<Set<String>> {
 
     final next = _nextStatus(order.status);
     if (next == null) return;
-    if (next == OrderStatus.delivered && !order.isPaid) {
-      throw StateError('Payment must be completed before delivering this order.');
-    }
 
     state = {...state, order.id};
     try {

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/models/order_model.dart';
 import 'package:rdx_admin/screens/order/widgets/live_order_card.dart';
 
@@ -36,7 +39,7 @@ void main() {
                   child: LiveOrderCard(
                     order: order,
                     actionText: 'Start Preparing',
-                    onAdvance: (_) {},
+                    onAdvance: (_) async {},
                     secondaryActionText: 'Pay Now',
                     onSecondaryAction: (_) {},
                   ),
@@ -80,5 +83,59 @@ void main() {
 
     expect(card.bottom - actionRow.bottom, closeTo(topGap.height, 1.5));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('advance action turns grey and shows a loader until complete',
+      (tester) async {
+    final completion = Completer<void>();
+    final order = OrderModel(
+      id: 'order-2',
+      customerName: 'Sid',
+      customerPhone: '',
+      deliveryAddress: '',
+      status: OrderStatus.pending,
+      total: 1,
+      createdAt: DateTime(2026, 11, 30, 11, 49),
+      items: const [],
+      orderType: OrderType.takeaway,
+      paymentStatus: PaymentStatus.unpaid,
+      orderSource: OrderSource.app,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LiveOrderCard(
+            order: order,
+            actionText: 'Start Preparing',
+            onAdvance: (_) => completion.future,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Start Preparing'));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final loadingButton = tester.widget<Container>(
+      find.byKey(const ValueKey('live-order-card-advance-loading')),
+    );
+    expect(
+      (loadingButton.decoration! as BoxDecoration).color,
+      AppColorScheme.light.surfaceVariant,
+    );
+    final hiddenLabel = tester.widget<Opacity>(
+      find.ancestor(
+        of: find.text('Start Preparing'),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(hiddenLabel.opacity, 0);
+
+    completion.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Start Preparing'), findsOneWidget);
   });
 }

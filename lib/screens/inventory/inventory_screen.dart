@@ -34,6 +34,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   final Map<String, TextEditingController> _usePortionControllers = {};
 
   bool _savingStock = false;
+  String? _savingStockActionKey;
 
   @override
   void initState() {
@@ -626,11 +627,21 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ),
               padding: EdgeInsets.zero,
               onPressed: _savingStock ? null : onProcess,
-              icon: Icon(
-                Icons.check_circle_outline,
-                size: context.h(20),
-                color: checkColor,
-              ),
+              icon:
+                  _savingStockActionKey == '${item.id}:${isAdd ? 'add' : 'use'}'
+                      ? SizedBox(
+                          width: context.h(14),
+                          height: context.h(14),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: checkColor,
+                          ),
+                        )
+                      : Icon(
+                          Icons.check_circle_outline,
+                          size: context.h(20),
+                          color: checkColor,
+                        ),
             ),
           ],
         ),
@@ -826,7 +837,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 
   /// Parse whole + portion fields into a positive quantity, or null if empty /
-/// invalid. Shows a snackbar and returns null on validation failure.
+  /// invalid. Shows a snackbar and returns null on validation failure.
   double? _parseStockInput(
     InventoryItemModel item,
     TextEditingController? stockCtrl,
@@ -863,9 +874,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       return null;
     }
 
-    final quantity = item.portionSize > 0
-        ? whole + portions / item.portionSize
-        : whole;
+    final quantity =
+        item.portionSize > 0 ? whole + portions / item.portionSize : whole;
     return quantity > 0 ? quantity : null;
   }
 
@@ -936,7 +946,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       return;
     }
 
-    setState(() => _savingStock = true);
+    setState(() {
+      _savingStock = true;
+      _savingStockActionKey = onlyItemId != null && onlyMode != null
+          ? '$onlyItemId:${onlyMode.name}'
+          : null;
+    });
     try {
       final failures = <String, String>{};
 
@@ -976,7 +991,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _savingStock = false);
+      if (mounted) {
+        setState(() {
+          _savingStock = false;
+          _savingStockActionKey = null;
+        });
+      }
     }
   }
 

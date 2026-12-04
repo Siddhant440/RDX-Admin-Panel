@@ -30,6 +30,26 @@ class OrderService {
   CollectionReference<Map<String, dynamic>> get _ordersCol =>
       _db.collection('orders');
 
+  List<Map<String, dynamic>> _cleanStaffOrderItems(
+    List<Map<String, dynamic>> items,
+  ) {
+    return items.map((item) {
+      final productId =
+          (item['product_id'] ?? item['menu_item_id'] ?? '').toString().trim();
+      if (productId.isEmpty) {
+        throw ArgumentError('Every item must have a product_id');
+      }
+      return {
+        'product_id': productId,
+        'quantity': item['quantity'],
+        'size': item['size'] ?? item['selected_size'],
+        'notes': item['notes'],
+        'spice_level': item['spice_level'] ?? item['spiceLevel'],
+        'add_ons': item['add_ons'] ?? item['addOns'],
+      };
+    }).toList();
+  }
+
   // ===========================================================================
   // CLOUD FUNCTIONS (new secure path)
   // ===========================================================================
@@ -57,21 +77,7 @@ class OrderService {
       throw Exception('Order must contain at least one item.');
     }
 
-    final cleanItems = items.map((item) {
-      final productId =
-          (item['product_id'] ?? item['menu_item_id'] ?? '').toString().trim();
-      if (productId.isEmpty) {
-        throw ArgumentError('Every item must have a product_id');
-      }
-      return {
-        'product_id': productId,
-        'quantity': item['quantity'],
-        'size': item['size'] ?? item['selected_size'],
-        'notes': item['notes'],
-        'spice_level': item['spice_level'] ?? item['spiceLevel'],
-        'add_ons': item['add_ons'] ?? item['addOns'],
-      };
-    }).toList();
+    final cleanItems = _cleanStaffOrderItems(items);
 
     try {
       final result = await _functions.httpsCallable('createStaffOrder').call({
@@ -102,16 +108,70 @@ class OrderService {
     }
   }
 
-  /// Marks an order as paid (cash / upi / card) via Cloud Function.
-  ///
-  /// Optional per-order fee flags let staff apply late-night / long-distance
-  /// charges at settlement time (amounts come from settings/fees on the server).
+  /// Calculates a staff order server-side and starts Razorpay checkout without
+  /// creating an order document. Verification creates the paid order.
+  Future<Map<String, dynamic>> createStaffRazorpayDraft({
+    required List<Map<String, dynamic>> items,
+    required String orderType,
+    String? tableNumber,
+    String customerName = 'Walk-in',
+    String customerPhone = '',
+    String? deliveryAddress,
+    String? couponCode,
+    String? offerId,
+    String? freebieOfferId,
+    String? notes,
+    bool applyLongDistanceFee = false,
+  }) async {
+    if (_auth.currentUser == null) {
+      throw Exception('You must be signed in to create a staff order.');
+    }
+    if (items.isEmpty) {
+      throw Exception('Order must contain at least one item.');
+    }
+
+    try {
+      final result =
+          await _functions.httpsCallable('createStaffRazorpayDraft').call({
+        'items': _cleanStaffOrderItems(items),
+        'order_type': orderType,
+        'table_number': tableNumber,
+        'customer_name':
+            customerName.trim().isEmpty ? 'Walk-in' : customerName.trim(),
+        'customer_phone': customerPhone.trim(),
+        'delivery_address': deliveryAddress?.trim() ?? '',
+        'coupon_code': couponCode?.trim(),
+        'offer_id': offerId?.trim(),
+        'freebie_offer_id': freebieOfferId?.trim(),
+        'payment_intent': true,
+        'notes': notes?.trim(),
+        'apply_long_distance_fee': applyLongDistanceFee,
+      });
+
+      final data = result.data;
+      if (data is! Map) {
+        throw StateError(
+          'The Razorpay draft function returned an invalid response.',
+        );
+      }
+      return Map<String, dynamic>.from(data);
+    } on FirebaseFunctionsException catch (e) {
+      if (e.code == 'not-found') {
+        throw StateError(
+          'Razorpay checkout is not deployed. Deploy the latest Cloud Functions.',
+        );
+      }
+      throw Exception(e.message ?? 'Failed to start Razorpay payment');
+    } catch (e) {
+      throw Exception('Failed to start Razorpay payment: $e');
+    }
+  }
+
+  /// Marks an order as paid by cash, UPI or card via Cloud Function.
   Future<OrderModel> settleOrder({
     required String orderId,
     required String paymentMethod, // cash | upi | card
     String? notes,
-    bool applyLateNightFee = false,
-    bool applyLongDistanceFee = false,
   }) async {
     if (_auth.currentUser == null) {
       throw Exception('You must be signed in to settle an order.');
@@ -127,8 +187,6 @@ class OrderService {
         'order_id': orderId.trim(),
         'payment_method': method,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-        'apply_late_night_fee': applyLateNightFee,
-        'apply_long_distance_fee': applyLongDistanceFee,
       });
 
       final data = result.data;

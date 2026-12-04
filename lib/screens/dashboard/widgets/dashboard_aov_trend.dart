@@ -173,7 +173,7 @@ class DashboardAovTrend extends StatelessWidget {
                                   FlSpot(i.toDouble(), points[i].value),
                               ],
                               isCurved: false,
-                              color: const Color(0xFF334155),
+                              color: DashboardCardStyle.chartSecondary,
                               barWidth: 2,
                               isStrokeCapRound: true,
                               dotData: FlDotData(
@@ -181,16 +181,15 @@ class DashboardAovTrend extends StatelessWidget {
                                 getDotPainter: (s, p, b, i) =>
                                     FlDotCirclePainter(
                                   radius: 3,
-                                  color: DashboardCardStyle
-                                      .averageOrderValueAccent,
+                                  color: DashboardCardStyle.chartPrimary,
                                   strokeWidth: 1,
                                   strokeColor: AppColors.white,
                                 ),
                               ),
                               belowBarData: BarAreaData(
                                 show: true,
-                                color: const Color(0xFF334155)
-                                    .withValues(alpha: 0.08),
+                                color: DashboardCardStyle.chartSecondary
+                                    .withValues(alpha: 0.2),
                               ),
                             ),
                           ],

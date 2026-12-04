@@ -16,6 +16,8 @@ class DashboardCardStyle {
   static const Color salesAccent = AppColors.primary;
   static const Color ordersAccent = AppColors.success;
   static const Color averageOrderValueAccent = AppColors.info;
+  static const Color chartPrimary = AppColors.secondary;
+  static Color get chartSecondary => chartPrimary.withValues(alpha: 0.35);
 
   /// Lighter shadow so cards don't feel heavy stacked in sections.
   static List<BoxShadow> get shadow => [

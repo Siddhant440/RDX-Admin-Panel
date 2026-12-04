@@ -81,6 +81,32 @@ class LiveOrdersProvider extends ChangeNotifier {
 
   OrderModel? orderById(String id) => _ordersById[id];
 
+  List<OrderModel> searchOrders({
+    required String query,
+    required OrderSource source,
+  }) {
+    final normalizedQuery = query.trim().toLowerCase();
+    if (normalizedQuery.isEmpty) return const [];
+
+    final phoneDigits = normalizedQuery.replaceAll(RegExp(r'\D'), '');
+    final isPhoneQuery = RegExp(r'^[+0-9\s().-]+$').hasMatch(normalizedQuery) &&
+        phoneDigits.isNotEmpty;
+
+    return _orders.where((order) {
+      if (order.orderSource != source) return false;
+      if (order.id.toLowerCase().contains(normalizedQuery) ||
+          order.customerName.toLowerCase().contains(normalizedQuery) ||
+          (order.tableNumber?.toLowerCase().contains(normalizedQuery) ??
+              false)) {
+        return true;
+      }
+
+      if (!isPhoneQuery) return false;
+      final orderPhone = order.customerPhone.replaceAll(RegExp(r'\D'), '');
+      return orderPhone.contains(phoneDigits);
+    }).toList();
+  }
+
   List<String> orderIdsFor({
     required List<OrderStatus> statuses,
     required OrderSource source,
@@ -270,11 +296,12 @@ class LiveOrdersProvider extends ChangeNotifier {
   }
 
   /// Marks the order as cancelled. Order is kept (not deleted) for history.
-  Future<void> cancelOrder(OrderModel order) async {
+  Future<void> cancelOrder(OrderModel order, {String? reason}) async {
     if (order.status == OrderStatus.cancelled) return;
     await _service.updateOrderStatus(
       orderId: order.id,
       newStatus: OrderStatus.cancelled,
+      reason: reason,
     );
     applyOrderUpdate(order.copyWith(status: OrderStatus.cancelled));
   }
@@ -283,10 +310,6 @@ class LiveOrdersProvider extends ChangeNotifier {
     final next = order.status.nextStatus;
     if (next == null) {
       throw StateError('Order ${order.id} has no next status.');
-    }
-    if (next == OrderStatus.delivered && !order.isPaid) {
-      throw StateError(
-          'Payment must be completed before delivering this order.');
     }
     _log(
       'Status advance requested (order: ${order.id}, '

@@ -122,7 +122,7 @@ class DashboardCustomerInsights extends StatelessWidget {
             stats.dineInCount,
             stats.dineInPercent,
             stats.orderTypeFractions['dine_in'] ?? 0,
-            AppColors.success,
+            DashboardCardStyle.chartPrimary,
           ),
           SizedBox(height: context.h(8)),
           _miniBar(
@@ -132,7 +132,7 @@ class DashboardCustomerInsights extends StatelessWidget {
             stats.takeawayCount,
             stats.takeawayPercent,
             stats.orderTypeFractions['takeaway'] ?? 0,
-            AppColors.success,
+            DashboardCardStyle.chartSecondary,
           ),
           SizedBox(height: context.h(8)),
           _miniBar(
@@ -142,7 +142,7 @@ class DashboardCustomerInsights extends StatelessWidget {
             stats.deliveryCount,
             stats.deliveryPercent,
             stats.orderTypeFractions['delivery'] ?? 0,
-            AppColors.success,
+            DashboardCardStyle.chartPrimary,
           ),
         ],
       ),

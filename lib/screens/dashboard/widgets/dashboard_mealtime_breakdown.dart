@@ -18,21 +18,41 @@ class DashboardMealtimeBreakdown extends StatelessWidget {
     final total = stats.totalMealtime;
 
     final items = [
-      _Meal('Breakfast', '7:00–11:00', stats.breakfastCount,
+      _Meal(
+          'Breakfast',
+          '7:00–11:00',
+          stats.breakfastCount,
           stats.breakfastPercent,
           stats.mealtimeFractions['breakfast'] ?? 0,
-          const Color(0xFFFDE68A)),
-      _Meal('Lunch', '11:00–16:00', stats.lunchCount, stats.lunchPercent,
-          stats.mealtimeFractions['lunch'] ?? 0, const Color(0xFFD97706)),
-      _Meal('Evening', '16:00–19:00', stats.eveningCount, stats.eveningPercent,
-          stats.mealtimeFractions['evening'] ?? 0, AppColors.primary),
+          DashboardCardStyle.chartPrimary),
       _Meal(
-          'Dinner', '19:00–23:00', stats.dinnerCount, stats.dinnerPercent,
-          stats.mealtimeFractions['dinner'] ?? 0, const Color(0xFF93C5FD)),
-      _Meal('Late night', '23:00–7:00', stats.lateNightCount,
+          'Lunch',
+          '11:00–16:00',
+          stats.lunchCount,
+          stats.lunchPercent,
+          stats.mealtimeFractions['lunch'] ?? 0,
+          DashboardCardStyle.chartSecondary),
+      _Meal(
+          'Evening',
+          '16:00–19:00',
+          stats.eveningCount,
+          stats.eveningPercent,
+          stats.mealtimeFractions['evening'] ?? 0,
+          DashboardCardStyle.chartPrimary),
+      _Meal(
+          'Dinner',
+          '19:00–23:00',
+          stats.dinnerCount,
+          stats.dinnerPercent,
+          stats.mealtimeFractions['dinner'] ?? 0,
+          DashboardCardStyle.chartSecondary),
+      _Meal(
+          'Late night',
+          '23:00–7:00',
+          stats.lateNightCount,
           stats.lateNightPercent,
           stats.mealtimeFractions['late_night'] ?? 0,
-          const Color(0xFF1D4ED8)),
+          DashboardCardStyle.chartPrimary),
     ];
 
     return Container(

@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 
 const CUSTOMER_TOPIC = "all_customers";
 const ADMIN_TOPIC = "all_admins";
+const ORDER_DECISION_WINDOW_MS = 5 * 60 * 1000;
 
 function notificationDocumentId(category, eventId) {
   const hash = crypto.createHash("sha256").update(String(eventId)).digest("hex");
@@ -27,6 +28,9 @@ function buildAdminOrderNotification(orderId, order = {}, createdAt = null) {
       order_total: Number.isFinite(amount) ? amount : null,
       audience: "admin",
       created_at: createdAt,
+      order_decision_expires_at: new Date(
+        Date.now() + ORDER_DECISION_WINDOW_MS
+      ),
       scheduled_at: null,
       sent_at: null,
       recipient_count: 0,
@@ -184,6 +188,7 @@ function createFcmMessage({
 module.exports = {
   CUSTOMER_TOPIC,
   ADMIN_TOPIC,
+  ORDER_DECISION_WINDOW_MS,
   notificationDocumentId,
   buildAdminOrderNotification,
   buildPaymentNotificationCopy,

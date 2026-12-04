@@ -29,9 +29,8 @@ class DashboardSalesChart extends StatelessWidget {
   static DateTime _toIst(DateTime d) =>
       d.toUtc().add(const Duration(hours: 5, minutes: 30));
 
-  // Brand blue palette for this chart.
-  Color get _salesColor => AppColors.secondary;
-  Color get _ordersColor => AppColors.secondary.withValues(alpha: 0.35);
+  Color get _salesColor => DashboardCardStyle.chartPrimary;
+  Color get _ordersColor => DashboardCardStyle.chartSecondary;
 
   @override
   Widget build(BuildContext context) {

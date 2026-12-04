@@ -160,6 +160,170 @@ void main() {
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('filtered status keeps the original board column width',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpLiveOrders(tester, _orders(4));
+
+    final preparingSection = find.byKey(
+      const ValueKey('live-orders-section-PREPARING'),
+    );
+    final originalWidth = tester.getSize(preparingSection).width;
+
+    await tester.tap(find.text('Preparing').first);
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(preparingSection).width, closeTo(originalWidth, 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search matches order ID, customer name, and phone in its state',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final matchingOrder = _order(
+      id: 'ORDER-12345',
+      customerName: 'Mina Search',
+      customerPhone: '+1 (555) 010-2020',
+      status: OrderStatus.pending,
+      tableNumber: 'T-12',
+    );
+    await _pumpLiveOrders(tester, [
+      matchingOrder,
+      _order(
+        id: 'OTHER-PREPARING',
+        customerName: 'Different Customer',
+        customerPhone: '5550103030',
+        status: OrderStatus.preparing,
+      ),
+    ]);
+
+    final searchField = find.descendant(
+      of: find.byKey(const ValueKey('live-orders-search')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(searchField, 'ORDER-12345');
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
+    expect(find.byKey(const ValueKey('OTHER-PREPARING')), findsNothing);
+    for (final section in [
+      'LIVE ORDERS',
+      'PREPARING',
+      'READY',
+      'SERVED',
+      'CANCELLED',
+    ]) {
+      expect(
+          find.byKey(ValueKey('live-orders-section-$section')), findsOneWidget);
+    }
+    expect(find.text('No orders preparing'), findsOneWidget);
+    expect(find.text('No orders ready'), findsOneWidget);
+
+    await tester.enterText(searchField, 'Mina Search');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
+
+    await tester.enterText(searchField, '5550102020');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
+
+    await tester.enterText(searchField, 'T-12');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search for a cancelled order shows only the cancelled state',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpLiveOrders(tester, [
+      _order(
+        id: 'CANCELLED-12345',
+        customerName: 'Cancelled Customer',
+        customerPhone: '5550104040',
+        status: OrderStatus.cancelled,
+      ),
+      _order(
+        id: 'ACTIVE-12345',
+        customerName: 'Active Customer',
+        customerPhone: '5550105050',
+        status: OrderStatus.pending,
+      ),
+    ]);
+
+    final searchField = find.descendant(
+      of: find.byKey(const ValueKey('live-orders-search')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(searchField, 'CANCELLED-12345');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('live-orders-section-CANCELLED')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('CANCELLED-12345')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ACTIVE-12345')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('live-orders-section-LIVE ORDERS')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('live-orders-section-PREPARING')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live POS board includes cancelled orders as a fifth state',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpLiveOrders(tester, [
+      _order(
+        id: 'POS-CANCELLED',
+        customerName: 'Cancelled POS Customer',
+        customerPhone: '',
+        status: OrderStatus.cancelled,
+      ),
+      _order(
+        id: 'POS-LIVE',
+        customerName: 'Live POS Customer',
+        customerPhone: '',
+        status: OrderStatus.pending,
+      ),
+    ]);
+
+    for (final section in [
+      'LIVE ORDERS',
+      'PREPARING',
+      'READY',
+      'SERVED',
+      'CANCELLED',
+    ]) {
+      expect(
+          find.byKey(ValueKey('live-orders-section-$section')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('POS-CANCELLED')), findsOneWidget);
+    expect(find.byKey(const ValueKey('POS-LIVE')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _pumpLiveOrders(
@@ -193,6 +357,27 @@ List<OrderModel> _orders(int count) => [
           paymentStatus: PaymentStatus.unpaid,
         ),
     ];
+
+OrderModel _order({
+  required String id,
+  required String customerName,
+  required String customerPhone,
+  required OrderStatus status,
+  String? tableNumber,
+}) =>
+    OrderModel(
+      id: id,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      deliveryAddress: '',
+      status: status,
+      total: 0,
+      createdAt: DateTime(2026, 12, 1),
+      items: const [],
+      tableNumber: tableNumber,
+      orderSource: OrderSource.staff,
+      paymentStatus: PaymentStatus.unpaid,
+    );
 
 class _FakeOrderService implements OrderService {
   _FakeOrderService(this.orders);

@@ -106,6 +106,7 @@ test("Live POS promotions are not customer-app promotions", () => {
 });
 
 test("admin order notification has a stable ID and correct order details", () => {
+  const start = Date.now();
   const notification = buildAdminOrderNotification("ORD-123", {
     customer_name: "Customer One",
     total: 250,
@@ -122,6 +123,15 @@ test("admin order notification has a stable ID and correct order details", () =>
   assert.equal(notification.data.order_total, 250);
   assert.equal(notification.data.audience, "admin");
   assert.equal(notification.data.delivery_status, "pending");
+  assert.ok(notification.data.order_decision_expires_at instanceof Date);
+  assert.ok(
+    notification.data.order_decision_expires_at.getTime() >=
+      start + 5 * 60 * 1000 - 100
+  );
+  assert.ok(
+    notification.data.order_decision_expires_at.getTime() <=
+      start + 5 * 60 * 1000 + 100
+  );
 });
 
 test("payment notification copy includes the order, method, and amount", () => {

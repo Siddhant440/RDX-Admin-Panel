@@ -17,11 +17,15 @@ import '../../providers/offer_provider.dart';
 import '../../providers/order_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/pos_promotion_rules.dart';
+import '../../services/razorpay_payment_service.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
+import 'widgets/payment_method_selector.dart';
 import 'widgets/order_summary_widgets.dart';
+
+enum _CheckoutPaymentChoice { cash, razorpay, payLater }
 
 class CheckoutScreen extends ConsumerStatefulWidget {
   const CheckoutScreen({super.key});
@@ -44,6 +48,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   late OrderType _orderType;
 
   bool _hydrated = false;
+  _CheckoutPaymentChoice? _paymentChoice;
   String? _selectedFreebieOfferId;
   String? _appliedCouponCode;
   String? _selectedDiscountOfferId;
@@ -221,25 +226,52 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         return;
       }
 
-      final created = await orderService.createStaffOrder(
-        items: cleanItems,
-        orderType: _orderType.name, // dineIn | takeaway | delivery
-        couponCode: _currentlyAppliedCoupon(cart)?.code,
-        offerId: _currentlyAppliedDiscountOffer(cart)?.id,
-        freebieOfferId: _availableFreebies(
-          ref.read(offerProvider).offers,
-        ).any((offer) =>
-                offer.id == _selectedFreebieOfferId &&
-                _canClaimFreebie(offer, cart))
-            ? _selectedFreebieOfferId
-            : null,
-        tableNumber: tableNumber,
-        customerName: guestName,
-        customerPhone: phoneNumber,
-        deliveryAddress: deliveryAddress,
-        notes: orderNotes,
-        // paymentMethod left null → order stays unpaid until settleOrder
-      );
+      final couponCode = _currentlyAppliedCoupon(cart)?.code;
+      final offerId = _currentlyAppliedDiscountOffer(cart)?.id;
+      final freebieOfferId = _availableFreebies(
+        ref.read(offerProvider).offers,
+      ).any((offer) =>
+              offer.id == _selectedFreebieOfferId &&
+              _canClaimFreebie(offer, cart))
+          ? _selectedFreebieOfferId
+          : null;
+      final paymentChoice = _paymentChoice;
+      if (paymentChoice == null) {
+        await _showNotice('Select Cash, UPI / Card, or Pay Later.');
+        return;
+      }
+
+      late final OrderModel created;
+      if (paymentChoice == _CheckoutPaymentChoice.razorpay) {
+        created =
+            await ref.read(razorpayPaymentServiceProvider).payForStaffOrder(
+                  items: cleanItems,
+                  orderType: _orderType.name,
+                  couponCode: couponCode,
+                  offerId: offerId,
+                  freebieOfferId: freebieOfferId,
+                  tableNumber: tableNumber,
+                  customerName: guestName,
+                  customerPhone: phoneNumber,
+                  deliveryAddress: deliveryAddress,
+                  notes: orderNotes,
+                );
+      } else {
+        created = await orderService.createStaffOrder(
+          items: cleanItems,
+          orderType: _orderType.name,
+          couponCode: couponCode,
+          offerId: offerId,
+          freebieOfferId: freebieOfferId,
+          tableNumber: tableNumber,
+          customerName: guestName,
+          customerPhone: phoneNumber,
+          deliveryAddress: deliveryAddress,
+          notes: orderNotes,
+          paymentMethod:
+              paymentChoice == _CheckoutPaymentChoice.cash ? 'cash' : null,
+        );
+      }
 
       controller.state = AsyncData(created.id);
 
@@ -247,6 +279,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
       if (created.id.isEmpty) {
         await _showNotice('Failed to place order. Please try again.');
+        return;
+      }
+
+      if (paymentChoice == _CheckoutPaymentChoice.payLater) {
+        ref.read(cartProvider.notifier).clear();
+        ref.read(checkoutDraftProvider.notifier).clear();
+        await _showNotice('Order placed. Payment is still due.');
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        Navigator.of(context).pop(true);
         return;
       }
 
@@ -293,8 +335,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       final serverSubtotal =
           billItems.fold<double>(0, (sum, b) => sum + b.amount);
 
-      final feeSettings = ref.read(settingsProvider);
-
       // Session complete — clear cart + checkout draft together.
       ref.read(cartProvider.notifier).clear();
       ref.read(checkoutDraftProvider.notifier).clear();
@@ -316,11 +356,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               sequence: null,
               covers: 1,
               items: billItems,
-              paymentMethod: null,
+              paymentMethod: switch (created.paymentMethod) {
+                PaymentMethod.cash => 'Cash',
+                PaymentMethod.online => 'UPI / Card',
+                _ => null,
+              },
               cardLastFour: null,
               subtotal: serverSubtotal,
               // GST is always applied — never gated by orderFeesEnabled.
-              taxPercentage: feeSettings.gstPercent,
+              taxPercentage: created.gstPercent,
+              deliveryFee: created.deliveryFee,
+              totalAmount: created.total,
+              paymentCompleted: created.isPaid,
+              lateNightFee: created.lateNightFee,
+              longDistanceFee: created.longDistanceFee,
               discount: created.couponDiscount,
               discountLabel: _appliedCouponCode ??
                   _selectedDiscountOffer(
@@ -1375,20 +1424,62 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Widget _actionButtons(BuildContext context, bool hasItems, bool placing) {
+    final draft = ref.read(checkoutDraftProvider);
+    final isEditing = draft.editingOrderId?.trim().isNotEmpty ?? false;
+
     return Row(
       children: [
         Expanded(
-          child: RdxActionButton.discard(
-            enabled: !placing,
-            onPressed: () => Navigator.pop(context),
-          ),
-        ),
-        SizedBox(width: context.w(10)),
-        Expanded(
-          child: RdxActionButton.save(
-            isLoading: placing,
-            enabled: hasItems,
-            onPressed: _placeOrder,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!isEditing) ...[
+                PaymentMethodSelector<_CheckoutPaymentChoice>(
+                  selected: _paymentChoice,
+                  enabled: !placing,
+                  onSelected: (choice) =>
+                      setState(() => _paymentChoice = choice),
+                  options: const [
+                    PaymentMethodOption(
+                      value: _CheckoutPaymentChoice.cash,
+                      label: 'Cash',
+                      icon: Icons.payments_outlined,
+                    ),
+                    PaymentMethodOption(
+                      value: _CheckoutPaymentChoice.razorpay,
+                      label: 'UPI / Card',
+                      icon: Icons.credit_card_outlined,
+                    ),
+                    PaymentMethodOption(
+                      value: _CheckoutPaymentChoice.payLater,
+                      label: 'Pay Later',
+                      icon: Icons.schedule_outlined,
+                    ),
+                  ],
+                ),
+                SizedBox(height: context.h(10)),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: RdxActionButton.discard(
+                      enabled: !placing,
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                  SizedBox(width: context.w(10)),
+                  Expanded(
+                    child: RdxActionButton.save(
+                      label: isEditing ? 'Done' : 'Place order',
+                      isLoading: placing,
+                      enabled:
+                          hasItems && (isEditing || _paymentChoice != null),
+                      onPressed: _placeOrder,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ],

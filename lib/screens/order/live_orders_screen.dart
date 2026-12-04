@@ -8,11 +8,13 @@ import 'package:rdx_admin/screens/order/widgets/live_order_card.dart';
 import 'package:rdx_admin/widgets/buttons/stats_collapse_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_category_tabs.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_dropdown.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/rdx_search_bar.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../models/order_model.dart';
 import '../../providers/live_orders_provider.dart';
+import '../../providers/notification_provider.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
@@ -38,6 +40,8 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
   /// Status filter within the selected source. 'All' shows the full board.
   String _selectedStatus = 'All';
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
 
   /// Horizontal scroll for the kanban board (All view).
   final ScrollController _boardScrollController = ScrollController();
@@ -78,6 +82,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     for (final controller in _rowSectionScrollControllers.values) {
       controller.dispose();
     }
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -135,10 +140,8 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   /// Final-stage label for the selected source.
   String get _finalStageLabel => _isLive ? 'Served' : 'Delivered';
 
-  /// Status chips shown beside the source dropdown (no Live/App chips).
+  /// Filters for payment, completed, and cancelled orders.
   List<String> get _statusLabels => [
-        'Preparing',
-        _isLive ? 'Ready' : 'Out for Delivery',
         'Pending Payment',
         _finalStageLabel,
         'Cancelled',
@@ -154,6 +157,10 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   }
 
   void _onStatusSelected(String label) {
+    if (_searchQuery.isNotEmpty) {
+      _searchController.clear();
+      _searchQuery = '';
+    }
     if (_selectedStatus == label) {
       // Tapping the active chip again returns to the full board.
       setState(() => _selectedStatus = 'All');
@@ -162,7 +169,15 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     setState(() => _selectedStatus = label);
   }
 
+  void _onSearchChanged(String query) {
+    setState(() {
+      _searchQuery = query;
+      if (query.trim().isNotEmpty) _selectedStatus = 'All';
+    });
+  }
+
   Future<void> _openPayment(OrderModel order) async {
+    if (order.orderSource == OrderSource.app) return;
     _log('Payment flow opened from live orders (order: ${order.id}).');
     final items = order.items.map((item) {
       final modifiers = <String>[
@@ -195,7 +210,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                 sequence: null,
                 covers: 1,
                 items: items,
-                paymentMethod: null,
+                paymentMethod: order.paymentMethod?.label,
                 cardLastFour: null,
                 subtotal: order.itemTotal > 0
                     ? order.itemTotal
@@ -205,6 +220,9 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                 discountLabel: 'Promotion',
                 // Snapshot from the order only — never live settings.
                 taxPercentage: order.gstPercent,
+                deliveryFee: order.deliveryFee,
+                totalAmount: order.total,
+                paymentCompleted: order.isPaid,
                 lateNightFee: order.lateNightFee,
                 longDistanceFee: order.longDistanceFee,
                 guestName: order.customerName.trim().isNotEmpty
@@ -214,7 +232,8 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                 deliveryAddress: order.deliveryAddress,
                 sendDigitalReceipt: false,
                 invoiceReference: order.id,
-                receiptDateTime: DateTime.now()),
+                receiptDateTime: DateTime.now(),
+                isAppOrder: order.orderSource == OrderSource.app),
             onClose: () => Navigator.of(context).pop(),
             onSettled: ref.read(liveOrdersProvider).applyOrderUpdate)));
   }
@@ -235,6 +254,34 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     }
   }
 
+  Future<void> _acceptAppOrder(OrderModel order) async {
+    try {
+      await ref.read(liveOrdersProvider).advanceStatus(order);
+      ref.read(notificationProvider).resolveIncomingOrder(order.id);
+    } catch (error) {
+      _showOrderActionError('Could not accept this order. $error');
+    }
+  }
+
+  Future<void> _rejectAppOrder(OrderModel order) async {
+    try {
+      await ref
+          .read(liveOrdersProvider)
+          .cancelOrder(order, reason: 'Rejected by restaurant');
+      ref.read(notificationProvider).resolveIncomingOrder(order.id);
+    } catch (error) {
+      _showOrderActionError('Could not reject this order. $error');
+    }
+  }
+
+  void _showOrderActionError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+    ));
+  }
+
   // BUILD
 
   @override
@@ -244,6 +291,14 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
         ref.watch(liveOrdersProvider.select((provider) => provider.isLoading));
     final loadError = ref
         .watch(liveOrdersProvider.select((provider) => provider.errorMessage));
+    final searchMatches = _searchQuery.trim().isEmpty
+        ? const <OrderModel>[]
+        : ref.watch(liveOrdersProvider.select(
+            (provider) => provider.searchOrders(
+              query: _searchQuery,
+              source: _isLive ? OrderSource.staff : OrderSource.app,
+            ),
+          ));
 
     final pagePad = context.defaultScreenPadding();
 
@@ -308,28 +363,52 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
           SliverPersistentHeader(
               pinned: true,
               delegate: _LiveOrdersFiltersHeader(
-                  background: colors.background,
-                  horizontalPad: pagePad.left,
-                  child: Row(
+                background: colors.background,
+                horizontalPad: pagePad.left,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final searchWidth = constraints.maxWidth < 600
+                        ? context.w(150).clamp(130.0, 170.0).toDouble()
+                        : context.w(250).clamp(190.0, 280.0).toDouble();
+                    return Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         SizedBox(
-                            width: context.w(120),
-                            child: RdxDropdown<_BoardSource>(
-                                value: _boardSource,
-                                items: _BoardSource.values,
-                                labelBuilder: (s) =>
-                                    s == _BoardSource.live ? 'Live' : 'App',
-                                onChanged: _onSourceChanged,
-                                isDense: true)),
+                          width: context.w(120),
+                          child: RdxDropdown<_BoardSource>(
+                            value: _boardSource,
+                            items: _BoardSource.values,
+                            labelBuilder: (s) =>
+                                s == _BoardSource.live ? 'Live' : 'App',
+                            onChanged: _onSourceChanged,
+                            isDense: true,
+                          ),
+                        ),
+                        SizedBox(width: context.w(10)),
+                        SizedBox(
+                          width: searchWidth,
+                          child: RdxSearchBar(
+                            key: const ValueKey('live-orders-search'),
+                            controller: _searchController,
+                            hintText: 'Search ID, name or mobile',
+                            height: RdxSearchBar.standardHeight(context),
+                            onChanged: _onSearchChanged,
+                          ),
+                        ),
                         SizedBox(width: context.w(10)),
                         Expanded(
-                            child: RdxCategoryTabs(
-                                labels: _statusLabels,
-                                selectedLabel: _selectedStatus,
-                                onSelected: _onStatusSelected,
-                                expand: false)),
-                      ]))),
+                          child: RdxCategoryTabs(
+                            labels: _statusLabels,
+                            selectedLabel: _selectedStatus,
+                            onSelected: _onStatusSelected,
+                            expand: false,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              )),
 
           if (loadError != null)
             SliverToBoxAdapter(
@@ -360,12 +439,15 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             const SliverFillRemaining(
                 hasScrollBody: false, child: LoadingIndicator())
           else
-            _buildBoardSliver(pagePad),
+            _buildBoardSliver(pagePad, searchMatches: searchMatches),
         ])));
   }
 
-  Widget _buildBoardSliver(EdgeInsets pagePad) {
-    final sections = _buildVisibleSectionsData();
+  Widget _buildBoardSliver(
+    EdgeInsets pagePad, {
+    required List<OrderModel> searchMatches,
+  }) {
+    final sections = _buildVisibleSectionsData(searchMatches: searchMatches);
     if (sections.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
@@ -465,8 +547,12 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   }) {
     final gap = context.w(12).clamp(8.0, 16.0);
     final minColumnWidth = context.w(200).clamp(180.0, 240.0);
+    final isFilteredBoard =
+        _selectedStatus != 'All' || _searchQuery.trim().isNotEmpty;
+    final columnCountForSizing =
+        isFilteredBoard && sections.length == 1 ? 4 : sections.length;
     final equalColumnWidth =
-        (maxWidth - gap * (sections.length - 1)) / sections.length;
+        (maxWidth - gap * (columnCountForSizing - 1)) / columnCountForSizing;
     final columnWidth =
         equalColumnWidth >= minColumnWidth ? equalColumnWidth : minColumnWidth;
 
@@ -544,12 +630,24 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
   Widget _watchSectionOrders(
       _SectionData data, Widget Function(List<String> orderIds) builder) {
+    final searchQuery = _searchQuery.trim();
     return Consumer(builder: (context, ref, _) {
-      final orderIds = ref.watch(liveOrdersProvider.select((provider) =>
-          provider.orderIdsFor(
-              statuses: data.statuses,
-              source: data.source,
-              paymentStatus: data.paymentStatus)));
+      final orderIds = ref.watch(liveOrdersProvider.select((provider) {
+        final orderIds = provider.orderIdsFor(
+          statuses: data.statuses,
+          source: data.source,
+          paymentStatus: data.paymentStatus,
+        );
+        if (searchQuery.isEmpty) return orderIds;
+
+        final matchingOrderIds = provider
+            .searchOrders(query: searchQuery, source: data.source)
+            .map((order) => order.id)
+            .toSet();
+        return orderIds
+            .where((orderId) => matchingOrderIds.contains(orderId))
+            .toList();
+      }));
       return builder(orderIds);
     });
   }
@@ -900,10 +998,10 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   // ---------------------------------------------------------------------------
   //
   // Live board (All):
-  //   LIVE ORDERS | PREPARING | READY | SERVED
+  //   LIVE ORDERS | PREPARING | READY | SERVED | CANCELLED
   //
   // App board (All):
-  //   APP ORDERS | PREPARING | OUT FOR DELIVERY | DELIVERED
+  //   APP ORDERS | PREPARING | OUT FOR DELIVERY | DELIVERED | CANCELLED
   //
   // Pending Payment is filter-only (not a board column).
   //
@@ -912,11 +1010,30 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   //   success = ready / final stage, danger = cancelled.
   // ---------------------------------------------------------------------------
 
-  List<_SectionData> _buildVisibleSectionsData() {
+  List<_SectionData> _buildVisibleSectionsData({
+    required List<OrderModel> searchMatches,
+  }) {
     final sections = <_SectionData>[];
-    final isAll = _selectedStatus == 'All';
+    final isSearching = _searchQuery.trim().isNotEmpty;
+    final isAll = _selectedStatus == 'All' || isSearching;
     final source = _isLive ? OrderSource.staff : OrderSource.app;
     final readyLabel = _isLive ? 'Ready' : 'Out for Delivery';
+
+    if (isSearching &&
+        searchMatches.any((order) => order.status == OrderStatus.cancelled)) {
+      return [
+        _SectionData(
+          title: 'CANCELLED',
+          color: AppColors.danger,
+          statuses: const [OrderStatus.cancelled],
+          source: source,
+          actionText: null,
+          onAdvance: null,
+          emptyIcon: Icons.cancel_outlined,
+          emptyText: 'No cancelled orders',
+        ),
+      ];
+    }
 
     if (_isLive) {
       // ── LIVE (walk-in / staff POS) ────────────────────────────────────
@@ -984,14 +1101,14 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             color: AppColors.success,
             statuses: const [OrderStatus.delivered],
             source: source,
-            paymentStatus: PaymentStatus.paid,
+            paymentStatus: isSearching ? null : PaymentStatus.paid,
             actionText: null,
             onAdvance: null,
             emptyIcon: Icons.room_service_outlined,
             emptyText: 'No served orders'));
       }
 
-      if (_selectedStatus == 'Cancelled') {
+      if (isAll || _selectedStatus == 'Cancelled') {
         sections.add(_SectionData(
             title: 'CANCELLED',
             color: AppColors.danger,
@@ -1011,10 +1128,10 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             color: AppColors.accent,
             statuses: const [OrderStatus.pending],
             source: source,
-            actionText: 'Start Preparing',
-            onAdvance: _advanceOrder,
-            showPayNow: true,
-            onPayNow: _openPayment,
+            actionText: 'Accept',
+            onAdvance: _acceptAppOrder,
+            secondaryActionLabel: 'Reject',
+            onSecondaryAction: _rejectAppOrder,
             emptyIcon: Icons.phone_android_outlined,
             emptyText: 'No orders'));
       }
@@ -1069,14 +1186,14 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             color: AppColors.success,
             statuses: const [OrderStatus.delivered],
             source: source,
-            paymentStatus: PaymentStatus.paid,
+            paymentStatus: isSearching ? null : PaymentStatus.paid,
             actionText: null,
             onAdvance: null,
             emptyIcon: Icons.check_circle_outline,
             emptyText: 'No delivered orders'));
       }
 
-      if (_selectedStatus == 'Cancelled') {
+      if (isAll || _selectedStatus == 'Cancelled') {
         sections.add(_SectionData(
             title: 'CANCELLED',
             color: AppColors.danger,
@@ -1151,7 +1268,7 @@ class _SectionData {
   final OrderSource source;
   final PaymentStatus? paymentStatus;
   final String? actionText;
-  final ValueChanged<OrderModel>? onAdvance;
+  final Future<void> Function(OrderModel)? onAdvance;
   final IconData? emptyIcon;
   final String? emptyText;
 
@@ -1159,6 +1276,8 @@ class _SectionData {
   final bool showPayNow;
   final ValueChanged<OrderModel>? onPayNow;
   final bool hideAdvanceUntilPaid;
+  final String? secondaryActionLabel;
+  final ValueChanged<OrderModel>? onSecondaryAction;
 
   const _SectionData({
     required this.title,
@@ -1174,9 +1293,12 @@ class _SectionData {
     this.showPayNow = false,
     this.onPayNow,
     this.hideAdvanceUntilPaid = false,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
   });
 
   String? actionTextFor(OrderModel order) {
+    if (source == OrderSource.app && actionText == 'Pay Now') return null;
     if (hideAdvanceUntilPaid && order.isUnpaid) return null;
     if (usePerOrderAction) {
       return order.boardAdvanceLabel;
@@ -1185,6 +1307,8 @@ class _SectionData {
   }
 
   String? secondaryActionTextFor(OrderModel order) {
+    if (secondaryActionLabel != null) return secondaryActionLabel;
+    if (source == OrderSource.app) return null;
     if (!showPayNow) return null;
     if (order.status != OrderStatus.delivered && order.isUnpaid) {
       return 'Pay Now';
@@ -1194,7 +1318,7 @@ class _SectionData {
 
   ValueChanged<OrderModel>? secondaryOnAdvanceFor(OrderModel order) {
     if (secondaryActionTextFor(order) == null) return null;
-    return onPayNow;
+    return onSecondaryAction ?? onPayNow;
   }
 }
 

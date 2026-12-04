@@ -3,7 +3,11 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const { requireAdmin } = require("../auth/roles");
-const { ADMIN_TOPIC, createFcmMessage } = require("./notificationPolicy");
+const {
+  ADMIN_TOPIC,
+  ORDER_DECISION_WINDOW_MS,
+  createFcmMessage,
+} = require("./notificationPolicy");
 
 const db = admin.firestore();
 const MAX_DELIVERY_ATTEMPTS = 3;
@@ -164,6 +168,15 @@ async function createAndDeliverNotification({
       source_id: sourceId || null,
       ...(Number.isFinite(Number(orderTotal)) && orderTotal != null
         ? { order_total: Number(orderTotal) }
+        : {}),
+      ...(category === "order" &&
+        audience === "admin" &&
+        title === "New app order"
+        ? {
+            order_decision_expires_at: admin.firestore.Timestamp.fromMillis(
+              Date.now() + ORDER_DECISION_WINDOW_MS
+            ),
+          }
         : {}),
       audience,
       created_at: admin.firestore.FieldValue.serverTimestamp(),

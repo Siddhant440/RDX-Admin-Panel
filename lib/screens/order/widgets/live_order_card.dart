@@ -8,7 +8,7 @@ import 'package:rdx_admin/models/order_model.dart';
 class LiveOrderCard extends StatefulWidget {
   final OrderModel order;
   final String? actionText;
-  final ValueChanged<OrderModel>? onAdvance;
+  final Future<void> Function(OrderModel)? onAdvance;
   final String? secondaryActionText;
   final ValueChanged<OrderModel>? onSecondaryAction;
   final VoidCallback? onTap;
@@ -30,10 +30,11 @@ class LiveOrderCard extends StatefulWidget {
 class _LiveOrderCardState extends State<LiveOrderCard> {
   bool _itemsExpanded = false;
   bool _itemsHovering = false;
+  bool _isAdvancing = false;
 
   OrderModel get order => widget.order;
   String? get actionText => widget.actionText;
-  ValueChanged<OrderModel>? get onAdvance => widget.onAdvance;
+  Future<void> Function(OrderModel)? get onAdvance => widget.onAdvance;
   String? get secondaryActionText => widget.secondaryActionText;
   ValueChanged<OrderModel>? get onSecondaryAction => widget.onSecondaryAction;
   VoidCallback? get onTap => widget.onTap;
@@ -42,10 +43,16 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     if (kDebugMode) debugPrint('[LiveOrderCard] $message');
   }
 
-  void _tapAdvance() {
+  Future<void> _tapAdvance() async {
+    if (_isAdvancing || onAdvance == null) return;
     _log('Status action tapped (order: ${order.id}, action: $actionText, '
         'status: ${order.status.name}, callback: ${onAdvance != null}).');
-    onAdvance?.call(order);
+    setState(() => _isAdvancing = true);
+    try {
+      await onAdvance!(order);
+    } finally {
+      if (mounted) setState(() => _isAdvancing = false);
+    }
   }
 
   void _tapSecondaryAction() {
@@ -315,8 +322,13 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
             primary: false,
             onTap: _tapSecondaryAction),
       if (actionText != null && onAdvance != null)
-        _actionChip(context,
-            label: actionText!, primary: true, onTap: _tapAdvance),
+        _actionChip(
+          context,
+          label: actionText!,
+          primary: true,
+          onTap: _tapAdvance,
+          isLoading: _isAdvancing,
+        ),
     ];
 
     return LayoutBuilder(
@@ -351,32 +363,76 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     required String label,
     required bool primary,
     required VoidCallback onTap,
+    bool isLoading = false,
   }) {
     final colors = AppColors.of(context);
     final horizontalPadding = Responsive.isMobile(context)
         ? context.w(9).clamp(5.0, 9.0)
         : context.w(11).clamp(7.0, 11.0);
+    final backgroundColor = isLoading
+        ? colors.surfaceVariant
+        : primary
+            ? AppColors.primary
+            : colors.surface;
+    final foregroundColor = isLoading
+        ? colors.textMuted
+        : primary
+            ? AppColors.white
+            : AppColors.primary;
+
     return Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(context.h(5)),
         child: InkWell(
             borderRadius: BorderRadius.circular(context.h(5)),
-            onTap: onTap,
+            onTap: isLoading ? null : onTap,
             child: Container(
+                key: isLoading
+                    ? const ValueKey('live-order-card-advance-loading')
+                    : null,
                 height: context.h(28).clamp(24.0, 28.0),
                 padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                    color: primary ? AppColors.primary : colors.surface,
+                    color: backgroundColor,
                     borderRadius: BorderRadius.circular(context.h(5)),
                     border: primary
                         ? null
                         : Border.all(
                             color: AppColors.primary.withValues(alpha: 0.45))),
-                child: Text(label,
-                    style: AppTextStyles.caption(context).copyWith(
-                        color:
-                            primary ? AppColors.white : AppColors.primary)))));
+                child: isLoading
+                    ? Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          ExcludeSemantics(
+                            child: Opacity(
+                              opacity: 0,
+                              child: Text(
+                                label,
+                                style: AppTextStyles.caption(context)
+                                    .copyWith(color: foregroundColor),
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: Center(
+                              child: SizedBox(
+                                width: context.h(14),
+                                height: context.h(14),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        label,
+                        style: AppTextStyles.caption(context)
+                            .copyWith(color: foregroundColor),
+                      ))));
   }
 
   // -------------------------------------------------------------------------
