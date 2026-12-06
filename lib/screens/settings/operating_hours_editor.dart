@@ -9,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../providers/settings_provider.dart';
+import '../../widgets/reusable_widgets/loading_indicator.dart';
 
 class OperatingHoursEditor extends ConsumerStatefulWidget {
   final bool canEdit;
@@ -177,7 +178,9 @@ class _OperatingHoursEditorState extends ConsumerState<OperatingHoursEditor> {
                   SizedBox(
                     width: context.w(14),
                     height: context.h(14),
-                    child: const CircularProgressIndicator(strokeWidth: 2)
+                    child: LoadingIndicator(
+                      size: context.h(14),
+                    )
                   ),
                   SizedBox(width: context.w(8)),
                   Text(

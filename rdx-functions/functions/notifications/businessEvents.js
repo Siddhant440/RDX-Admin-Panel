@@ -162,6 +162,8 @@ exports.notifyAppOrderCreated = functions
       message: notification.data.message,
       category: notification.data.category,
       sourceId: notification.data.source_id,
+      orderTotal: notification.data.order_total,
+      orderDecisionExpiresAt: notification.data.order_decision_expires_at,
       audience: notification.data.audience,
       topic: ADMIN_TOPIC,
     });
@@ -185,7 +187,8 @@ exports.notifyAppOrderStatusChanged = functions
     const copy = buildOrderStatusNotificationCopy(
       after.status,
       orderId,
-      before.status
+      before.status,
+      after
     );
     return publishEvent(
       "order",
@@ -214,6 +217,26 @@ exports.notifyOrderPaymentChanged = functions
     if (beforePaid === afterPaid || !afterPaid) return null;
 
     const orderId = context.params.orderId;
+    if (
+      String(after.order_source || "").trim().toLowerCase() === "app" &&
+      String(after.customer_id || "").trim()
+    ) {
+      const orderNotification = buildAdminOrderNotification(orderId, after);
+      return createAndDeliverNotification({
+        eventId: orderNotification.id,
+        title: orderNotification.data.title,
+        message: orderNotification.data.message,
+        category: orderNotification.data.category,
+        sourceId: orderNotification.data.source_id,
+        orderTotal: orderNotification.data.order_total,
+        orderDecisionExpiresAt:
+          orderNotification.data.order_decision_expires_at,
+        audience: orderNotification.data.audience,
+        topic: ADMIN_TOPIC,
+        updateExisting: true,
+      });
+    }
+
     const copy = buildPaymentNotificationCopy(orderId, after);
     return publishEvent(
       "payment",
@@ -242,6 +265,7 @@ exports.notifyOrderRefundChanged = functions
     const isCancelled =
       String(after.status || "").toLowerCase() === "cancelled";
     if (wasCancelled || !isCancelled) return null;
+    if (String(after.customer_id || "").trim()) return null;
 
     const refundedPoints =
       Math.max(0, Math.floor(Number(after.reward_points_refunded) || 0));

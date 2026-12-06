@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
+import 'package:rdx_admin/core/theme/rdx_picker_theme.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
@@ -250,38 +251,8 @@ class _NotificationResendScreenState
       firstDate: today,
       lastDate: DateTime(now.year + 5),
       builder: (context, child) {
-        final theme = Theme.of(context);
-        final colors = AppColors.of(context);
         return Theme(
-          data: theme.copyWith(
-            colorScheme: theme.colorScheme.copyWith(
-              primary: colors.secondary,
-              onPrimary: AppColors.white,
-              surface: colors.surface,
-              onSurface: colors.textPrimary,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              backgroundColor: colors.surface,
-              surfaceTintColor: Colors.transparent,
-              headerBackgroundColor: colors.secondary,
-              headerForegroundColor: AppColors.white,
-              todayBackgroundColor: WidgetStatePropertyAll(
-                colors.secondary.withValues(alpha: 0.12),
-              ),
-              todayForegroundColor: WidgetStatePropertyAll(colors.secondary),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(context.h(16)),
-              ),
-            ),
-            dialogTheme: DialogThemeData(
-              backgroundColor: colors.surface,
-              surfaceTintColor: Colors.transparent,
-              elevation: 10,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(context.h(16)),
-              ),
-            ),
-          ),
+          data: RdxPickerTheme.apply(context, Theme.of(context)),
           child: child!,
         );
       },
@@ -292,25 +263,8 @@ class _NotificationResendScreenState
       context: context,
       initialTime: TimeOfDay.fromDateTime(original),
       builder: (context, child) {
-        final theme = Theme.of(context);
-        final colors = AppColors.of(context);
         return Theme(
-          data: theme.copyWith(
-            colorScheme: theme.colorScheme.copyWith(
-              primary: colors.secondary,
-              onPrimary: AppColors.white,
-              surface: colors.surface,
-              onSurface: colors.textPrimary,
-            ),
-            dialogTheme: DialogThemeData(
-              backgroundColor: colors.surface,
-              surfaceTintColor: Colors.transparent,
-              elevation: 10,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(context.h(16)),
-              ),
-            ),
-          ),
+          data: RdxPickerTheme.apply(context, Theme.of(context)),
           child: child!,
         );
       },

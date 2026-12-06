@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
+import 'package:rdx_admin/core/theme/rdx_picker_theme.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/formatters.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
@@ -398,7 +399,6 @@ class _RdxDateRangeSelectorState extends State<RdxDateRangeSelector> {
   }) async {
     _isDatePickerOpen = true;
     _overlay?.markNeedsBuild();
-    final colors = AppColors.of(context);
     DateTime? picked;
     try {
       picked = await showDatePicker(
@@ -408,25 +408,8 @@ class _RdxDateRangeSelectorState extends State<RdxDateRangeSelector> {
         lastDate: lastDate,
         initialEntryMode: DatePickerEntryMode.calendarOnly,
         builder: (context, child) {
-          final theme = Theme.of(context);
           return Theme(
-            data: theme.copyWith(
-              colorScheme: theme.colorScheme.copyWith(
-                primary: colors.primary,
-                onPrimary: AppColors.white,
-                surface: colors.surface,
-                onSurface: colors.textPrimary,
-              ),
-              datePickerTheme: DatePickerThemeData(
-                backgroundColor: colors.surface,
-                surfaceTintColor: Colors.transparent,
-                headerBackgroundColor: colors.primary,
-                headerForegroundColor: AppColors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(context.h(16)),
-                ),
-              ),
-            ),
+            data: RdxPickerTheme.apply(context, Theme.of(context)),
             child: child!,
           );
         },

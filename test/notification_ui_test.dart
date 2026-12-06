@@ -12,6 +12,7 @@ import 'package:rdx_admin/screens/notifications/notification_activity_screen.dar
 import 'package:rdx_admin/screens/notifications/notification_screen.dart';
 import 'package:rdx_admin/services/notification_service.dart';
 import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/stat_card.dart';
 
@@ -234,7 +235,13 @@ void main() {
     expect(datePicker, findsOneWidget);
     expect(
       Theme.of(tester.element(datePicker)).colorScheme.primary,
-      AppColors.secondary,
+      AppColors.primary,
+    );
+    expect(
+      Theme.of(tester.element(datePicker))
+          .datePickerTheme
+          .headerBackgroundColor,
+      AppColors.primary,
     );
     await tester.tap(
       find.descendant(of: datePicker, matching: find.text('Cancel')),
@@ -247,7 +254,11 @@ void main() {
     expect(timePicker, findsOneWidget);
     expect(
       Theme.of(tester.element(timePicker)).colorScheme.primary,
-      AppColors.secondary,
+      AppColors.primary,
+    );
+    expect(
+      Theme.of(tester.element(timePicker)).timePickerTheme.dialHandColor,
+      AppColors.primary,
     );
     await tester.tap(
       find.descendant(of: timePicker, matching: find.text('Cancel')),
@@ -606,6 +617,133 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('business activity card menu deletes without confirmation',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = _ActivityNotificationService();
+    final provider = NotificationProvider(service)
+      ..activity = [
+        _activity('new-order', 'New app order', 'order'),
+        _activity('support', 'New support request', 'support'),
+      ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationActivityScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('activity-notification-more-new-order')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(service.deletedActivityCalls, [
+      <String>{'new-order'}
+    ]);
+    expect(provider.activity.map((item) => item.id), ['support']);
+    expect(find.byType(RdxDeleteDialog), findsNothing);
+  });
+
+  testWidgets('business activity section deletion asks for confirmation',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = _ActivityNotificationService();
+    final provider = NotificationProvider(service)
+      ..activity = [
+        _activity('payment', 'Payment received', 'payment'),
+        _activity('refund', 'Refund processed', 'refund'),
+        _activity('support', 'New support request', 'support'),
+      ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationActivityScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('activity-section-more-Payment')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Do you want to clear all the notifications of "Payment"?'),
+      findsOneWidget,
+    );
+    expect(service.deletedActivityCalls, isEmpty);
+
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+
+    expect(
+      service.deletedActivityCalls,
+      [
+        <String>{'payment', 'refund'}
+      ],
+    );
+    expect(service.deletedSectionTitles, ['Payment']);
+    expect(provider.activity.map((item) => item.id), ['support']);
+  });
+
+  testWidgets('delete all business activity asks for confirmation',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = _ActivityNotificationService();
+    final provider = NotificationProvider(service)
+      ..activity = [
+        _activity('new-order', 'New app order', 'order'),
+        _activity('support', 'New support request', 'support'),
+      ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationActivityScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('activity-delete-all')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Do you want to delete all the notifications?'),
+        findsOneWidget);
+    expect(service.deletedActivityCalls, isEmpty);
+
+    await tester.tap(find.text('Delete all'));
+    await tester.pumpAndSettle();
+
+    expect(service.deletedActivityCalls, [null]);
+    expect(provider.activity, isEmpty);
+  });
+
   testWidgets('empty sections match a single notification card in height',
       (tester) async {
     tester.view.physicalSize = const Size(1366, 900);
@@ -843,6 +981,8 @@ NotificationModel _activity(String id, String title, String category) {
 
 class _ActivityNotificationService implements NotificationService {
   Completer<void>? sendBroadcastCompleter;
+  final List<Set<String>?> deletedActivityCalls = [];
+  final List<String?> deletedSectionTitles = [];
 
   @override
   Future<List<NotificationModel>> fetchHistory() async => const [];
@@ -861,6 +1001,15 @@ class _ActivityNotificationService implements NotificationService {
     Iterable<String> notificationIds,
     String uid,
   ) async {}
+
+  @override
+  Future<void> deleteAdminActivity({
+    Iterable<String>? notificationIds,
+    String? sectionTitle,
+  }) async {
+    deletedActivityCalls.add(notificationIds?.toSet());
+    deletedSectionTitles.add(sectionTitle);
+  }
 
   @override
   Future<void> sendBroadcast(NotificationModel notification) async {

@@ -156,40 +156,65 @@ async function createAndDeliverNotification({
   category,
   sourceId,
   orderTotal,
+  orderDecisionExpiresAt,
   audience = "allApp",
   topic,
+  updateExisting = false,
 }) {
   const notificationRef = db.collection("notifications").doc(eventId);
-  try {
-    await notificationRef.create({
-      title,
-      message,
-      category,
-      source_id: sourceId || null,
-      ...(Number.isFinite(Number(orderTotal)) && orderTotal != null
-        ? { order_total: Number(orderTotal) }
-        : {}),
-      ...(category === "order" &&
-        audience === "admin" &&
-        title === "New app order"
-        ? {
-            order_decision_expires_at: admin.firestore.Timestamp.fromMillis(
-              Date.now() + ORDER_DECISION_WINDOW_MS
-            ),
-          }
-        : {}),
-      audience,
-      created_at: admin.firestore.FieldValue.serverTimestamp(),
-      scheduled_at: null,
-      sent_at: null,
-      recipient_count: 0,
-      scheduled: false,
-      delivery_status: "pending",
-      delivery_attempts: 0,
-      source: "automatic",
+  const notificationData = {
+    title,
+    message,
+    category,
+    source_id: sourceId || null,
+    ...(Number.isFinite(Number(orderTotal)) && orderTotal != null
+      ? { order_total: Number(orderTotal) }
+      : {}),
+    ...(category === "order" &&
+      audience === "admin" &&
+      title === "New app order"
+      ? {
+          order_decision_expires_at: orderDecisionExpiresAt
+            ? admin.firestore.Timestamp.fromDate(orderDecisionExpiresAt)
+            : admin.firestore.Timestamp.fromMillis(
+                Date.now() + ORDER_DECISION_WINDOW_MS
+              ),
+        }
+      : {}),
+    audience,
+    created_at: admin.firestore.FieldValue.serverTimestamp(),
+    scheduled_at: null,
+    sent_at: null,
+    recipient_count: 0,
+    scheduled: false,
+    delivery_status: "pending",
+    delivery_attempts: 0,
+    source: "automatic",
+  };
+
+  if (updateExisting) {
+    await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(notificationRef);
+      if (snapshot.exists) {
+        transaction.update(notificationRef, {
+          title,
+          message,
+          category,
+          source_id: sourceId || null,
+          ...(Number.isFinite(Number(orderTotal)) && orderTotal != null
+            ? { order_total: Number(orderTotal) }
+            : {}),
+        });
+      } else {
+        transaction.create(notificationRef, notificationData);
+      }
     });
-  } catch (error) {
-    if (!alreadyExists(error)) throw error;
+  } else {
+    try {
+      await notificationRef.create(notificationData);
+    } catch (error) {
+      if (!alreadyExists(error)) throw error;
+    }
   }
 
   await deliverNotification(notificationRef, topic);

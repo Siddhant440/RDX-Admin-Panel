@@ -492,6 +492,7 @@ class OrderModel {
 
   final PaymentMethod? paymentMethod;
   final PaymentStatus paymentStatus;
+  final String? cancelledBy;
 
   /// Whether this order was placed by restaurant staff (POS) or by a
   /// customer through the app. See [OrderSource].
@@ -522,6 +523,7 @@ class OrderModel {
     this.tableNumber,
     this.paymentMethod,
     this.paymentStatus = PaymentStatus.unpaid,
+    this.cancelledBy,
     this.orderSource = OrderSource.staff,
   });
 
@@ -535,6 +537,16 @@ class OrderModel {
 
   bool get isUnpaid {
     return paymentStatus == PaymentStatus.unpaid;
+  }
+
+  String get cancellationStatusMessage {
+    final actor = cancelledBy?.trim();
+    final customer = customerId?.trim();
+    if (actor == null || actor.isEmpty) return 'Order cancelled';
+    if (customer != null && customer.isNotEmpty && actor == customer) {
+      return 'Order has been cancelled by the user.';
+    }
+    return 'You have terminated this order.';
   }
 
   /// True when this order needs a courier / out-for-delivery step.
@@ -592,6 +604,7 @@ class OrderModel {
     List<OrderItemModel>? items,
     PaymentMethod? paymentMethod,
     PaymentStatus? paymentStatus,
+    String? cancelledBy,
     OrderSource? orderSource,
 
     // Allows paymentMethod to actually be cleared.
@@ -623,6 +636,7 @@ class OrderModel {
       paymentMethod:
           clearPaymentMethod ? null : paymentMethod ?? this.paymentMethod,
       paymentStatus: paymentStatus ?? this.paymentStatus,
+      cancelledBy: cancelledBy ?? this.cancelledBy,
       orderSource: orderSource ?? this.orderSource,
     );
   }
@@ -696,6 +710,7 @@ class OrderModel {
       paymentStatus: PaymentStatusX.fromString(
         json['payment_status']?.toString(),
       ),
+      cancelledBy: _parseNullableString(json['cancelled_by']),
       orderSource: OrderSourceX.fromString(
         json['order_source']?.toString(),
       ),
@@ -737,6 +752,7 @@ class OrderModel {
       'table_number': tableNumber,
       'payment_method': paymentMethod?.name,
       'payment_status': paymentStatus.name,
+      if (cancelledBy != null) 'cancelled_by': cancelledBy,
       'order_source': orderSource.name,
       'updated_at': FieldValue.serverTimestamp(),
     };

@@ -26,6 +26,19 @@ void main() {
       orderDecisionExpiresAt: DateTime.now().add(const Duration(minutes: 5)),
     );
     provider.incomingActivity.add(notification);
+    provider.incomingOrders['order-1'] = OrderModel(
+      id: 'order-1',
+      customerName: 'Alex Morgan',
+      customerPhone: '+1 555 0100',
+      deliveryAddress: '12 Market Street',
+      status: OrderStatus.pending,
+      total: 25,
+      createdAt: DateTime.now(),
+      items: const [
+        OrderItemModel(name: 'Chicken Burger', quantity: 2, price: 12.5),
+      ],
+      orderSource: OrderSource.app,
+    );
 
     await tester.pumpWidget(
       ProviderScope(
@@ -43,8 +56,19 @@ void main() {
 
     expect(find.text('Accept'), findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
+    expect(find.text('Alex Morgan'), findsOneWidget);
+    expect(find.text('+1 555 0100'), findsOneWidget);
+    expect(find.text('12 Market Street'), findsOneWidget);
+    expect(find.text('2 x Chicken Burger'), findsOneWidget);
     expect(find.byTooltip('Dismiss notification'), findsNothing);
-    expect(find.text('5:00'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            RegExp(r'^(5:00|4:5[0-9])$').hasMatch(widget.data ?? ''),
+      ),
+      findsOneWidget,
+    );
     expect(
       find.byKey(const ValueKey('new-order-modal-barrier')),
       findsOneWidget,
@@ -164,7 +188,7 @@ void main() {
   });
 
   testWidgets(
-    'keeps an app-order alert until a decision and stops ringing after three minutes',
+    'rings until the five-minute order decision deadline',
     (tester) async {
       final notificationService = _FakeNotificationService();
       final orderService = _FakeOrderService();
@@ -173,8 +197,8 @@ void main() {
       final provider = NotificationProvider(
         notificationService,
         orderServiceFactory: () => orderService,
-        playSound: () async => soundPlays++,
-        stopSound: () async => soundStops++,
+        playOrderAlert: () async => soundPlays++,
+        stopOrderAlert: () async => soundStops++,
       );
       final notification = NotificationModel(
         id: 'notification-1',
@@ -200,27 +224,145 @@ void main() {
       provider.watchAdminActivity('admin-1');
       notificationService.activity.add(const []);
       notificationService.activity.add([notification]);
+      await tester.pump();
+
+      expect(soundPlays, 1);
+
+      final paidNotification = NotificationModel(
+        id: notification.id,
+        title: notification.title,
+        message: 'Payment received via Online (UPI/Card).',
+        audience: notification.audience,
+        createdAt: notification.createdAt,
+        category: notification.category,
+        sourceId: notification.sourceId,
+        orderDecisionExpiresAt: notification.orderDecisionDeadline,
+      );
+      notificationService.activity.add([paidNotification]);
+      await tester.pump();
+      expect(
+          provider.incomingActivity.single.message, paidNotification.message);
+
       orderService.orders.add(pendingOrder);
       await tester.pump();
 
-      expect(provider.incomingActivity, contains(notification));
-      expect(soundPlays, 1);
+      expect(provider.incomingActivity, contains(paidNotification));
+      expect(provider.incomingOrders['order-1'], pendingOrder);
 
-      await tester.pump(const Duration(minutes: 3));
-      expect(provider.incomingActivity, contains(notification));
-      expect(soundStops, greaterThan(0));
+      await tester.pump(const Duration(minutes: 4, seconds: 59));
+      expect(provider.incomingActivity, contains(paidNotification));
+      expect(soundStops, 0);
 
-      orderService.orders.add(
-        pendingOrder.copyWith(status: OrderStatus.preparing),
-      );
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(provider.incomingActivity, isEmpty);
+      expect(soundStops, 1);
 
       provider.dispose();
       await notificationService.activity.close();
       await orderService.orders.close();
     },
   );
+
+  testWidgets('retries order ringtone playback once after startup failure',
+      (tester) async {
+    final notificationService = _FakeNotificationService();
+    final orderService = _FakeOrderService();
+    var playAttempts = 0;
+    var reportedErrors = 0;
+    final previousErrorHandler = FlutterError.onError;
+    FlutterError.onError = (_) => reportedErrors++;
+    final provider = NotificationProvider(
+      notificationService,
+      orderServiceFactory: () => orderService,
+      playOrderAlert: () async {
+        playAttempts++;
+        if (playAttempts == 1) throw StateError('Audio startup failed.');
+      },
+      stopOrderAlert: () async {},
+    );
+
+    try {
+      provider.watchAdminActivity('admin-1');
+      notificationService.activity.add(const []);
+      notificationService.activity.add([
+        NotificationModel(
+          id: 'notification-retry',
+          title: 'New app order',
+          message: 'A new order was placed.',
+          audience: NotificationAudience.admin,
+          createdAt: DateTime.now(),
+          category: 'order',
+          sourceId: 'order-retry',
+        ),
+      ]);
+      await tester.pump();
+
+      expect(playAttempts, 1);
+      expect(reportedErrors, 1);
+
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(playAttempts, 2);
+    } finally {
+      provider.dispose();
+      await notificationService.activity.close();
+      await orderService.orders.close();
+      FlutterError.onError = previousErrorHandler;
+    }
+  });
+
+  testWidgets('stops ringing when the order is accepted or rejected',
+      (tester) async {
+    for (final resolvedStatus in [
+      OrderStatus.preparing,
+      OrderStatus.cancelled,
+    ]) {
+      final notificationService = _FakeNotificationService();
+      final orderService = _FakeOrderService();
+      var soundStops = 0;
+      final provider = NotificationProvider(
+        notificationService,
+        orderServiceFactory: () => orderService,
+        playOrderAlert: () async {},
+        stopOrderAlert: () async => soundStops++,
+      );
+      final notification = NotificationModel(
+        id: 'notification-${resolvedStatus.name}',
+        title: 'New app order',
+        message: 'A new order was placed.',
+        audience: NotificationAudience.admin,
+        createdAt: DateTime.now(),
+        category: 'order',
+        sourceId: 'order-${resolvedStatus.name}',
+      );
+      final pendingOrder = OrderModel(
+        id: notification.sourceId!,
+        customerName: 'Customer',
+        customerPhone: '',
+        deliveryAddress: '',
+        status: OrderStatus.pending,
+        total: 10,
+        createdAt: DateTime.now(),
+        items: const [],
+        orderSource: OrderSource.app,
+      );
+
+      provider.watchAdminActivity('admin-1');
+      notificationService.activity.add(const []);
+      notificationService.activity.add([notification]);
+      orderService.orders.add(pendingOrder);
+      await tester.pump();
+
+      orderService.orders.add(pendingOrder.copyWith(status: resolvedStatus));
+      await tester.pump();
+
+      expect(provider.incomingActivity, isEmpty);
+      expect(soundStops, 1);
+
+      provider.dispose();
+      await notificationService.activity.close();
+      await orderService.orders.close();
+    }
+  });
 }
 
 class _FakeNotificationService implements NotificationService {

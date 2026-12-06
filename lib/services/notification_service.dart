@@ -70,6 +70,84 @@ class NotificationService {
     await batch.commit();
   }
 
+  Future<void> deleteAdminActivity({
+    Iterable<String>? notificationIds,
+    String? sectionTitle,
+  }) async {
+    if (sectionTitle != null) {
+      final snapshot = await _adminActivityQuery().get();
+      final refs = snapshot.docs
+          .where(
+            (doc) => _matchesActivitySection(
+              NotificationModel.fromFirestore(doc),
+              sectionTitle,
+            ),
+          )
+          .map((doc) => doc.reference)
+          .toList(growable: false);
+      for (var start = 0; start < refs.length; start += 450) {
+        final batch = _db.batch();
+        for (final ref in refs.skip(start).take(450)) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+      return;
+    }
+
+    if (notificationIds != null) {
+      final refs = notificationIds.toSet().map(_col.doc).toList();
+      for (var start = 0; start < refs.length; start += 450) {
+        final batch = _db.batch();
+        for (final ref in refs.skip(start).take(450)) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+      return;
+    }
+
+    while (true) {
+      final snapshot = await _adminActivityQuery().limit(450).get();
+      if (snapshot.docs.isEmpty) return;
+
+      final batch = _db.batch();
+      for (final doc in snapshot.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  bool _matchesActivitySection(
+    NotificationModel notification,
+    String sectionTitle,
+  ) {
+    switch (sectionTitle) {
+      case 'New Orders':
+        return notification.category == 'order' && _isNewOrder(notification);
+      case 'Order Status':
+        return notification.category == 'order' && !_isNewOrder(notification);
+      case 'Payment':
+        return notification.category == 'payment' ||
+            notification.category == 'refund';
+      case 'Support':
+        return notification.category == 'support';
+      default:
+        return false;
+    }
+  }
+
+  bool _isNewOrder(NotificationModel notification) {
+    final title = notification.title.toLowerCase();
+    final message = notification.message.toLowerCase();
+    return title.contains('new app order') ||
+        title.contains('new order') ||
+        title.contains('order placed') ||
+        title.contains('order received') ||
+        message.contains('placed order');
+  }
+
   Future<void> sendBroadcast(
     NotificationModel notification,
   ) async {
@@ -121,6 +199,7 @@ class NotificationService {
         'scheduled': true,
         'delivery_status': 'scheduled',
         'delivery_attempts': 0,
+        'updated_at': FieldValue.serverTimestamp(),
         'delivery_started_at': FieldValue.delete(),
         'delivery_error': FieldValue.delete(),
       });

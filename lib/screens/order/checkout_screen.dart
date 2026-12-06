@@ -17,6 +17,7 @@ import '../../providers/offer_provider.dart';
 import '../../providers/order_providers.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/pos_promotion_rules.dart';
+import '../../services/razorpay_checkout_result.dart';
 import '../../services/razorpay_payment_service.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
@@ -385,6 +386,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           ),
         ),
       );
+    } on RazorpayPaymentCancelledException {
+      controller.reset();
     } catch (e) {
       controller.state = AsyncError(e, StackTrace.current);
       if (!mounted) return;

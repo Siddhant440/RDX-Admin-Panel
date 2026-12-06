@@ -26,6 +26,7 @@ import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_multi_select_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
 import '../../widgets/buttons/rdx_toggle_button.dart';
+import '../../widgets/reusable_widgets/loading_indicator.dart';
 
 /// Sentinel value placed as the first entry in the category dropdown.
 /// Selecting it opens [CreateCategoryDialog] instead of setting a category.
@@ -1013,7 +1014,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
           ),
           Expanded(
             child: _loading && _editing
-                ? const Center(child: CircularProgressIndicator())
+                ? const LoadingIndicator()
                 : Form(
                     key: _formKey,
                     child: LayoutBuilder(

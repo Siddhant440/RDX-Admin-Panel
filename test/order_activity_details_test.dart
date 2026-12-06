@@ -126,6 +126,8 @@ void main() {
       items: const [
         OrderItemModel(name: 'Test dish', quantity: 1, price: 250),
       ],
+      customerId: 'customer-1',
+      cancelledBy: 'admin-1',
       orderType: OrderType.takeaway,
     );
 
@@ -148,15 +150,51 @@ void main() {
 
     final statusArea = find.byKey(const ValueKey('cancelled-order-status'));
     expect(statusArea, findsOneWidget);
-    expect(find.text('Order cancelled'), findsOneWidget);
+    expect(find.text('You have terminated this order.'), findsOneWidget);
     expect(
-      tester.getCenter(find.text('Order cancelled')).dx,
+      tester.getCenter(find.text('You have terminated this order.')).dx,
       closeTo(tester.getCenter(statusArea).dx, 0.1),
     );
     expect(find.text('Preparing'), findsNothing);
     expect(find.text('Ready'), findsNothing);
     expect(find.text('Served'), findsNothing);
     expect(find.text('Terminate'), findsNothing);
+  });
+
+  testWidgets('cancelled app orders identify when the user cancelled them',
+      (tester) async {
+    final order = OrderModel.fromJson({
+      'id': 'user-cancelled-order-1',
+      'customer_name': 'Cancelled Customer',
+      'status': 'cancelled',
+      'total': 250,
+      'items': [
+        {'name': 'Test dish', 'quantity': 1, 'price': 250},
+      ],
+      'customer_id': 'customer-1',
+      'cancelled_by': 'customer-1',
+      'order_type': 'takeaway',
+      'order_source': 'app',
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          orderDetailProvider(order.id).overrideWith(
+            (ref) => Stream<OrderModel?>.value(order),
+          ),
+        ],
+        child: DefaultAssetBundle(
+          bundle: _ReceiptLogoAssetBundle(),
+          child: MaterialApp(
+            home: OrderDetailsScreen(orderId: order.id),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order has been cancelled by the user.'), findsOneWidget);
   });
 
   testWidgets('order activity opens read-only details with live orders link',

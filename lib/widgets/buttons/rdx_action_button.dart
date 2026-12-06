@@ -4,6 +4,7 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
+import '../reusable_widgets/loading_indicator.dart';
 
 /// Single form action button for Save / Discard footers.
 ///
@@ -179,13 +180,8 @@ class RdxActionButton extends StatelessWidget {
               ],
             ],
           );
-    final loadingIndicator = SizedBox(
-      height: context.h(18).clamp(14.0, 18.0),
-      width: context.h(18).clamp(14.0, 18.0),
-      child: CircularProgressIndicator(
-        strokeWidth: 2,
-        color: resolvedTextColor,
-      ),
+    final loadingIndicator = LoadingIndicator(
+      size: context.h(18).clamp(14.0, 18.0),
     );
     final child = isLoading
         ? preserveWidthWhenLoading

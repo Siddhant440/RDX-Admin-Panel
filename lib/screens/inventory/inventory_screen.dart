@@ -291,7 +291,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     List<InventoryItemModel> items,
   ) {
     if (items.isEmpty && provider.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingIndicator();
     }
     if (items.isEmpty) {
       return Center(
@@ -629,13 +629,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               onPressed: _savingStock ? null : onProcess,
               icon:
                   _savingStockActionKey == '${item.id}:${isAdd ? 'add' : 'use'}'
-                      ? SizedBox(
-                          width: context.h(14),
-                          height: context.h(14),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: checkColor,
-                          ),
+                      ? LoadingIndicator(
+                          size: context.h(14),
                         )
                       : Icon(
                           Icons.check_circle_outline,
@@ -816,13 +811,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 if (provider.hasMore) ...[
                   SizedBox(width: context.w(8)),
                   provider.isLoadingMore
-                      ? SizedBox(
-                          width: context.h(18),
-                          height: context.h(18),
-                          child: const CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
-                        )
+                      ? const LoadingIndicator(size: 18)
                       : TextButton(
                           onPressed: provider.loadMore,
                           child: const Text('Load more'),

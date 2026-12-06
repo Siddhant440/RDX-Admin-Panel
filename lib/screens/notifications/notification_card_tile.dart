@@ -10,6 +10,7 @@ class NotificationCardTile extends StatelessWidget {
     required this.notification,
     required this.onTap,
     this.showStatus = false,
+    this.showScheduleAudit = false,
     this.keyPrefix = 'notification',
     super.key,
   });
@@ -17,6 +18,7 @@ class NotificationCardTile extends StatelessWidget {
   final NotificationModel notification;
   final VoidCallback onTap;
   final bool showStatus;
+  final bool showScheduleAudit;
   final String keyPrefix;
 
   @override
@@ -75,32 +77,74 @@ class NotificationCardTile extends StatelessWidget {
                     .copyWith(color: colors.textSecondary),
               ),
               SizedBox(height: context.h(14)),
-              Row(
-                children: [
-                  Icon(
-                    isSent
-                        ? Icons.check_circle_outline
-                        : Icons.schedule_outlined,
-                    size: context.h(15),
-                    color: isSent ? AppColors.success : AppColors.secondary,
-                  ),
-                  SizedBox(width: context.w(6)),
-                  Expanded(
-                    child: Text(
-                      '${MaterialLocalizations.of(context).formatFullDate(date)} · '
-                      '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
-                      style: AppTextStyles.bodySmall(context)
-                          .copyWith(color: colors.textMuted),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              _timestampRow(
+                context,
+                key: '$keyPrefix-scheduled-at-${notification.id}',
+                label: isSent ? 'Sent at' : 'Scheduled for',
+                date: date,
+                icon: isSent
+                    ? Icons.check_circle_outline
+                    : Icons.schedule_outlined,
+                iconColor: isSent ? AppColors.success : AppColors.secondary,
+                showLabel: showScheduleAudit,
+              ),
+              if (showScheduleAudit) ...[
+                SizedBox(height: context.h(6)),
+                _timestampRow(
+                  context,
+                  key: '$keyPrefix-created-at-${notification.id}',
+                  label: 'Created at',
+                  date: notification.createdAt,
+                  icon: Icons.add_circle_outline,
+                  iconColor: colors.textMuted,
+                ),
+                if (notification.updatedAt != null) ...[
+                  SizedBox(height: context.h(6)),
+                  _timestampRow(
+                    context,
+                    key: '$keyPrefix-updated-at-${notification.id}',
+                    label: 'Last updated / rescheduled at',
+                    date: notification.updatedAt!,
+                    icon: Icons.update_outlined,
+                    iconColor: colors.textMuted,
                   ),
                 ],
-              ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _timestampRow(
+    BuildContext context, {
+    required String key,
+    required String label,
+    required DateTime date,
+    required IconData icon,
+    required Color iconColor,
+    bool showLabel = true,
+  }) {
+    final localizations = MaterialLocalizations.of(context);
+    final timestamp = '${localizations.formatFullDate(date)} · '
+        '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
+
+    return Row(
+      key: ValueKey(key),
+      children: [
+        Icon(icon, size: context.h(15), color: iconColor),
+        SizedBox(width: context.w(6)),
+        Expanded(
+          child: Text(
+            showLabel ? '$label: $timestamp' : timestamp,
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: AppColors.of(context).textMuted),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 

@@ -11,25 +11,58 @@ function notificationDocumentId(category, eventId) {
   return `auto_${category}_${hash}`;
 }
 
+function formatOrderAmount(order = {}) {
+  const amount = Number(order.total);
+  return Number.isFinite(amount) && amount > 0
+    ? `Rs. ${amount.toFixed(2)}`
+    : "";
+}
+
+function paymentMethodLabel(value) {
+  switch (String(value || "").trim().toLowerCase()) {
+    case "cash":
+      return "Cash";
+    case "card":
+      return "Card";
+    case "upi":
+      return "UPI";
+    case "online":
+      return "Online (UPI/Card)";
+    case "split":
+      return "Split";
+    default:
+      return "";
+  }
+}
+
 function buildAdminOrderNotification(orderId, order = {}, createdAt = null) {
   const name = String(order.customer_name || "").trim() || "A customer";
   const amount = Number(order.total);
-  const amountText = Number.isFinite(amount) && amount > 0
-    ? ` Total: Rs. ${amount.toFixed(2)}.`
+  const formattedAmount = formatOrderAmount(order);
+  const orderCreatedAt = toDate(createdAt || order.created_at) || new Date();
+  const amountText = formattedAmount
+    ? ` Total: ${formattedAmount}.`
     : "";
+  const paid = String(order.payment_status || "").trim().toLowerCase() === "paid";
+  const paymentMethod = paymentMethodLabel(order.payment_method);
+  const paymentText = paymentMethod
+    ? ` ${paid ? "Payment received" : "Payment pending"} via ${paymentMethod}.`
+    : paid
+      ? " Payment received."
+      : "";
 
   return {
     id: notificationDocumentId("order_admin", orderId),
     data: {
       title: "New app order",
-      message: `${name} placed order #${orderId}.${amountText}`,
+      message: `${name} placed order #${orderId}.${amountText}${paymentText}`,
       category: "order",
       source_id: orderId,
       order_total: Number.isFinite(amount) ? amount : null,
       audience: "admin",
-      created_at: createdAt,
+      created_at: createdAt || order.created_at || null,
       order_decision_expires_at: new Date(
-        Date.now() + ORDER_DECISION_WINDOW_MS
+        orderCreatedAt.getTime() + ORDER_DECISION_WINDOW_MS
       ),
       scheduled_at: null,
       sent_at: null,
@@ -63,7 +96,12 @@ function statusLabel(status) {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function buildOrderStatusNotificationCopy(status, orderId, previousStatus) {
+function buildOrderStatusNotificationCopy(
+  status,
+  orderId,
+  previousStatus,
+  order = {}
+) {
   const value = String(status || "").trim().toLowerCase();
   const label = statusLabel(value);
   const customerCopy = {
@@ -97,12 +135,43 @@ function buildOrderStatusNotificationCopy(status, orderId, previousStatus) {
   const adminMessage = previousLabel
     ? `Order #${orderId} moved from ${previousLabel} to ${label}.`
     : `Order #${orderId} is now ${label}.`;
+  const paymentMethod = String(order.payment_method || "").trim().toLowerCase();
+  const isPrepaidOrder =
+    value === "cancelled" &&
+    String(order.payment_status || "").trim().toLowerCase() === "paid" &&
+    ["online", "upi", "card"].includes(paymentMethod);
+  const refundAmount = formatOrderAmount(order);
+  const refundCustomerMessage = isPrepaidOrder
+    ? `Your online payment${refundAmount ? ` of ${refundAmount}` : ""} is eligible for a refund. Processing time depends on your payment provider.`
+    : "";
+  const refundAdminMessage = isPrepaidOrder
+    ? `Online payment${refundAmount ? ` of ${refundAmount}` : ""} is eligible for refund processing.`
+    : "";
+  const refundedPoints =
+    value === "cancelled"
+      ? Math.max(0, Math.floor(Number(order.reward_points_refunded) || 0))
+      : 0;
+  const rewardCustomerMessage = refundedPoints > 0
+    ? `${refundedPoints} reward points have been returned to your account.`
+    : "";
+  const rewardAdminMessage = refundedPoints > 0
+    ? `${refundedPoints} reward points were returned.`
+    : "";
 
   return {
-    customer: customerCopy,
+    customer: {
+      ...customerCopy,
+      message: [
+        customerCopy.message,
+        refundCustomerMessage,
+        rewardCustomerMessage,
+      ].filter(Boolean).join(" "),
+    },
     admin: {
       title: "Order status updated",
-      message: adminMessage,
+      message: [adminMessage, refundAdminMessage, rewardAdminMessage]
+        .filter(Boolean)
+        .join(" "),
     },
   };
 }

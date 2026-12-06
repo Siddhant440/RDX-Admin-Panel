@@ -21,6 +21,16 @@ class RdxCategoryTabs extends StatefulWidget {
     this.expand = true,
   });
 
+  static double chipHeight(BuildContext context) {
+    final style = AppTextStyles.bodySemi(context);
+    final textHeight =
+        (style.fontSize ?? context.h(13.5)) * (style.height ?? 1);
+    return textHeight.ceilToDouble() + context.h(18) + 2;
+  }
+
+  static double compactControlHeight(BuildContext context) =>
+      chipHeight(context) + context.h(1);
+
   @override
   State<RdxCategoryTabs> createState() => _RdxCategoryTabsState();
 }

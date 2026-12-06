@@ -7,6 +7,7 @@ import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 
 import '../../providers/auth_provider.dart';
 
@@ -248,12 +249,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               if (loadingProgress == null) return child;
               return Container(
                 color: const Color(0xFF0F0F0F),
-                child: const Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.primary,
-                    strokeWidth: 2,
-                  ),
-                ),
+                child: const LoadingIndicator(size: 24),
               );
             },
           ),

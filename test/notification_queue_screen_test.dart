@@ -191,9 +191,17 @@ void main() {
 
     expect(service.notifications.single.title, 'Updated scheduled title');
     expect(service.notifications.single.message, 'Updated scheduled message');
+    expect(service.notifications.single.updatedAt, isNotNull);
     expect(
       service.notifications.single.scheduledAt!.isAfter(DateTime.now()),
       isTrue,
+    );
+    expect(find.textContaining('Scheduled for:'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('queued-notification-updated-at-queued-1'),
+      ),
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });
@@ -281,6 +289,12 @@ class _QueueNotificationService implements NotificationService {
   ) async {}
 
   @override
+  Future<void> deleteAdminActivity({
+    Iterable<String>? notificationIds,
+    String? sectionTitle,
+  }) async {}
+
+  @override
   Future<void> sendBroadcast(NotificationModel notification) async {}
 
   @override
@@ -306,6 +320,7 @@ class _QueueNotificationService implements NotificationService {
       message: message.trim(),
       audience: current.audience,
       createdAt: current.createdAt,
+      updatedAt: DateTime.now(),
       scheduledAt: scheduledAt,
       recipientCount: current.recipientCount,
       scheduled: true,

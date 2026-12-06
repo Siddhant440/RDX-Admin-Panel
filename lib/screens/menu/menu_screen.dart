@@ -15,6 +15,7 @@ import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
 import '../../widgets/buttons/stats_collapse_button.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
+import '../../widgets/reusable_widgets/rdx_category_tabs.dart';
 import '../../widgets/reusable_widgets/rdx_search_bar.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
 
@@ -479,6 +480,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
 
   Widget _buildFiltersRow(MenuProvider provider, AppColorScheme colors) {
     final searchHeight = RdxSearchBar.standardHeight(context);
+    final filterHeight = RdxCategoryTabs.compactControlHeight(context);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -491,7 +493,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           ),
         ),
         SizedBox(width: context.w(10)),
-        _filterButton(colors, provider, height: searchHeight),
+        _filterButton(colors, provider, height: filterHeight),
       ],
     );
   }

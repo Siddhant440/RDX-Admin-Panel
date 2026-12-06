@@ -12,6 +12,7 @@ import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/dialogs/rdx_delete_dialog.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
+import '../../widgets/reusable_widgets/loading_indicator.dart';
 import 'add_material_screen.dart';
 
 class InventoryItemDetailScreen extends ConsumerStatefulWidget {
@@ -208,7 +209,7 @@ class _InventoryItemDetailScreenState
     if (_historyLoading && _stockHistory.isEmpty) {
       return _stockHistorySection(
         context,
-        const Center(child: CircularProgressIndicator()),
+        const LoadingIndicator(),
         expandChild: true,
       );
     }
@@ -342,7 +343,11 @@ class _InventoryItemDetailScreenState
               ),
             ),
           ),
-          if (_historyLoadingMore) const LinearProgressIndicator(),
+          if (_historyLoadingMore)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: LoadingIndicator(size: 20),
+            ),
           if (_stockHistory.isNotEmpty && _historyCursor == null)
             Padding(
               padding: EdgeInsets.only(top: context.h(8)),

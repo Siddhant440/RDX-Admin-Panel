@@ -711,7 +711,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
               ),
             ),
 
-            // ── Pinned: Search + status tabs + channel dropdown ───────
+            // ── Pinned: channel dropdown + search + status tabs ──────
             SliverPersistentHeader(
               pinned: true,
               delegate: _CouponsFiltersHeader(
@@ -719,40 +719,14 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                 horizontalPad: pagePad.left,
                 child: Row(
                   children: [
-                    // Status tabs (left)
-                    RdxCategoryTabs(
-                      expand: false,
-                      labels: const ['Active', 'Inactive'],
-                      allLabel: 'All',
-                      selectedLabel: _selectedStatusLabel(
-                        couponState.statusFilter ?? offerState.statusFilter,
-                      ),
-                      onSelected: (label) {
-                        final status = _statusForLabel(label);
-                        ref.read(couponProvider).setStatusFilter(status);
-                        ref.read(offerProvider).setStatusFilter(status);
-                      },
-                    ),
-                    SizedBox(width: context.w(12)),
-
-                    // Search bar (middle – takes remaining space)
-                    Expanded(
-                      child: RdxSearchBar(
-                        height: RdxSearchBar.standardHeight(context),
-                        hintText: 'Search coupons & offers',
-                        controller: _searchController,
-                        onChanged: (v) => setState(() => _query = v),
-                      ),
-                    ),
-                    SizedBox(width: context.w(12)),
-
+                    // Channel dropdown (left)
                     SizedBox(
                       width: context.w(130),
-                      height: RdxSearchBar.standardHeight(context),
+                      height: RdxCategoryTabs.compactControlHeight(context),
                       child: RdxDropdown<String>(
                         items: const ['all', 'app', 'pos'],
                         value: _audienceFilter?.name ?? 'all',
-                        height: RdxSearchBar.standardHeight(context),
+                        height: RdxCategoryTabs.compactControlHeight(context),
                         labelBuilder: (value) => switch (value) {
                           'app' => 'User App',
                           'pos' => 'Live POS',
@@ -767,6 +741,33 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                         },
                         isDense: true,
                       ),
+                    ),
+                    SizedBox(width: context.w(12)),
+
+                    // Search bar (middle – takes remaining space)
+                    Expanded(
+                      child: RdxSearchBar(
+                        height: RdxSearchBar.standardHeight(context),
+                        hintText: 'Search coupons & offers',
+                        controller: _searchController,
+                        onChanged: (v) => setState(() => _query = v),
+                      ),
+                    ),
+                    SizedBox(width: context.w(12)),
+
+                    // Status tabs (right)
+                    RdxCategoryTabs(
+                      expand: false,
+                      labels: const ['Active', 'Inactive'],
+                      allLabel: 'All',
+                      selectedLabel: _selectedStatusLabel(
+                        couponState.statusFilter ?? offerState.statusFilter,
+                      ),
+                      onSelected: (label) {
+                        final status = _statusForLabel(label);
+                        ref.read(couponProvider).setStatusFilter(status);
+                        ref.read(offerProvider).setStatusFilter(status);
+                      },
                     ),
                   ],
                 ),

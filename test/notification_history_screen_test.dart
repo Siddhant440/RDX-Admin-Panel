@@ -516,6 +516,12 @@ class _HistoryNotificationService implements NotificationService {
   ) async {}
 
   @override
+  Future<void> deleteAdminActivity({
+    Iterable<String>? notificationIds,
+    String? sectionTitle,
+  }) async {}
+
+  @override
   Future<void> sendBroadcast(NotificationModel notification) async {
     notifications.add(notification);
   }

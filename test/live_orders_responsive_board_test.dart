@@ -121,6 +121,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('narrow search and source switch fit responsively',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpLiveOrders(tester, _orders(1));
+
+    expect(
+      tester.getSize(find.byKey(const ValueKey('live-orders-search'))).width,
+      greaterThan(130),
+    );
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('live-orders-source-switch')))
+          .width,
+      lessThan(150),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('wide live-order sections keep vertically scrolling columns',
       (tester) async {
     tester.view.physicalSize = const Size(1366, 900);
@@ -158,6 +180,39 @@ void main() {
 
     expect(scrollable.position.axis, Axis.vertical);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'desktop search fills the space before right-aligned status chips',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpLiveOrders(tester, _orders(1));
+
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('live-orders-source-switch')))
+          .width,
+      greaterThan(150),
+    );
+    expect(
+        tester.getSize(find.byKey(const ValueKey('live-orders-search'))).width,
+        greaterThan(340));
+    expect(
+      tester
+          .getRect(
+            find.ancestor(
+              of: find.text('Cancelled').first,
+              matching: find.byType(InkWell),
+            ),
+          )
+          .right,
+      closeTo(1366 - 32, 1),
+    );
     expect(tester.takeException(), isNull);
   });
 

@@ -63,6 +63,7 @@ class _NotificationQueueScreenState
                           itemBuilder: (context, index) => NotificationCardTile(
                             notification: notifications[index],
                             keyPrefix: 'queued-notification',
+                            showScheduleAudit: true,
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) =>

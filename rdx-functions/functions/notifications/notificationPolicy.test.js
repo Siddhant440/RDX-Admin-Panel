@@ -110,13 +110,15 @@ test("admin order notification has a stable ID and correct order details", () =>
   const notification = buildAdminOrderNotification("ORD-123", {
     customer_name: "Customer One",
     total: 250,
+    payment_method: "online",
+    payment_status: "paid",
   });
 
   assert.equal(notification.id, notificationDocumentId("order_admin", "ORD-123"));
   assert.equal(notification.data.title, "New app order");
   assert.equal(
     notification.data.message,
-    "Customer One placed order #ORD-123. Total: Rs. 250.00."
+    "Customer One placed order #ORD-123. Total: Rs. 250.00. Payment received via Online (UPI/Card)."
   );
   assert.equal(notification.data.category, "order");
   assert.equal(notification.data.source_id, "ORD-123");
@@ -131,6 +133,20 @@ test("admin order notification has a stable ID and correct order details", () =>
   assert.ok(
     notification.data.order_decision_expires_at.getTime() <=
       start + 5 * 60 * 1000 + 100
+  );
+});
+
+test("admin order notification includes pending payment method and amount", () => {
+  const notification = buildAdminOrderNotification("ORD-124", {
+    customer_name: "Customer Two",
+    total: 90,
+    payment_method: "cash",
+    payment_status: "unpaid",
+  });
+
+  assert.equal(
+    notification.data.message,
+    "Customer Two placed order #ORD-124. Total: Rs. 90.00. Payment pending via Cash."
   );
 });
 
@@ -175,6 +191,35 @@ test("order status notification copy is audience-specific", () => {
       .includes("ORD-123"),
     false
   );
+});
+
+test("cancelled prepaid orders include refund details in the cancellation copy", () => {
+  const copy = buildOrderStatusNotificationCopy(
+    "cancelled",
+    "ORD-123",
+    "pending",
+    {
+      payment_method: "upi",
+      payment_status: "paid",
+      total: 250,
+      reward_points_refunded: 5,
+    }
+  );
+
+  assert.equal(copy.customer.title, "Order cancelled");
+  assert.match(copy.customer.message, /online payment of Rs\. 250\.00/);
+  assert.match(copy.customer.message, /eligible for a refund/);
+  assert.match(copy.customer.message, /5 reward points/);
+  assert.match(copy.admin.message, /eligible for refund processing/);
+  assert.match(copy.admin.message, /5 reward points were returned/);
+
+  const unpaid = buildOrderStatusNotificationCopy(
+    "cancelled",
+    "ORD-124",
+    "pending",
+    { payment_method: "online", payment_status: "unpaid", total: 90 }
+  );
+  assert.doesNotMatch(unpaid.customer.message, /refund/);
 });
 
 test("admin order status changes do not route notifications back to admin", () => {

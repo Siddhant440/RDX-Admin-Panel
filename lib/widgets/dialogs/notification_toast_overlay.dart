@@ -10,6 +10,7 @@ import 'package:rdx_admin/providers/auth_provider.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/providers/order_providers.dart';
 import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 
 class NotificationToastOverlay extends ConsumerWidget {
   const NotificationToastOverlay({
@@ -255,13 +256,17 @@ class _IncomingNotificationToastState
   Widget _orderActionProgressIcon(BuildContext context) => SizedBox(
         width: context.h(16),
         height: context.h(16),
-        child: const CircularProgressIndicator(strokeWidth: 2),
+        child: LoadingIndicator(size: context.h(16)),
       );
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final notification = widget.notification;
+    final notificationState = ref.watch(notificationProvider);
+    final order = _requiresOrderDecision
+        ? notificationState.incomingOrders[notification.sourceId!]
+        : null;
 
     return MouseRegion(
       key: _requiresOrderDecision
@@ -394,6 +399,16 @@ class _IncomingNotificationToastState
                   style: AppTextStyles.body(context)
                       .copyWith(color: colors.textSecondary),
                 ),
+                if (_requiresOrderDecision) ...[
+                  SizedBox(height: context.h(10)),
+                  _orderDetails(
+                    context,
+                    order,
+                    borderColor: colors.border,
+                    textMuted: colors.textMuted,
+                    textPrimary: colors.textPrimary,
+                  ),
+                ],
                 SizedBox(height: context.h(9)),
                 if (_requiresOrderDecision) ...[
                   if (_orderActionError != null) ...[
@@ -475,6 +490,94 @@ class _IncomingNotificationToastState
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _orderDetails(
+    BuildContext context,
+    OrderModel? order, {
+    required Color borderColor,
+    required Color textMuted,
+    required Color textPrimary,
+  }) {
+    final labelStyle = AppTextStyles.caption(context).copyWith(
+      color: textMuted,
+      fontWeight: FontWeight.w600,
+    );
+    final valueStyle = AppTextStyles.body(context).copyWith(
+      color: textPrimary,
+    );
+
+    if (order == null) {
+      return Text(
+        'Loading order details...',
+        style: AppTextStyles.caption(context).copyWith(
+          color: textMuted,
+        ),
+      );
+    }
+
+    Widget detailRow(String label, String value, {int maxLines = 1}) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: context.h(4)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: context.w(66),
+              child: Text('$label:', style: labelStyle),
+            ),
+            Expanded(
+              child: Text(
+                value.isEmpty ? 'Not available' : value,
+                maxLines: maxLines,
+                overflow: TextOverflow.ellipsis,
+                style: valueStyle,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: EdgeInsets.all(context.w(10)),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(context.h(10)),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          detailRow('Customer', order.customerName.trim()),
+          detailRow('Mobile', order.customerPhone.trim()),
+          detailRow('Address', order.deliveryAddress.trim(), maxLines: 3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: context.w(66),
+                child: Text('Items:', style: labelStyle),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: order.items.isEmpty
+                      ? [Text('No items listed', style: valueStyle)]
+                      : [
+                          for (final item in order.items)
+                            Text(
+                              '${item.quantity} x ${item.name}',
+                              style: valueStyle,
+                            ),
+                        ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

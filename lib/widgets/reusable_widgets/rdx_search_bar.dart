@@ -3,14 +3,13 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
+import 'rdx_category_tabs.dart';
 import 'rdx_text_field.dart';
 
 /// Shared search field used across Inventory, Menu, Coupons, and elsewhere.
 ///
-/// Visually identical to [RdxTextField]: same height, same padding, same
-/// radius, same border, same fill behaviour (grey when idle, white when
-/// focused / has text), same font size and same text/hint placement.
-/// The only differences are the leading search icon and the clear button.
+/// Uses one compact, shared height across all search bars, with the same radius,
+/// border, fill behaviour, and text styling as the form fields.
 class RdxSearchBar extends StatefulWidget {
   final String hintText;
   final TextEditingController? controller;
@@ -22,7 +21,7 @@ class RdxSearchBar extends StatefulWidget {
 
   final double? width;
 
-  /// Optional override. Defaults to [RdxTextField.singleLineHeight].
+  /// Optional override. Defaults to [standardHeight].
   final double? height;
 
   final EdgeInsetsGeometry? margin;
@@ -57,9 +56,9 @@ class RdxSearchBar extends StatefulWidget {
 
   final bool showClearButton;
 
-  /// Canonical height — exactly the same as a single-line [RdxTextField].
+  /// Shared compact search height, slightly taller than category filter chips.
   static double standardHeight(BuildContext context) =>
-      RdxTextField.singleLineHeight(context);
+      RdxCategoryTabs.chipHeight(context) + context.h(2);
 
   const RdxSearchBar({
     super.key,
@@ -235,7 +234,7 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
     final radius = BorderRadius.circular(
       widget.borderRadius ?? context.h(8).clamp(6.0, 8.0),
     );
-    final fieldHeight = widget.height ?? RdxTextField.singleLineHeight(context);
+    final fieldHeight = widget.height ?? RdxSearchBar.standardHeight(context);
 
     // ---- Same text styles as RdxTextField ---------------------------------
     final textStyle = widget.textStyle ??

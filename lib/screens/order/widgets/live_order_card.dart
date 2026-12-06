@@ -4,6 +4,7 @@ import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/models/order_model.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 
 class LiveOrderCard extends StatefulWidget {
   final OrderModel order;
@@ -416,13 +417,8 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
                           ),
                           Positioned.fill(
                             child: Center(
-                              child: SizedBox(
-                                width: context.h(14),
-                                height: context.h(14),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: colors.textMuted,
-                                ),
+                              child: LoadingIndicator(
+                                size: context.h(14),
                               ),
                             ),
                           ),

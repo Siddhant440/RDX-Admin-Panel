@@ -7,7 +7,6 @@ import 'package:rdx_admin/screens/order/bill_settlement_screen.dart';
 import 'package:rdx_admin/screens/order/widgets/live_order_card.dart';
 import 'package:rdx_admin/widgets/buttons/stats_collapse_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_category_tabs.dart';
-import 'package:rdx_admin/widgets/reusable_widgets/rdx_dropdown.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_search_bar.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_colors.dart';
@@ -20,7 +19,7 @@ import '../../widgets/reusable_widgets/loading_indicator.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
 import 'create_order_screen.dart';
 
-/// Board source selected via the Live / App dropdown.
+/// Board source selected via the Live / App switch.
 enum _BoardSource { live, app }
 
 class LiveOrdersScreen extends ConsumerStatefulWidget {
@@ -147,8 +146,8 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
         'Cancelled',
       ];
 
-  void _onSourceChanged(_BoardSource? source) {
-    if (source == null || source == _boardSource) return;
+  void _onSourceChanged(_BoardSource source) {
+    if (source == _boardSource) return;
     setState(() {
       _boardSource = source;
       // Reset filter when switching source so board shows full columns.
@@ -367,43 +366,65 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                 horizontalPad: pagePad.left,
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final searchWidth = constraints.maxWidth < 600
-                        ? context.w(150).clamp(130.0, 170.0).toDouble()
-                        : context.w(250).clamp(190.0, 280.0).toDouble();
+                    final isNarrow = constraints.maxWidth < 600;
+                    final searchBarHeight =
+                        RdxSearchBar.standardHeight(context);
+                    final sourceWidth = (constraints.maxWidth * 0.25)
+                        .clamp(88.0, 175.0)
+                        .toDouble();
+                    final desiredSearchWidth =
+                        context.w(190).clamp(155.0, 200.0).toDouble();
+                    final minStatusWidth =
+                        context.w(100).clamp(55.0, 100.0).toDouble();
+                    final maxNarrowSearchWidth = constraints.maxWidth -
+                        sourceWidth -
+                        context.w(20) -
+                        minStatusWidth;
+                    final searchWidth =
+                        maxNarrowSearchWidth < desiredSearchWidth
+                            ? maxNarrowSearchWidth
+                            : desiredSearchWidth;
+                    final searchBar = RdxSearchBar(
+                      key: const ValueKey('live-orders-search'),
+                      controller: _searchController,
+                      hintText: 'Search ID, name or mobile',
+                      height: searchBarHeight,
+                      onChanged: _onSearchChanged,
+                    );
+                    final sourceSwitch = _BoardSourceSwitch(
+                      key: const ValueKey('live-orders-source-switch'),
+                      width: sourceWidth,
+                      height: RdxCategoryTabs.compactControlHeight(context),
+                      value: _boardSource,
+                      onChanged: _onSourceChanged,
+                    );
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        SizedBox(
-                          width: context.w(120),
-                          child: RdxDropdown<_BoardSource>(
-                            value: _boardSource,
-                            items: _BoardSource.values,
-                            labelBuilder: (s) =>
-                                s == _BoardSource.live ? 'Live' : 'App',
-                            onChanged: _onSourceChanged,
-                            isDense: true,
-                          ),
+                        Padding(
+                          padding: EdgeInsets.only(bottom: context.h(1)),
+                          child: sourceSwitch,
                         ),
                         SizedBox(width: context.w(10)),
-                        SizedBox(
-                          width: searchWidth,
-                          child: RdxSearchBar(
-                            key: const ValueKey('live-orders-search'),
-                            controller: _searchController,
-                            hintText: 'Search ID, name or mobile',
-                            height: RdxSearchBar.standardHeight(context),
-                            onChanged: _onSearchChanged,
-                          ),
-                        ),
+                        isNarrow
+                            ? SizedBox(width: searchWidth, child: searchBar)
+                            : Expanded(child: searchBar),
                         SizedBox(width: context.w(10)),
-                        Expanded(
-                          child: RdxCategoryTabs(
-                            labels: _statusLabels,
-                            selectedLabel: _selectedStatus,
-                            onSelected: _onStatusSelected,
-                            expand: false,
-                          ),
-                        ),
+                        isNarrow
+                            ? Expanded(
+                                child: RdxCategoryTabs(
+                                  labels: _statusLabels,
+                                  selectedLabel: _selectedStatus,
+                                  onSelected: _onStatusSelected,
+                                  expand: false,
+                                ),
+                              )
+                            : RdxCategoryTabs(
+                                labels: _statusLabels,
+                                selectedLabel: _selectedStatus,
+                                onSelected: _onStatusSelected,
+                                expand: false,
+                              ),
                       ],
                     );
                   },
@@ -1322,7 +1343,75 @@ class _SectionData {
   }
 }
 
-/// Pinned filter strip: source dropdown + status chips.
+class _BoardSourceSwitch extends StatelessWidget {
+  final double width;
+  final double height;
+  final _BoardSource value;
+  final ValueChanged<_BoardSource> onChanged;
+
+  const _BoardSourceSwitch({
+    super.key,
+    required this.width,
+    required this.height,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final radius = context.h(8).clamp(6.0, 8.0).toDouble();
+
+    Widget option(String label, _BoardSource source) {
+      final selected = value == source;
+      return Expanded(
+        child: Material(
+          key: ValueKey('live-orders-source-${source.name}'),
+          color: selected ? colors.primary : colors.surface,
+          borderRadius: BorderRadius.circular(radius),
+          child: InkWell(
+            onTap: () => onChanged(source),
+            borderRadius: BorderRadius.circular(radius),
+            child: Center(
+              child: Text(
+                label,
+                style: AppTextStyles.bodySemi(context).copyWith(
+                  color: selected ? AppColors.white : colors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.w(3).clamp(2.0, 3.0).toDouble(),
+        ),
+        decoration: BoxDecoration(
+          color: colors.surfaceVariant,
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        foregroundDecoration: BoxDecoration(
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: Row(
+          children: [
+            option('Live', _BoardSource.live),
+            option('App', _BoardSource.app),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Pinned filter strip: source switch + status chips.
 /// Stays fixed at the top while title/stats scroll away.
 class _LiveOrdersFiltersHeader extends SliverPersistentHeaderDelegate {
   final Widget child;

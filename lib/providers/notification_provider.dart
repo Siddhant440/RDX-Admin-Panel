@@ -13,21 +13,27 @@ class NotificationProvider extends ChangeNotifier {
     this._service, {
     OrderService Function()? orderServiceFactory,
     Future<void> Function()? playSound,
-    Future<void> Function()? stopSound,
+    Future<void> Function()? playOrderAlert,
+    Future<void> Function()? stopOrderAlert,
   })  : _orderServiceFactory = orderServiceFactory ?? (() => OrderService()),
         _playSound = playSound ?? NotificationSoundService.play,
-        _stopSound = stopSound ?? NotificationSoundService.stop;
+        _playOrderAlert =
+            playOrderAlert ?? NotificationSoundService.playOrderAlert,
+        _stopOrderAlert =
+            stopOrderAlert ?? NotificationSoundService.stopOrderAlert;
 
   final NotificationService _service;
   final OrderService Function() _orderServiceFactory;
   final Future<void> Function() _playSound;
-  final Future<void> Function() _stopSound;
+  final Future<void> Function() _playOrderAlert;
+  final Future<void> Function() _stopOrderAlert;
   OrderService? _orderService;
 
   List<NotificationModel> history = [];
   List<NotificationModel> activity = [];
   final List<NotificationModel> incomingActivity = [];
-  final Map<String, Timer> _orderRingtoneTimers = {};
+  final Map<String, OrderModel> incomingOrders = {};
+  final Set<String> _ringingOrderIds = {};
   final Map<String, Timer> _orderRingtoneDeadlines = {};
   final Map<String, StreamSubscription<OrderModel?>> _orderSubscriptions = {};
 
@@ -82,6 +88,14 @@ class NotificationProvider extends ChangeNotifier {
         final hadActivitySnapshot = _hasActivitySnapshot;
         final knownIds = activity.map((item) => item.id).toSet();
         activity = notifications;
+        final latestById = {
+          for (final notification in notifications)
+            notification.id: notification,
+        };
+        for (var index = 0; index < incomingActivity.length; index++) {
+          incomingActivity[index] =
+              latestById[incomingActivity[index].id] ?? incomingActivity[index];
+        }
         if (!hadActivitySnapshot) {
           for (final notification in notifications.where(_isNewAppOrder)) {
             _startIncomingOrderAlert(notification, restoreToast: true);
@@ -138,9 +152,9 @@ class NotificationProvider extends ChangeNotifier {
     );
   }
 
-  void _stopIncomingActivitySound() {
+  void _playOrderAlertSound({bool retryOnFailure = true}) {
     unawaited(
-      _stopSound().catchError(
+      _playOrderAlert().catchError(
         (Object error, StackTrace stackTrace) {
           FlutterError.reportError(
             FlutterErrorDetails(
@@ -148,7 +162,33 @@ class NotificationProvider extends ChangeNotifier {
               stack: stackTrace,
               library: 'notification provider',
               context: ErrorDescription(
-                'while stopping an incoming notification sound',
+                'while playing a new app order alert sound',
+              ),
+            ),
+          );
+          if (retryOnFailure && _ringingOrderIds.isNotEmpty) {
+            Timer(const Duration(milliseconds: 300), () {
+              if (_ringingOrderIds.isNotEmpty) {
+                _playOrderAlertSound(retryOnFailure: false);
+              }
+            });
+          }
+        },
+      ),
+    );
+  }
+
+  void _stopOrderAlertSound() {
+    unawaited(
+      _stopOrderAlert().catchError(
+        (Object error, StackTrace stackTrace) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stackTrace,
+              library: 'notification provider',
+              context: ErrorDescription(
+                'while stopping a new app order alert sound',
               ),
             ),
           );
@@ -174,22 +214,26 @@ class NotificationProvider extends ChangeNotifier {
     if (_orderSubscriptions.containsKey(orderId)) return;
 
     final service = _orderService ??= _orderServiceFactory();
-    _orderSubscriptions[orderId] = service.watchOrderById(orderId).listen(
+    var resolvedBeforeSubscriptionRegistered = false;
+    final subscription = service.watchOrderById(orderId).listen(
       (order) {
         if (order == null) return;
         if (order.orderSource != OrderSource.app ||
             order.status != OrderStatus.pending) {
+          resolvedBeforeSubscriptionRegistered =
+              !_orderSubscriptions.containsKey(orderId);
           resolveIncomingOrder(orderId);
           return;
         }
+        incomingOrders[orderId] = order;
         if (restoreToast &&
             !incomingActivity.any(
               (item) => _isNewAppOrder(item) && item.sourceId == orderId,
             )) {
           incomingActivity.add(notification);
-          notifyListeners();
         }
-        if (!_orderRingtoneTimers.containsKey(orderId)) {
+        notifyListeners();
+        if (!_ringingOrderIds.contains(orderId)) {
           _startOrderRingtone(notification);
         }
       },
@@ -206,39 +250,39 @@ class NotificationProvider extends ChangeNotifier {
         );
       },
     );
+    if (resolvedBeforeSubscriptionRegistered) {
+      unawaited(subscription.cancel());
+      return;
+    }
+    _orderSubscriptions[orderId] = subscription;
+    _startOrderRingtone(notification);
   }
 
   void _startOrderRingtone(NotificationModel notification) {
     final orderId = notification.sourceId!;
-    final remaining = notification.createdAt
-        .add(const Duration(minutes: 3))
-        .difference(DateTime.now());
-    final duration = remaining > const Duration(minutes: 3)
-        ? const Duration(minutes: 3)
-        : remaining;
-    if (duration <= Duration.zero) return;
+    final remaining =
+        notification.orderDecisionDeadline.difference(DateTime.now());
+    if (remaining <= Duration.zero || _ringingOrderIds.contains(orderId)) {
+      return;
+    }
 
-    _playIncomingActivitySound();
-    _orderRingtoneTimers[orderId] = Timer.periodic(
-      const Duration(seconds: 10),
-      (_) => _playIncomingActivitySound(),
-    );
-    _orderRingtoneDeadlines[orderId] = Timer(duration, () {
-      _orderRingtoneTimers.remove(orderId)?.cancel();
-      _orderRingtoneDeadlines.remove(orderId);
-      if (_orderRingtoneTimers.isEmpty) {
-        _stopIncomingActivitySound();
-      }
-    });
+    final shouldStartRinging = _ringingOrderIds.isEmpty;
+    _ringingOrderIds.add(orderId);
+    if (shouldStartRinging) {
+      _playOrderAlertSound();
+    }
+    _orderRingtoneDeadlines[orderId] =
+        Timer(remaining, () => resolveIncomingOrder(orderId));
   }
 
   void _stopIncomingOrderAlert(String orderId) {
-    final wasRinging = _orderRingtoneTimers.remove(orderId) != null;
+    final wasRinging = _ringingOrderIds.remove(orderId);
+    incomingOrders.remove(orderId);
     _orderRingtoneDeadlines.remove(orderId)?.cancel();
     final subscription = _orderSubscriptions.remove(orderId);
     if (subscription != null) unawaited(subscription.cancel());
-    if (wasRinging && _orderRingtoneTimers.isEmpty) {
-      _stopIncomingActivitySound();
+    if (wasRinging && _ringingOrderIds.isEmpty) {
+      _stopOrderAlertSound();
     }
   }
 
@@ -277,20 +321,18 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   void _stopAllIncomingOrderAlerts() {
-    final wasRinging = _orderRingtoneTimers.isNotEmpty;
-    for (final timer in _orderRingtoneTimers.values) {
-      timer.cancel();
-    }
+    final wasRinging = _ringingOrderIds.isNotEmpty;
     for (final timer in _orderRingtoneDeadlines.values) {
       timer.cancel();
     }
     for (final subscription in _orderSubscriptions.values) {
       unawaited(subscription.cancel());
     }
-    _orderRingtoneTimers.clear();
+    _ringingOrderIds.clear();
     _orderRingtoneDeadlines.clear();
     _orderSubscriptions.clear();
-    if (wasRinging) _stopIncomingActivitySound();
+    incomingOrders.clear();
+    if (wasRinging) _stopOrderAlertSound();
   }
 
   Future<void> refreshAdminActivity() async {
@@ -343,6 +385,36 @@ class NotificationProvider extends ChangeNotifier {
       return true;
     } catch (error) {
       activityErrorMessage = 'Failed to mark notifications as read.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> deleteAdminActivity({
+    Iterable<String>? notificationIds,
+    String? sectionTitle,
+  }) async {
+    final ids = notificationIds?.toSet();
+    try {
+      await _service.deleteAdminActivity(
+        notificationIds: ids,
+        sectionTitle: sectionTitle,
+      );
+      if (ids == null) {
+        activity = const [];
+        incomingActivity.clear();
+      } else {
+        activity = activity
+            .where((notification) => !ids.contains(notification.id))
+            .toList(growable: false);
+        incomingActivity
+            .removeWhere((notification) => ids.contains(notification.id));
+      }
+      activityErrorMessage = null;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      activityErrorMessage = 'Failed to delete notification(s).';
       notifyListeners();
       return false;
     }

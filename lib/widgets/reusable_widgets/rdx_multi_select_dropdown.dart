@@ -240,7 +240,8 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
             ),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: _open || hasValue ? AppColors.white : colors.surfaceVariant,
+              color:
+                  _open || hasValue ? AppColors.white : colors.surfaceVariant,
               borderRadius: BorderRadius.circular(context.h(8)),
               border: Border.all(color: colors.border, width: 1),
             ),
@@ -272,14 +273,12 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
                   ),
                 ],
                 SizedBox(width: context.w(6)),
-                AnimatedRotation(
-                  turns: _open ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 160),
-                  child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: context.h(20),
-                    color: _open ? AppColors.primary : colors.textSecondary,
-                  ),
+                Icon(
+                  _open
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: context.h(20),
+                  color: _open ? AppColors.primary : colors.textSecondary,
                 ),
               ],
             ),

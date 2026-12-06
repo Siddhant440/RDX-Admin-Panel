@@ -19,6 +19,7 @@ BillSettlementData createBill({
   double? paidAmount,
   bool paymentCompleted = false,
   String? paymentMethod,
+  String? tableNumber,
   DateTime? receiptDateTime,
   bool isAppOrder = false,
 }) {
@@ -26,6 +27,7 @@ BillSettlementData createBill({
     orderNumber: 'order-1',
     restaurantName: 'RDX',
     orderType: 'Takeaway',
+    tableNumber: tableNumber,
     billingMode: 'Takeaway',
     cashier: 'Staff',
     server: 'Staff',
@@ -201,6 +203,31 @@ void main() {
     expect(find.text('Guest'), findsNothing);
     expect(find.byKey(const ValueKey('receipt-logo')), findsOneWidget);
     expect(find.byIcon(Icons.restaurant), findsNothing);
+  });
+
+  testWidgets('receipt hides the table number only for app orders',
+      (tester) async {
+    for (final isAppOrder in [false, true]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey('receipt-app-order-$isAppOrder'),
+          child: MaterialApp(
+            home: _billSettlementScreen(
+              createBill(tableNumber: 'T-12', isAppOrder: isAppOrder),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      if (isAppOrder) {
+        expect(find.text('Table No.'), findsNothing);
+        expect(find.text('T-12'), findsNothing);
+      } else {
+        expect(find.text('Table No.'), findsOneWidget);
+        expect(find.text('T-12'), findsOneWidget);
+      }
+    }
   });
 
   testWidgets('app orders do not show POS payment controls', (tester) async {

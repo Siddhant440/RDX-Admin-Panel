@@ -9,6 +9,7 @@ import 'firebase_options.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
 import 'providers/auth_provider.dart';
+import 'widgets/reusable_widgets/loading_indicator.dart';
 
 /// Lets the app navigate from outside a widget's BuildContext (e.g. on logout).
 final GlobalKey<NavigatorState> adminAppNavigatorKey =
@@ -138,11 +139,7 @@ class RdxAdminApp extends ConsumerWidget {
       home = const Scaffold(
         key: ValueKey('resolving'),
         backgroundColor: RdxLoadingScreen.backgroundColor,
-        body: Center(
-          child: CircularProgressIndicator(
-            color: RdxLoadingScreen.primaryColor,
-          ),
-        ),
+        body: LoadingIndicator(),
       );
     } else {
       home = const KeyedSubtree(key: ValueKey('login'), child: LoginScreen());

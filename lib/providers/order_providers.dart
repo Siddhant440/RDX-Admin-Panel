@@ -86,6 +86,10 @@ class PlaceOrderController extends StateNotifier<AsyncValue<String?>> {
 
   bool get isLoading => state.isLoading;
 
+  void reset() {
+    state = const AsyncData(null);
+  }
+
   /// Create a staff order through the secure Cloud Function.
   /// Returns the new order id on success, null on failure.
   Future<String?> submitStaffOrder({

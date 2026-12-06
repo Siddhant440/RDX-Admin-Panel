@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/models/order_model.dart';
 import 'package:rdx_admin/providers/live_orders_provider.dart';
@@ -14,6 +15,7 @@ import 'package:rdx_admin/screens/order/order_details_screen.dart';
 import 'package:rdx_admin/screens/order/live_orders_screen.dart';
 import 'package:rdx_admin/services/notification_service.dart';
 import 'package:rdx_admin/services/order_service.dart';
+import 'package:rdx_admin/core/utils/responsive_size.dart';
 
 void main() {
   test('unpaid orders can advance to delivered', () async {
@@ -58,10 +60,45 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Live').first);
+    final sourceSwitch =
+        find.byKey(const ValueKey('live-orders-source-switch'));
+    final liveOption = find.byKey(const ValueKey('live-orders-source-live'));
+    final appOption = find.byKey(const ValueKey('live-orders-source-app'));
+    final searchBar = find.byKey(const ValueKey('live-orders-search'));
+    final statusTag = find.ancestor(
+      of: find.text('Cancelled').first,
+      matching: find.byType(InkWell),
+    );
+    final chipHeight = tester.getSize(statusTag).height;
+    expect(
+      tester.getSize(searchBar).height,
+      closeTo(chipHeight + tester.element(searchBar).h(2), 0.1),
+    );
+    expect(
+      tester.getSize(sourceSwitch).height,
+      closeTo(chipHeight + tester.element(searchBar).h(1), 0.1),
+    );
+    expect(
+      tester.getSize(liveOption).height,
+      closeTo(tester.getSize(sourceSwitch).height, 0.1),
+    );
+    expect(
+      tester.getRect(sourceSwitch).top,
+      closeTo(tester.getRect(searchBar).top, 0.1),
+    );
+    expect(tester.widget<Material>(liveOption).color, AppColors.primary);
+    final switchSurface = AppColors.of(tester.element(sourceSwitch)).surface;
+    expect(tester.widget<Material>(appOption).color, switchSurface);
+    await tester.tap(
+      find.descendant(of: sourceSwitch, matching: find.text('Live')),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('App').last);
+    await tester.tap(
+      find.descendant(of: sourceSwitch, matching: find.text('App')),
+    );
     await tester.pumpAndSettle();
+    expect(tester.widget<Material>(liveOption).color, switchSurface);
+    expect(tester.widget<Material>(appOption).color, AppColors.primary);
 
     expect(find.text('Accept'), findsNWidgets(2));
     expect(find.text('Reject'), findsNWidgets(2));

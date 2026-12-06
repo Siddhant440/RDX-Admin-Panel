@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 
 /// Branded loading screen shown while Firebase initializes.
-///
-/// Uses TickerProviderStateMixin (not Single...) because it owns
-/// more than one AnimationController.
 class RdxLoadingScreen extends StatefulWidget {
   const RdxLoadingScreen({super.key});
 
@@ -15,9 +13,8 @@ class RdxLoadingScreen extends StatefulWidget {
 }
 
 class _RdxLoadingScreenState extends State<RdxLoadingScreen>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late final AnimationController _pulseController;
-  late final AnimationController _spinController;
   late final Animation<double> _pulse;
 
   @override
@@ -29,11 +26,6 @@ class _RdxLoadingScreenState extends State<RdxLoadingScreen>
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
 
-    _spinController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    )..repeat();
-
     _pulse = Tween<double>(begin: 0.96, end: 1.04).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
@@ -42,7 +34,6 @@ class _RdxLoadingScreenState extends State<RdxLoadingScreen>
   @override
   void dispose() {
     _pulseController.dispose();
-    _spinController.dispose();
     super.dispose();
   }
 
@@ -76,18 +67,8 @@ class _RdxLoadingScreenState extends State<RdxLoadingScreen>
                 ),
               ),
               const SizedBox(height: 28),
-              RotationTransition(
-                turns: _spinController,
-                child: const SizedBox(
-                  width: 25,
-                  height: 25,
-                  child: CircularProgressIndicator(
-                    value: 0.25,
-                    strokeWidth: 2.5,
-                    color: RdxLoadingScreen.primaryColor,
-                    backgroundColor: Color(0x1FFFFFFF),
-                  ),
-                ),
+              const LoadingIndicator(
+                size: 25,
               ),
             ],
           ),

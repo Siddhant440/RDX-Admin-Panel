@@ -65,6 +65,24 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
+          "fieldPath": "scheduled",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "sent_at",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "scheduled_at",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "notifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
           "fieldPath": "source",
           "order": "ASCENDING"
         },

@@ -639,7 +639,7 @@ class _OrderFlowPanel extends StatelessWidget {
               height: context.h(48),
               child: Center(
                 child: Text(
-                  'Order cancelled',
+                  order.cancellationStatusMessage,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.bodyLargeSemi(context)
                       .copyWith(color: AppColors.danger),
@@ -1171,13 +1171,14 @@ class _ReceiptPanel extends StatelessWidget {
                     SizedBox(height: context.h(10)),
                     _receiptInfoRow(
                         context, colors, 'Order ID', bill.orderNumber),
-                    _receiptInfoRow(
-                        context,
-                        colors,
-                        'Table No.',
-                        bill.tableNumber?.trim().isNotEmpty == true
-                            ? bill.tableNumber!
-                            : '—'),
+                    if (!bill.isAppOrder)
+                      _receiptInfoRow(
+                          context,
+                          colors,
+                          'Table No.',
+                          bill.tableNumber?.trim().isNotEmpty == true
+                              ? bill.tableNumber!
+                              : '—'),
                     if (bill.guestName.trim().isNotEmpty &&
                         bill.guestName.trim().toLowerCase() !=
                             'walk-in customer')

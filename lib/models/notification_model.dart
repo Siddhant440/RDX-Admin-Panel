@@ -16,6 +16,9 @@ class NotificationModel {
   /// When the notification document was created.
   final DateTime createdAt;
 
+  /// When the notification was last edited or rescheduled.
+  final DateTime? updatedAt;
+
   /// When the notification should be sent.
   /// Only applicable for scheduled notifications.
   final DateTime? scheduledAt;
@@ -42,6 +45,7 @@ class NotificationModel {
     required this.message,
     required this.audience,
     required this.createdAt,
+    this.updatedAt,
     this.scheduledAt,
     this.sentAt,
     this.recipientCount = 0,
@@ -84,6 +88,8 @@ class NotificationModel {
       createdAt: _parseTimestamp(json['created_at']) ??
           _parseTimestamp(json['createdAt']) ??
           DateTime.now(),
+      updatedAt: _parseTimestamp(json['updated_at']) ??
+          _parseTimestamp(json['updatedAt']),
       scheduledAt: _parseTimestamp(json['scheduled_at']) ??
           _parseTimestamp(json['scheduledAt']),
       sentAt:
@@ -116,6 +122,7 @@ class NotificationModel {
       message: message,
       audience: audience,
       createdAt: createdAt,
+      updatedAt: updatedAt,
       scheduledAt: scheduledAt,
       sentAt: sentAt,
       recipientCount: recipientCount,
@@ -136,6 +143,7 @@ class NotificationModel {
       'message': message,
       'audience': audience.name,
       'created_at': Timestamp.fromDate(createdAt),
+      if (updatedAt != null) 'updated_at': Timestamp.fromDate(updatedAt!),
       'scheduled_at':
           scheduledAt == null ? null : Timestamp.fromDate(scheduledAt!),
       'sent_at': sentAt == null ? null : Timestamp.fromDate(sentAt!),

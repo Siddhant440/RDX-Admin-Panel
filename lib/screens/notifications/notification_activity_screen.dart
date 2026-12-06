@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +8,10 @@ import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/providers/auth_provider.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/stat_card.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -106,6 +110,13 @@ class _NotificationActivityScreenState
             subtitle: 'A live timeline of customer orders and requests',
             showBackButton: true,
             actions: [
+              if (provider.activity.isNotEmpty)
+                IconButton(
+                  key: const ValueKey('activity-delete-all'),
+                  tooltip: 'Delete all notifications',
+                  onPressed: _confirmDeleteAll,
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                ),
               if (unreadCount > 0 && uid != null)
                 TextButton.icon(
                   onPressed: () =>
@@ -203,6 +214,105 @@ class _NotificationActivityScreenState
     await openNotificationDestination(context, notification);
   }
 
+  void _showNotificationActions(
+    BuildContext buttonContext,
+    NotificationModel notification,
+  ) {
+    final renderObject = buttonContext.findRenderObject();
+    final position = renderObject is RenderBox
+        ? renderObject.localToGlobal(Offset.zero)
+        : null;
+
+    showGeneralDialog<void>(
+      context: buttonContext,
+      barrierDismissible: true,
+      barrierLabel: 'Notification actions',
+      barrierColor: Colors.transparent,
+      pageBuilder: (context, animation, secondaryAnimation) =>
+          RdxActionMenuDialog(
+        position: position,
+        items: [
+          RdxActionMenuItem(
+            icon: Icons.delete_outline,
+            title: 'Delete',
+            iconColor: AppColors.of(context).danger,
+            textColor: AppColors.of(context).danger,
+            onTap: () => unawaited(
+              ref.read(notificationProvider).deleteAdminActivity(
+                notificationIds: [notification.id],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSectionActions(
+    BuildContext buttonContext,
+    _ActivitySection section,
+  ) {
+    final renderObject = buttonContext.findRenderObject();
+    final position = renderObject is RenderBox
+        ? renderObject.localToGlobal(Offset.zero)
+        : null;
+
+    showGeneralDialog<void>(
+      context: buttonContext,
+      barrierDismissible: true,
+      barrierLabel: 'Activity section actions',
+      barrierColor: Colors.transparent,
+      pageBuilder: (context, animation, secondaryAnimation) =>
+          RdxActionMenuDialog(
+        position: position,
+        items: [
+          RdxActionMenuItem(
+            icon: Icons.delete_outline,
+            title: 'Delete',
+            iconColor: AppColors.of(context).danger,
+            textColor: AppColors.of(context).danger,
+            onTap: () => unawaited(_confirmDeleteSection(section)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteSection(_ActivitySection section) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => RdxDeleteDialog(
+        title: 'Clear ${section.title} notifications',
+        itemName: '${section.title} notifications',
+        warningMessage:
+            'Do you want to clear all the notifications of "${section.title}"?',
+        deleteButtonLabel: 'Clear all',
+      ),
+    );
+    if (shouldDelete != true || !mounted) return;
+
+    await ref.read(notificationProvider).deleteAdminActivity(
+          notificationIds:
+              section.notifications.map((notification) => notification.id),
+          sectionTitle: section.title,
+        );
+  }
+
+  Future<void> _confirmDeleteAll() async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => const RdxDeleteDialog(
+        title: 'Delete all notifications',
+        itemName: 'All business activity notifications',
+        warningMessage: 'Do you want to delete all the notifications?',
+        deleteButtonLabel: 'Delete all',
+      ),
+    );
+    if (shouldDelete != true || !mounted) return;
+
+    await ref.read(notificationProvider).deleteAdminActivity();
+  }
+
   bool _isNewOrder(NotificationModel notification) {
     if (notification.category != 'order') return false;
     final title = notification.title.toLowerCase();
@@ -224,6 +334,18 @@ class _NotificationActivityScreenState
 
     Future<void> onOpen(NotificationModel notification, bool isRead) =>
         _openNotification(notification, uid, isRead);
+
+    void onNotificationMore(
+      BuildContext buttonContext,
+      NotificationModel notification,
+    ) =>
+        _showNotificationActions(buttonContext, notification);
+
+    void onSectionMore(
+      BuildContext buttonContext,
+      _ActivitySection section,
+    ) =>
+        _showSectionActions(buttonContext, section);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -255,6 +377,8 @@ class _NotificationActivityScreenState
                   section: sections[index],
                   uid: uid,
                   onOpen: onOpen,
+                  onNotificationMore: onNotificationMore,
+                  onMore: onSectionMore,
                   onRefresh: onRefresh,
                   cardWidth: cardWidth,
                   listController:
@@ -357,6 +481,8 @@ class _NotificationActivityScreenState
                                 section: sections[index],
                                 uid: uid,
                                 onOpen: onOpen,
+                                onNotificationMore: onNotificationMore,
+                                onMore: onSectionMore,
                                 onRefresh: onRefresh,
                                 maxHeight: constraints.maxHeight,
                                 listController:
@@ -411,6 +537,8 @@ class _ActivitySectionPanel extends StatelessWidget {
     required this.section,
     required this.uid,
     required this.onOpen,
+    required this.onNotificationMore,
+    required this.onMore,
     required this.onRefresh,
     this.maxHeight,
     this.cardWidth,
@@ -424,6 +552,8 @@ class _ActivitySectionPanel extends StatelessWidget {
   final _ActivitySection section;
   final String? uid;
   final Future<void> Function(NotificationModel, bool) onOpen;
+  final void Function(BuildContext, NotificationModel) onNotificationMore;
+  final void Function(BuildContext, _ActivitySection) onMore;
   final Future<void> Function() onRefresh;
   final double? maxHeight;
   final double? cardWidth;
@@ -439,6 +569,8 @@ class _ActivitySectionPanel extends StatelessWidget {
       notification: notification,
       isRead: isRead,
       onTap: () => onOpen(notification, isRead),
+      onMore: (buttonContext) =>
+          onNotificationMore(buttonContext, notification),
     );
   }
 
@@ -587,6 +719,30 @@ class _ActivitySectionPanel extends StatelessWidget {
                         .copyWith(color: section.color),
                   ),
                 ),
+                if (section.notifications.isNotEmpty)
+                  Builder(
+                    builder: (buttonContext) => IconButton(
+                      key: ValueKey(
+                        'activity-section-more-${section.title}',
+                      ),
+                      tooltip: 'More ${section.title} actions',
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      constraints: BoxConstraints.tightFor(
+                        width: context.h(18),
+                        height: context.h(18),
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () => onMore(buttonContext, section),
+                      icon: Icon(
+                        Icons.more_vert,
+                        color: section.color,
+                        size: context.h(14),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -710,12 +866,14 @@ class NotificationActivityCard extends StatelessWidget {
     required this.notification,
     required this.isRead,
     required this.onTap,
+    this.onMore,
     super.key,
   });
 
   final NotificationModel notification;
   final bool isRead;
   final VoidCallback onTap;
+  final ValueChanged<BuildContext>? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -762,10 +920,40 @@ class NotificationActivityCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _formatDateTime(notification.createdAt),
-                      style: AppTextStyles.caption(context)
-                          .copyWith(color: colors.textMuted),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _formatDateTime(notification.createdAt),
+                            style: AppTextStyles.caption(context)
+                                .copyWith(color: colors.textMuted),
+                          ),
+                        ),
+                        if (onMore != null)
+                          Builder(
+                            builder: (buttonContext) => IconButton(
+                              key: ValueKey(
+                                'activity-notification-more-${notification.id}',
+                              ),
+                              tooltip: 'More notification actions',
+                              visualDensity: VisualDensity.compact,
+                              style: IconButton.styleFrom(
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              constraints: BoxConstraints.tightFor(
+                                width: context.h(18),
+                                height: context.h(18),
+                              ),
+                              padding: EdgeInsets.zero,
+                              onPressed: () => onMore!(buttonContext),
+                              icon: Icon(
+                                Icons.more_vert,
+                                color: colors.textMuted,
+                                size: context.h(14),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     SizedBox(height: context.h(5)),
                     Text(
