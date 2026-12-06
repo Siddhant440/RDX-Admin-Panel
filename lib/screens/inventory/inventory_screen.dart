@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
@@ -16,6 +15,7 @@ import '../../widgets/reusable_widgets/rdx_category_tabs.dart';
 import 'add_material_screen.dart';
 import 'inventory_item_detail_screen.dart';
 import 'inventory_manage_category_screen.dart';
+import 'widgets/inventory_stock_display.dart';
 
 class InventoryScreen extends ConsumerStatefulWidget {
   const InventoryScreen({super.key});
@@ -69,7 +69,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final canEditInventory =
         ref.watch(authProvider).permissions.canEditInventory;
     final colors = AppColors.of(context);
-    final isNarrow = MediaQuery.sizeOf(context).width < 900;
     final isMobile = Responsive.isMobile(context);
     final showCategorySidebar = MediaQuery.sizeOf(context).width >= 1000;
     final pagePad = context.defaultScreenPadding();
@@ -88,11 +87,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  provider.errorMessage!,
-                  style: AppTextStyles.body(context),
-                ),
-                SizedBox(height: context.h(12)),
                 RdxActionButton(
                   label: 'Retry',
                   onPressed: () => provider.refresh(),
@@ -162,20 +156,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                   context.h(0),
                 ),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      color: AppColors.warning,
-                      size: context.h(18),
-                    ),
-                    SizedBox(width: context.w(8)),
-                    Expanded(
-                      child: Text(
-                        provider.refreshError ?? provider.errorMessage!,
-                        style: AppTextStyles.body(context)
-                            .copyWith(color: colors.textSecondary),
-                      ),
-                    ),
                     TextButton(
                       onPressed: provider.refreshError != null
                           ? provider.retryAutoRefresh
@@ -189,7 +171,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               height: context.h(52),
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: pagePad.left),
-                child: _buildFiltersRow(context, provider, isNarrow),
+                child: _buildFiltersRow(context, provider),
               ),
             ),
             Expanded(
@@ -212,7 +194,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                         children: [
                           if (showCategorySidebar) ...[
                             SizedBox(
-                              width: context.w(220),
+                              width: context.w(180),
                               child: _buildCategoryPanel(context, provider),
                             ),
                             SizedBox(width: context.w(10)),
@@ -246,22 +228,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   Widget _buildFiltersRow(
     BuildContext context,
     InventoryProvider provider,
-    bool isNarrow,
   ) {
-    if (isNarrow) {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: context.w(700).clamp(700.0, 900.0),
-          child: _buildFiltersRow(context, provider, false),
-        ),
-      );
-    }
-
     return Row(
       children: [
         RdxCategoryTabs(
-          labels: const ['Low Stock', 'Critical'],
+          labels: const ['Critical'],
           selectedLabel: provider.stockLevelFilter,
           allLabel: 'All',
           onSelected: (label) => _onStockLevelSelected(provider, label),
@@ -272,7 +243,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           child: RdxSearchBar(
             controller: _searchController,
             hintText: 'Search materials or categories',
-            onChanged: provider.setSearch,
+            submitOnSearch: true,
+            onSubmitted: provider.setSearch,
+            onClear: () => provider.setSearch(''),
             height: RdxSearchBar.standardHeight(context),
           ),
         ),
@@ -307,28 +280,33 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       columns: [
         RdxTableColumn(
           title: 'RAW MATERIAL',
-          minWidth: context.w(180),
-          flex: 1.4,
+          minWidth: 140,
+          flex: 0.8,
         ),
         RdxTableColumn(
           title: 'CURRENT STOCK',
-          minWidth: context.w(120),
+          minWidth: 120,
           flex: 1,
         ),
         RdxTableColumn(
           title: 'ADD STOCK',
-          minWidth: context.w(160),
+          minWidth: 160,
           flex: 1.2,
         ),
         RdxTableColumn(
           title: 'USE STOCK',
-          minWidth: context.w(160),
+          minWidth: 160,
           flex: 1.2,
         ),
         RdxTableColumn(
           title: 'VARIANCE',
-          minWidth: context.w(140),
-          flex: 1,
+          minWidth: 120,
+          flex: 0.6,
+        ),
+        RdxTableColumn(
+          title: 'STOCK STATUS',
+          minWidth: 120,
+          flex: 0.9,
         ),
       ],
       rows: items.map((item) {
@@ -356,7 +334,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             overflow: TextOverflow.ellipsis,
           ),
           Text(
-            _stockQuantityLabel(item, item.quantity),
+            formatInventoryQuantity(item, item.quantity),
             style: AppTextStyles.body(context),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -397,8 +375,29 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             useController,
             usePortionController,
           ),
+          InventoryStockStatusBadge(status: item.status),
         ];
       }).toList(),
+      scrollFooter: provider.hasMore
+          ? Padding(
+              padding: EdgeInsets.symmetric(vertical: context.h(8)),
+              child: Align(
+                alignment: Alignment.center,
+                child: OutlinedButton.icon(
+                  onPressed: provider.isLoadingMore || provider.isLoading
+                      ? null
+                      : provider.loadMore,
+                  icon: Icon(
+                    Icons.expand_more_rounded,
+                    size: context.h(18),
+                  ),
+                  label: Text(
+                    provider.isLoadingMore ? 'Loading…' : 'Load more',
+                  ),
+                ),
+              ),
+            )
+          : null,
       onRowTap: (index) => _openItemDetails(context, items[index]),
     );
   }
@@ -618,25 +617,35 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 ),
               ),
             ],
-            IconButton(
-              tooltip: isAdd ? 'Apply add stock' : 'Apply use stock',
-              visualDensity: VisualDensity.compact,
-              constraints: BoxConstraints(
-                minWidth: context.w(30),
-                minHeight: context.h(30),
-              ),
-              padding: EdgeInsets.zero,
-              onPressed: _savingStock ? null : onProcess,
-              icon:
-                  _savingStockActionKey == '${item.id}:${isAdd ? 'add' : 'use'}'
-                      ? LoadingIndicator(
-                          size: context.h(14),
-                        )
+            AnimatedBuilder(
+              animation: Listenable.merge([controller, portionController]),
+              builder: (context, _) {
+                final invalidUse = !isAdd &&
+                    _enteredStockAmount(item, controller, portionController) >
+                        item.quantity;
+                return IconButton(
+                  tooltip: invalidUse
+                      ? 'Cannot use more than current stock'
+                      : isAdd
+                          ? 'Apply add stock'
+                          : 'Apply use stock',
+                  visualDensity: VisualDensity.compact,
+                  constraints: BoxConstraints(
+                    minWidth: context.w(30),
+                    minHeight: context.h(30),
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: _savingStock || invalidUse ? null : onProcess,
+                  icon: _savingStockActionKey ==
+                          '${item.id}:${isAdd ? 'add' : 'use'}'
+                      ? LoadingIndicator(size: context.h(14))
                       : Icon(
                           Icons.check_circle_outline,
                           size: context.h(20),
                           color: checkColor,
                         ),
+                );
+              },
             ),
           ],
         ),
@@ -657,9 +666,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       textInputAction: TextInputAction.done,
       onSubmitted: onSubmitted,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-      ],
+      inputFormatters: [inventoryQuantityInputFormatter()],
       style: AppTextStyles.body(context),
       decoration: InputDecoration(
         suffixText: suffix,
@@ -703,71 +710,21 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         usePortionController,
       ]),
       builder: (context, _) {
-        final addAmount = _enteredStockAmount(
-          item,
-          addController,
-          addPortionController,
-        );
-        final useAmount = _enteredStockAmount(
-          item,
-          useController,
-          usePortionController,
-        );
-
-        final hasAdd = addAmount > 0;
-        final hasUse = useAmount > 0;
-
-        if (!hasAdd && !hasUse) {
-          return Text('—', style: AppTextStyles.body(context));
-        }
-
-        final parts = <String>[];
-        if (hasAdd) {
-          parts.add('+${_stockQuantityLabel(item, addAmount)}');
-        }
-        if (hasUse) {
-          parts.add('−${_stockQuantityLabel(item, useAmount)}');
-        }
-
-        return Text(
-          parts.join('  '),
-          style: AppTextStyles.body(context).copyWith(
-            color: hasAdd && hasUse
-                ? AppColors.of(context).textPrimary
-                : (hasAdd ? AppColors.success : AppColors.danger),
+        return InventoryStockVariancePreview(
+          item: item,
+          addedQuantity: _enteredStockAmount(
+            item,
+            addController,
+            addPortionController,
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          usedQuantity: _enteredStockAmount(
+            item,
+            useController,
+            usePortionController,
+          ),
         );
       },
     );
-  }
-
-  (double, double) _stockParts(InventoryItemModel item, double quantity) {
-    if (item.portionSize <= 0 || item.portionUnit == null) {
-      return (quantity, 0);
-    }
-    var whole = quantity.floorToDouble();
-    var portions = ((quantity - whole) * item.portionSize);
-    final roundedPortions = double.parse(portions.toStringAsFixed(4));
-    if (roundedPortions >= item.portionSize) {
-      whole += 1;
-      portions = 0;
-    } else {
-      portions = roundedPortions;
-    }
-    return (whole, portions);
-  }
-
-  String _stockQuantityLabel(InventoryItemModel item, double quantity) {
-    if (item.portionSize <= 0 ||
-        item.portionUnit == null ||
-        item.portionUnit!.isEmpty) {
-      return '${_fmt(quantity)} ${item.unit}';
-    }
-    final (whole, portions) = _stockParts(item, quantity);
-    return '${_fmt(whole)} ${item.unit} + '
-        '${_fmt(portions)} ${item.portionUnit}';
   }
 
   double _enteredStockAmount(
@@ -792,7 +749,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       child: Row(
         children: [
           if (showCategorySidebar)
-            SizedBox(width: context.w(220) + context.w(10)),
+            SizedBox(width: context.w(180) + context.w(10)),
           Expanded(
             child: Row(
               children: [
@@ -808,15 +765,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (provider.hasMore) ...[
-                  SizedBox(width: context.w(8)),
-                  provider.isLoadingMore
-                      ? const LoadingIndicator(size: 18)
-                      : TextButton(
-                          onPressed: provider.loadMore,
-                          child: const Text('Load more'),
-                        ),
-                ],
               ],
             ),
           ),
@@ -826,13 +774,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 
   /// Parse whole + portion fields into a positive quantity, or null if empty /
-  /// invalid. Shows a snackbar and returns null on validation failure.
+  /// invalid.
   double? _parseStockInput(
     InventoryItemModel item,
     TextEditingController? stockCtrl,
-    TextEditingController? portionCtrl, {
-    required String actionLabel,
-  }) {
+    TextEditingController? portionCtrl,
+  ) {
     final stockText = stockCtrl?.text.trim() ?? '';
     final portionText = portionCtrl?.text.trim() ?? '';
     if (stockText.isEmpty && portionText.isEmpty) return null;
@@ -850,16 +797,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         portions < 0 ||
         (item.portionSize > 0 &&
             (item.portionUnit == null || item.portionUnit!.isEmpty))) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            item.portionSize > 0 &&
-                    (item.portionUnit == null || item.portionUnit!.isEmpty)
-                ? 'Set the portion unit for ${item.name} before editing stock.'
-                : 'Enter a valid $actionLabel quantity for ${item.name}.',
-          ),
-        ),
-      );
       return null;
     }
 
@@ -873,7 +810,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     String? onlyItemId,
     InventoryStockMode? onlyMode,
   }) async {
-    final itemsById = {for (final item in provider.items) item.id: item};
     final addChanges = <String, InventoryStockChange>{};
     final useChanges = <String, InventoryStockChange>{};
 
@@ -885,7 +821,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           item,
           _addStockControllers[item.id],
           _addPortionControllers[item.id],
-          actionLabel: 'add',
         );
         // null from validation error → abort entire save
         if (qty == null &&
@@ -908,7 +843,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           item,
           _useStockControllers[item.id],
           _usePortionControllers[item.id],
-          actionLabel: 'use',
         );
         if (qty == null &&
             ((_useStockControllers[item.id]?.text.trim().isNotEmpty ?? false) ||
@@ -917,6 +851,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           return;
         }
         if (qty != null) {
+          if (qty > item.quantity) {
+            return;
+          }
           useChanges[item.id] = InventoryStockChange(
             mode: InventoryStockMode.use,
             quantity: qty,
@@ -927,11 +864,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     }
 
     if (addChanges.isEmpty && useChanges.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter stock to add or use before saving.'),
-        ),
-      );
       return;
     }
 
@@ -965,20 +897,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           _usePortionControllers[id]?.clear();
         }
       }
-
-      if (failures.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Stock updated successfully.')),
-        );
-      } else {
-        final details = failures.entries.map((entry) {
-          final itemName = itemsById[entry.key]?.name ?? entry.key;
-          return '$itemName: ${entry.value}';
-        }).join('\n');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Some stock changes failed:\n$details')),
-        );
-      }
     } finally {
       if (mounted) {
         setState(() {
@@ -988,10 +906,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       }
     }
   }
-
-  String _fmt(double value) => value == value.roundToDouble()
-      ? value.toInt().toString()
-      : value.toStringAsFixed(1);
 
   void _openAddMaterial(BuildContext context, {InventoryItemModel? item}) {
     Navigator.of(context).push(

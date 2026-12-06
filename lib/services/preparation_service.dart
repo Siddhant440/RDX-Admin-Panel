@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../models/preparation_model.dart';
+import 'admin_success_notification_service.dart';
 
 /// Handles reading and writing preparation styles to Firestore.
 ///
@@ -53,6 +53,7 @@ class PreparationService {
       'updated_at': FieldValue.serverTimestamp(),
     });
 
+    AdminSuccessNotificationService.show('Preparation created successfully.');
     return PreparationModel(id: slug, name: trimmedName);
   }
 
@@ -65,6 +66,7 @@ class PreparationService {
       'name': preparation.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Preparation updated successfully.');
   }
 
   Future<void> deletePreparation(String id) async {
@@ -73,6 +75,7 @@ class PreparationService {
     }
 
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show('Preparation deleted successfully.');
   }
 
   String _slugify(String value) {

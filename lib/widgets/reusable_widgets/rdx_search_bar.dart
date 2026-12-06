@@ -55,6 +55,7 @@ class RdxSearchBar extends StatefulWidget {
   final TextStyle? hintStyle;
 
   final bool showClearButton;
+  final bool submitOnSearch;
 
   /// Shared compact search height, slightly taller than category filter chips.
   static double standardHeight(BuildContext context) =>
@@ -89,6 +90,7 @@ class RdxSearchBar extends StatefulWidget {
     this.textStyle,
     this.hintStyle,
     this.showClearButton = true,
+    this.submitOnSearch = false,
   });
 
   @override
@@ -101,16 +103,22 @@ class RdxSearchToolbar extends StatelessWidget implements PreferredSizeWidget {
   final String hintText;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onClear;
   final List<Widget> actions;
   final EdgeInsetsGeometry? padding;
+  final bool submitOnSearch;
 
   const RdxSearchToolbar({
     super.key,
     this.hintText = 'Search...',
     this.controller,
     this.onChanged,
+    this.onSubmitted,
+    this.onClear,
     this.actions = const [],
     this.padding,
+    this.submitOnSearch = false,
   });
 
   @override
@@ -125,6 +133,9 @@ class RdxSearchToolbar extends StatelessWidget implements PreferredSizeWidget {
       hintText: hintText,
       controller: controller,
       onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      onClear: onClear,
+      submitOnSearch: submitOnSearch,
     );
 
     if (narrow && actions.isNotEmpty) {
@@ -218,8 +229,23 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
 
   void _clear() {
     _controller.clear();
-    widget.onClear?.call();
-    widget.onChanged?.call('');
+    if (widget.onClear != null) {
+      widget.onClear!.call();
+    } else if (widget.submitOnSearch) {
+      widget.onSubmitted?.call('');
+    } else {
+      widget.onChanged?.call('');
+    }
+  }
+
+  void _submit() {
+    final query = _controller.text;
+    if (widget.onSubmitted != null) {
+      widget.onSubmitted!(query);
+    } else {
+      widget.onChanged?.call(query);
+    }
+    _focusNode.unfocus();
   }
 
   @override
@@ -262,44 +288,53 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
 
     final iconColor = widget.hintColor ?? colors.textMuted;
 
-    // ---- Prefix (search icon) --------------------------------------------
-    final prefix = Padding(
-      padding: EdgeInsets.only(left: hPad, right: context.w(8)),
-      child: widget.leading ??
-          Icon(
-            Icons.search_rounded,
-            size: context.h(20).clamp(14.0, 20.0),
-            color: iconColor,
-          ),
-    );
-
-    // ---- Suffix (clear button + optional trailing) ------------------------
+    // ---- Suffix (clear and explicit search actions) -----------------------
     final showClear = widget.showClearButton && hasText;
-    final hasSuffix = showClear || widget.trailing != null;
-
-    final Widget? suffix = hasSuffix
-        ? Padding(
-            padding: EdgeInsets.only(right: hPad),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (showClear)
-                  GestureDetector(
-                    onTap: _clear,
-                    behavior: HitTestBehavior.opaque,
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: context.h(18).clamp(14.0, 18.0),
-                      color: iconColor,
-                    ),
-                  ),
-                if (showClear && widget.trailing != null)
-                  SizedBox(width: context.w(6)),
-                if (widget.trailing != null) widget.trailing!,
-              ],
+    final Widget suffix = Padding(
+      padding: EdgeInsets.only(right: hPad),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showClear) ...[
+            IconButton(
+              tooltip: 'Clear search',
+              onPressed: _clear,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.all(context.w(4)),
+              constraints: BoxConstraints.tightFor(
+                width: context.h(30),
+                height: context.h(30),
+              ),
+              icon: Icon(
+                Icons.close_rounded,
+                size: context.h(17).clamp(14.0, 18.0),
+                color: iconColor,
+              ),
             ),
-          )
-        : null;
+            SizedBox(width: context.w(10)),
+          ],
+          IconButton(
+            tooltip: 'Search',
+            onPressed: _submit,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.all(context.w(4)),
+            constraints: BoxConstraints.tightFor(
+              width: context.h(30),
+              height: context.h(30),
+            ),
+            icon: Icon(
+              Icons.search_rounded,
+              size: context.h(19).clamp(15.0, 20.0),
+              color: AppColors.primary,
+            ),
+          ),
+          if (widget.trailing != null) ...[
+            SizedBox(width: context.w(8)),
+            widget.trailing!,
+          ],
+        ],
+      ),
+    );
 
     return Container(
       margin: widget.margin,
@@ -318,16 +353,15 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
         textAlignVertical: TextAlignVertical.center,
         style: textStyle,
         cursorColor: AppColors.primary,
-        onChanged: widget.onChanged,
-        onSubmitted: widget.onSubmitted,
+        onChanged: widget.submitOnSearch ? null : widget.onChanged,
+        onSubmitted: (_) => _submit(),
         decoration: InputDecoration(
           hintText: widget.hintText,
           hintStyle: hintStyle,
-          prefixIcon: prefix,
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 0,
-            minHeight: 0,
-          ),
+          prefixIcon: widget.leading,
+          prefixIconConstraints: widget.leading == null
+              ? null
+              : const BoxConstraints(minWidth: 0, minHeight: 0),
           suffixIcon: suffix,
           suffixIconConstraints: const BoxConstraints(
             minWidth: 0,
@@ -338,11 +372,9 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
           fillColor: fillColor,
           hoverColor: Colors.transparent,
           isDense: true,
-          // Left/right padding is handled by the prefix/suffix widgets, so
-          // only keep horizontal padding when there is no icon on that side.
           contentPadding: widget.padding ??
               EdgeInsets.symmetric(
-                horizontal: 0,
+                horizontal: widget.leading == null ? hPad : 0,
                 vertical: vPad,
               ),
           border: border,

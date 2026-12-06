@@ -44,7 +44,7 @@ class _NotificationQueueScreenState
             child: provider.isLoading && provider.history.isEmpty
                 ? const LoadingIndicator()
                 : notifications.isEmpty
-                    ? _buildEmptyState(colors, provider.errorMessage)
+                    ? _buildEmptyState(colors, provider.errorMessage != null)
                     : RefreshIndicator(
                         color: AppColors.primary,
                         backgroundColor: colors.surface,
@@ -81,7 +81,7 @@ class _NotificationQueueScreenState
     );
   }
 
-  Widget _buildEmptyState(AppColorScheme colors, String? errorMessage) {
+  Widget _buildEmptyState(AppColorScheme colors, bool hasLoadError) {
     return Center(
       child: Padding(
         padding: EdgeInsets.all(context.h(24)),
@@ -89,33 +89,24 @@ class _NotificationQueueScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              errorMessage == null
-                  ? Icons.outbox_outlined
-                  : Icons.error_outline,
+              Icons.outbox_outlined,
               size: context.h(42),
-              color: errorMessage == null ? colors.textMuted : colors.danger,
+              color: colors.textMuted,
             ),
-            SizedBox(height: context.h(12)),
-            Text(
-              errorMessage == null
-                  ? 'No scheduled notifications'
-                  : 'Could not load the notification queue',
-              style: AppTextStyles.bodyLargeSemi(context)
-                  .copyWith(color: colors.textPrimary),
-              textAlign: TextAlign.center,
-            ),
-            if (errorMessage != null) ...[
-              SizedBox(height: context.h(6)),
-              Text(
-                errorMessage,
-                style: AppTextStyles.body(context)
-                    .copyWith(color: colors.textMuted),
-                textAlign: TextAlign.center,
-              ),
+            if (hasLoadError)
               SizedBox(height: context.h(12)),
+            if (hasLoadError)
               TextButton(
                 onPressed: () => ref.read(notificationProvider).load(),
                 child: const Text('Try again'),
+              ),
+            if (!hasLoadError) ...[
+              SizedBox(height: context.h(12)),
+              Text(
+                'No scheduled notifications',
+                style: AppTextStyles.bodyLargeSemi(context)
+                    .copyWith(color: colors.textPrimary),
+                textAlign: TextAlign.center,
               ),
             ],
           ],

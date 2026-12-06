@@ -14,7 +14,9 @@ import '../../core/utils/responsive_size.dart';
 import '../../models/order_model.dart';
 import '../../providers/live_orders_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../widgets/dialogs/rdx_delete_dialog.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
+import '../../widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
 import 'create_order_screen.dart';
@@ -114,20 +116,12 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   // CREATE ORDER
 
   Future<void> _openPlaceOrder() async {
-    final placed = await Navigator.of(context).push<bool>(
+    await Navigator.of(context).push<bool>(
         MaterialPageRoute(builder: (_) => const PlaceOrderScreen()));
 
     if (!mounted) return;
 
     ref.read(liveOrdersProvider).load();
-
-    if (placed == true) {
-      // ScaffoldMessenger.of(context).showSnackBar(
-      //   const SnackBar(
-      //     content: Text('New order added to the queue.'),
-      //   ),
-      // );
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -246,10 +240,6 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     } catch (error) {
       _log('Status action handling failed '
           '(order: ${order.id}, ${error.runtimeType}): $error');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Could not update order status. $error'),
-          behavior: SnackBarBehavior.floating));
     }
   }
 
@@ -258,7 +248,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
       await ref.read(liveOrdersProvider).advanceStatus(order);
       ref.read(notificationProvider).resolveIncomingOrder(order.id);
     } catch (error) {
-      _showOrderActionError('Could not accept this order. $error');
+      _log('Could not accept order ${order.id}: $error');
     }
   }
 
@@ -269,16 +259,8 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
           .cancelOrder(order, reason: 'Rejected by restaurant');
       ref.read(notificationProvider).resolveIncomingOrder(order.id);
     } catch (error) {
-      _showOrderActionError('Could not reject this order. $error');
+      _log('Could not reject order ${order.id}: $error');
     }
-  }
-
-  void _showOrderActionError(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(message),
-      behavior: SnackBarBehavior.floating,
-    ));
   }
 
   // BUILD
@@ -389,7 +371,9 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                       controller: _searchController,
                       hintText: 'Search ID, name or mobile',
                       height: searchBarHeight,
-                      onChanged: _onSearchChanged,
+                      submitOnSearch: true,
+                      onSubmitted: _onSearchChanged,
+                      onClear: () => _onSearchChanged(''),
                     );
                     final sourceSwitch = _BoardSourceSwitch(
                       key: const ValueKey('live-orders-source-switch'),
@@ -442,18 +426,15 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                         decoration: BoxDecoration(
                             color: colors.warning.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(context.h(8))),
-                        child: Row(children: [
-                          Icon(Icons.cloud_off_outlined,
-                              size: context.h(18), color: colors.warning),
-                          SizedBox(width: context.w(8)),
-                          Expanded(
-                              child: Text(loadError,
-                                  style: AppTextStyles.body(context))),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
                           TextButton(
                               onPressed: () =>
                                   ref.read(liveOrdersProvider).load(),
                               child: const Text('Retry')),
-                        ])))),
+                          ],
+                        )))),
 
           // ── Board ──────────────────────────────────────────────────────
           if (isLoading)
@@ -969,6 +950,56 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     Navigator.of(context).pushNamed(AppRoutes.orderDetail, arguments: order.id);
   }
 
+  void _showCancelledSectionActions(
+    BuildContext buttonContext,
+    _SectionData section,
+    int count,
+  ) {
+    final renderObject = buttonContext.findRenderObject();
+    final position = renderObject is RenderBox
+        ? renderObject.localToGlobal(Offset.zero)
+        : null;
+
+    showGeneralDialog<void>(
+      context: buttonContext,
+      barrierDismissible: true,
+      barrierLabel: 'Cancelled order actions',
+      barrierColor: Colors.transparent,
+      pageBuilder: (context, animation, secondaryAnimation) =>
+          RdxActionMenuDialog(
+        position: position,
+        items: [
+          RdxActionMenuItem(
+            icon: Icons.delete_outline,
+            title: 'Delete',
+            iconColor: AppColors.of(context).danger,
+            textColor: AppColors.of(context).danger,
+            onTap: () => _confirmClearCancelledOrders(section.source, count),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmClearCancelledOrders(
+    OrderSource source,
+    int count,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => RdxDeleteDialog(
+        title: 'Clear cancelled orders',
+        itemName: '$count cancelled ${count == 1 ? 'order' : 'orders'}',
+        warningMessage:
+            'Do you want to delete all cancelled orders from this section?',
+        deleteButtonLabel: 'Delete all',
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await ref.read(liveOrdersProvider).deleteCancelledOrders(source: source);
+  }
+
   Widget _sectionHeader(_SectionData data, int count) {
     final title = data.title
         .split(' ')
@@ -1009,6 +1040,32 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                   .copyWith(color: data.color),
             ),
           ),
+          if (data.title == 'CANCELLED' && count > 0)
+            Builder(
+              builder: (buttonContext) => IconButton(
+                key: const ValueKey('cancelled-orders-section-more'),
+                tooltip: 'More cancelled orders actions',
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                constraints: BoxConstraints.tightFor(
+                  width: context.h(22),
+                  height: context.h(22),
+                ),
+                padding: EdgeInsets.zero,
+                onPressed: () => _showCancelledSectionActions(
+                  buttonContext,
+                  data,
+                  count,
+                ),
+                icon: Icon(
+                  Icons.more_vert,
+                  color: data.color,
+                  size: context.h(16),
+                ),
+              ),
+            ),
         ],
       ),
     );

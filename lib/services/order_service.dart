@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/order_model.dart';
+import 'admin_success_notification_service.dart';
 
 /// Complete Admin OrderService.
 ///
@@ -100,7 +101,9 @@ class OrderService {
       if (data is! Map) {
         throw StateError('createStaffOrder returned invalid response');
       }
-      return OrderModel.fromJson(Map<String, dynamic>.from(data));
+      final order = OrderModel.fromJson(Map<String, dynamic>.from(data));
+      AdminSuccessNotificationService.show('Order created successfully.');
+      return order;
     } on FirebaseFunctionsException catch (e) {
       throw Exception(e.message ?? 'Failed to create staff order');
     } catch (e) {
@@ -193,7 +196,9 @@ class OrderService {
       if (data is! Map) {
         throw StateError('settleOrder returned invalid response');
       }
-      return OrderModel.fromJson(Map<String, dynamic>.from(data));
+      final order = OrderModel.fromJson(Map<String, dynamic>.from(data));
+      AdminSuccessNotificationService.show('Payment recorded successfully.');
+      return order;
     } on FirebaseFunctionsException catch (e) {
       throw Exception(e.message ?? 'Failed to settle order');
     } catch (e) {
@@ -260,7 +265,9 @@ class OrderService {
       if (data is! Map) {
         throw StateError('updateStaffOrder returned invalid response');
       }
-      return OrderModel.fromJson(Map<String, dynamic>.from(data));
+      final order = OrderModel.fromJson(Map<String, dynamic>.from(data));
+      AdminSuccessNotificationService.show('Order updated successfully.');
+      return order;
     } on FirebaseFunctionsException catch (e) {
       throw Exception(e.message ?? 'Failed to update staff order');
     } catch (e) {
@@ -344,6 +351,54 @@ class OrderService {
     }
   }
 
+  Future<Set<String>> deleteCancelledOrders({
+    required OrderSource source,
+  }) async {
+    final snapshot = await _ordersCol
+        .where('status', isEqualTo: OrderStatus.cancelled.name)
+        .get();
+    final candidates = snapshot.docs
+        .where(
+          (document) =>
+              OrderModel.fromFirestore(document).orderSource == source,
+        )
+        .toList(growable: false);
+    final deletedIds = <String>{};
+
+    for (var start = 0; start < candidates.length; start += 450) {
+      final chunk = candidates.skip(start).take(450).toList(growable: false);
+      final deletedInChunk = await _db.runTransaction<Set<String>>(
+        (transaction) async {
+          final currentSnapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
+          for (final document in chunk) {
+            currentSnapshots.add(await transaction.get(document.reference));
+          }
+
+          final ids = <String>{};
+          for (final current in currentSnapshots) {
+            if (!current.exists) continue;
+            final order = OrderModel.fromFirestore(current);
+            if (order.status != OrderStatus.cancelled ||
+                order.orderSource != source) {
+              continue;
+            }
+            transaction.delete(current.reference);
+            ids.add(current.id);
+          }
+          return ids;
+        },
+      );
+      deletedIds.addAll(deletedInChunk);
+    }
+
+    if (deletedIds.isNotEmpty) {
+      AdminSuccessNotificationService.show(
+        'Cancelled orders deleted successfully.',
+      );
+    }
+    return deletedIds;
+  }
+
   /// Real-time stream of live orders.
   Stream<List<OrderModel>> watchLiveOrders({OrderSource? source}) {
     return _ordersCol.snapshots().map((snap) {
@@ -419,6 +474,9 @@ class OrderService {
       _log(
         'updateOrderStatus callable completed (order: ${orderId.trim()}, '
         'response: ${response.data is Map ? 'received' : 'unexpected'}).',
+      );
+      AdminSuccessNotificationService.show(
+        'Order status updated successfully.',
       );
     } on FirebaseFunctionsException catch (e) {
       _log(

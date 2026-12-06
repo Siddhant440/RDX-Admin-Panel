@@ -161,6 +161,30 @@ class NotificationModel {
     };
   }
 
+  Map<String, dynamic> toCacheJson() {
+    String? dateToString(DateTime? date) => date?.toIso8601String();
+
+    return {
+      'id': id,
+      'title': title,
+      'message': message,
+      'audience': audience.name,
+      'created_at': createdAt.toIso8601String(),
+      'updated_at': dateToString(updatedAt),
+      'scheduled_at': dateToString(scheduledAt),
+      'sent_at': dateToString(sentAt),
+      'recipient_count': recipientCount,
+      'scheduled': scheduled,
+      'category': category,
+      'source_id': sourceId,
+      'order_total': orderTotal,
+      'delivery_status': deliveryStatus,
+      'source': source,
+      'read_by': readBy,
+      'order_decision_expires_at': dateToString(orderDecisionExpiresAt),
+    };
+  }
+
   static DateTime? _parseTimestamp(dynamic value) {
     if (value == null) {
       return null;

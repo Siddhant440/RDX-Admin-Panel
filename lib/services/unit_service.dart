@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../models/unit_model.dart';
+import 'admin_success_notification_service.dart';
 
 class UnitService {
   UnitService({FirebaseFirestore? firestore})
@@ -39,6 +39,9 @@ class UnitService {
       'updated_at': FieldValue.serverTimestamp(),
     });
 
+    AdminSuccessNotificationService.show(
+      'Measurement unit created successfully.',
+    );
     return UnitModel(id: slug, name: trimmed);
   }
 
@@ -50,6 +53,9 @@ class UnitService {
       'name': unit.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show(
+      'Measurement unit updated successfully.',
+    );
   }
 
   Future<void> deleteUnit(String id) async {
@@ -57,6 +63,9 @@ class UnitService {
       throw ArgumentError('Cannot delete a unit without an ID.');
     }
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show(
+      'Measurement unit deleted successfully.',
+    );
   }
 
   String _slugify(String value) {

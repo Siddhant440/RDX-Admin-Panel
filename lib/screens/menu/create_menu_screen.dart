@@ -776,7 +776,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
-        await _showErrorDialog('Failed to load menu item.');
         return;
       }
     }
@@ -880,7 +879,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
         }
       } catch (_) {
         if (mounted) setState(() => _loading = false);
-        await _showErrorDialog('Failed to save regionality. Please try again.');
         return;
       }
     }
@@ -909,9 +907,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
         }
       } catch (_) {
         if (mounted) setState(() => _loading = false);
-        await _showErrorDialog(
-          'Failed to save preparation style. Please try again.',
-        );
         return;
       }
     }
@@ -959,9 +954,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       Navigator.pop(context, true);
     } else {
       if (mounted) setState(() => _loading = false);
-      await _showErrorDialog(
-        ref.read(menuProvider).errorMessage ?? 'Failed to save menu item.',
-      );
     }
   }
 
@@ -1542,21 +1534,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                     style: AppTextStyles.body(context)
                         .copyWith(color: colors.textMuted),
                   ),
-                  SizedBox(width: context.w(6)),
-                  InkWell(
-                    onTap: _customTagsLoading ? null : _openCreateTagDialog,
-                    borderRadius: BorderRadius.circular(context.h(6)),
-                    child: Padding(
-                      padding: EdgeInsets.all(context.w(2)),
-                      child: Icon(
-                        Icons.add_circle_outline_rounded,
-                        size: context.h(18),
-                        color: _customTagsLoading
-                            ? colors.textMuted
-                            : AppColors.primary,
-                      ),
-                    ),
-                  ),
                 ],
               ),
               SizedBox(height: context.h(7)),
@@ -1567,10 +1544,29 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   for (final tag in _tagOptions) _tagChip(context, colors, tag),
                   for (final tag in _customTags)
                     _tagChip(context, colors, tag.name),
+                  Tooltip(
+                    message: 'Create custom tag',
+                    child: IconButton(
+                      onPressed:
+                          _customTagsLoading ? null : _openCreateTagDialog,
+                      padding: EdgeInsets.zero,
+                      constraints: BoxConstraints.tightFor(
+                        width: context.h(34),
+                        height: context.h(34),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        backgroundColor: colors.surfaceVariant,
+                        foregroundColor: AppColors.primary,
+                        side: BorderSide(color: colors.border),
+                      ),
+                      icon: const Icon(Icons.add_rounded),
+                    ),
+                  ),
                 ],
               ),
             ],
-            headerTrailing: TextButton.icon(
+            headerTrailing: TextButton(
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -1578,16 +1574,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   ),
                 );
               },
-              icon: Icon(
-                Icons.add_rounded,
-                size: context.h(18),
-                color: AppColors.primary,
-              ),
-              label: Text(
-                'Create & Manage Category',
-                style: AppTextStyles.bodySemi(context)
-                    .copyWith(color: AppColors.primary),
-              ),
+              child: const Text('Create & Manage Category'),
             ),
           ),
           SizedBox(height: context.h(16)),

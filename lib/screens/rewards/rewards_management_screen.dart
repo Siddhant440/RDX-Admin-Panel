@@ -41,7 +41,7 @@ class _RewardsManagementScreenState
     extends ConsumerState<RewardsManagementScreen> {
   static const _sections = [
     'Overview',
-    'Earning rules',
+    'Reward rules',
     'Referral',
     'Activity',
   ];
@@ -49,6 +49,8 @@ class _RewardsManagementScreenState
   final _configurationFormKey = GlobalKey<FormState>();
   final _referrerPointsController = TextEditingController();
   final _newUserPointsController = TextEditingController();
+  final _maximumPointsPerOrderController = TextEditingController();
+  final _rupeesPerPointController = TextEditingController();
   final _transactionSearchController = TextEditingController();
 
   List<RewardPriceBand> _earningBands = [];
@@ -95,6 +97,8 @@ class _RewardsManagementScreenState
   void dispose() {
     _referrerPointsController.dispose();
     _newUserPointsController.dispose();
+    _maximumPointsPerOrderController.dispose();
+    _rupeesPerPointController.dispose();
     _transactionSearchController.dispose();
     super.dispose();
   }
@@ -109,6 +113,9 @@ class _RewardsManagementScreenState
     _configurationDirty = false;
     _rewardsEnabled = config.enabled;
     _earningBands = List.of(config.earningBands);
+    _maximumPointsPerOrderController.text =
+        config.maximumPointsPerOrder.toString();
+    _rupeesPerPointController.text = config.rupeesPerPoint.toStringAsFixed(2);
     _referralsEnabled = config.referralsEnabled;
     _referrerPointsController.text = config.referrerRewardPoints.toString();
     _newUserPointsController.text = config.newUserRewardPoints.toString();
@@ -150,13 +157,11 @@ class _RewardsManagementScreenState
   }
 
   Future<bool> _confirmDiscardChanges() async {
-    final discard = await RdxNoticeDialog.showConfirmation(
-      context,
-      title: 'Discard unsaved changes?',
-      message: 'Your reward configuration edits have not been saved.',
-      cancelButtonLabel: 'Keep editing',
-      confirmButtonLabel: 'Discard'
-    );
+    final discard = await RdxNoticeDialog.showConfirmation(context,
+        title: 'Discard unsaved changes?',
+        message: 'Your reward configuration edits have not been saved.',
+        cancelButtonLabel: 'Keep editing',
+        confirmButtonLabel: 'Discard');
     return discard == true;
   }
 
@@ -168,167 +173,116 @@ class _RewardsManagementScreenState
     if (config != null) _initializeConfiguration(config);
 
     return Scaffold(
-      backgroundColor: colors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            RdxHeader(
+        backgroundColor: colors.background,
+        body: SafeArea(
+            child: Column(children: [
+          RdxHeader(
               title: 'Rewards',
               subtitle: 'Points by order total · referrals · activity',
               showBackButton: true,
-              onBack: _handleBack
-            ),
-            Expanded(
-              child: _sectionsLayout(context, colors, provider)
-            ),
-          ]
-        )
-      )
-    );
+              showSubtitleWithBackButton: true,
+              onBack: _handleBack),
+          Expanded(child: _sectionsLayout(context, colors, provider)),
+        ])));
   }
 
-  Widget _sectionsLayout(
-    BuildContext context,
-    AppColorScheme colors,
-    RewardsAdminProvider provider
-  ) {
+  Widget _sectionsLayout(BuildContext context, AppColorScheme colors,
+      RewardsAdminProvider provider) {
     final body = _body(provider);
     final showSidebar = MediaQuery.sizeOf(context).width >= 1000;
 
     if (!showSidebar) {
-      return Column(
-        children: [
-          _sectionSelector(context, colors),
-          Expanded(child: body),
-        ]
-      );
+      return Column(children: [
+        _sectionSelector(context, colors),
+        Expanded(child: body),
+      ]);
     }
 
     final pagePad = context.defaultScreenPadding();
     final contentPad = Responsive.pagePadding(context, bottom: context.h(28))
         .resolve(Directionality.of(context));
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
           padding: EdgeInsets.fromLTRB(
-            pagePad.left,
-            contentPad.top,
-            context.w(0),
-            contentPad.bottom
-          ),
+              pagePad.left, contentPad.top, context.w(0), contentPad.bottom),
           child: SizedBox(
-            width: context.w(200),
-            child: _sectionPanel(context, colors)
-          )
-        ),
-        Expanded(child: body),
-      ]
-    );
+              width: context.w(200), child: _sectionPanel(context, colors))),
+      Expanded(child: body),
+    ]);
   }
 
   Widget _sectionPanel(BuildContext context, AppColorScheme colors) {
     return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(color: colors.border)
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
           Container(
-            height: context.h(48),
-            width: double.infinity,
-            alignment: Alignment.centerLeft,
-            padding: EdgeInsets.symmetric(horizontal: context.w(14)),
-            color: colors.surfaceVariant.withValues(alpha: 0.35),
-            child: Text(
-              'SECTIONS',
-              style: AppTextStyles.bodySemi(context).copyWith(
-                color: colors.textMuted,
-                letterSpacing: 0.3
-              )
-            )
-          ),
+              height: context.h(48),
+              width: double.infinity,
+              alignment: Alignment.centerLeft,
+              padding: EdgeInsets.symmetric(horizontal: context.w(14)),
+              color: colors.surfaceVariant.withValues(alpha: 0.35),
+              child: Text('SECTIONS',
+                  style: AppTextStyles.bodySemi(context)
+                      .copyWith(color: colors.textMuted, letterSpacing: 0.3))),
           Divider(height: context.h(1), color: colors.divider),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                for (var index = 0; index < _sections.length; index++)
-                  _sectionTile(context, colors, index),
-              ]
-            )
-          ),
-        ]
-      )
-    );
+              child: ListView(padding: EdgeInsets.zero, children: [
+            for (var index = 0; index < _sections.length; index++)
+              _sectionTile(context, colors, index),
+          ])),
+        ]));
   }
 
   Widget _sectionTile(BuildContext context, AppColorScheme colors, int index) {
     final selected = _sectionIndex == index;
     return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: selected ? null : () => _selectSection(index),
-        child: Container(
-          constraints: BoxConstraints(minHeight: context.h(46)),
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: context.w(12),
-            vertical: context.h(10)
-          ),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.08)
-                : Colors.transparent,
-            border: Border(
-              left: BorderSide(
-                color: selected ? AppColors.primary : Colors.transparent,
-                width: 3
-              ),
-              bottom: BorderSide(color: colors.divider)
-            )
-          ),
-          child: Text(
-            _sections[index],
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.body(context).copyWith(
-              color: selected ? AppColors.primary : colors.textPrimary,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500
-            )
-          )
-        )
-      )
-    );
+        color: Colors.transparent,
+        child: InkWell(
+            onTap: selected ? null : () => _selectSection(index),
+            child: Container(
+                constraints: BoxConstraints(minHeight: context.h(46)),
+                width: double.infinity,
+                padding: EdgeInsets.symmetric(
+                    horizontal: context.w(12), vertical: context.h(10)),
+                decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.primary.withValues(alpha: 0.08)
+                        : Colors.transparent,
+                    border: Border(
+                        left: BorderSide(
+                            color: selected
+                                ? AppColors.primary
+                                : Colors.transparent,
+                            width: 3),
+                        bottom: BorderSide(color: colors.divider))),
+                child: Text(_sections[index],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.body(context).copyWith(
+                        color:
+                            selected ? AppColors.primary : colors.textPrimary,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500)))));
   }
 
   Widget _sectionSelector(BuildContext context, AppColorScheme colors) {
     final pagePad = context.defaultScreenPadding();
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        pagePad.left,
-        context.h(12),
-        pagePad.right,
-        context.h(8)
-      ),
-      child: Wrap(
-        spacing: context.w(8),
-        runSpacing: context.h(8),
-        children: [
+        padding: EdgeInsets.fromLTRB(
+            pagePad.left, context.h(12), pagePad.right, context.h(8)),
+        child: Wrap(spacing: context.w(8), runSpacing: context.h(8), children: [
           for (var index = 0; index < _sections.length; index++)
             _SectionFilterChip(
-              label: _sections[index],
-              selected: _sectionIndex == index,
-              colors: colors,
-              onTap: () => _selectSection(index)
-            ),
-        ]
-      )
-    );
+                label: _sections[index],
+                selected: _sectionIndex == index,
+                colors: colors,
+                onTap: () => _selectSection(index)),
+        ]));
   }
 
   Widget _body(RewardsAdminProvider provider) {
@@ -338,81 +292,124 @@ class _RewardsManagementScreenState
       return const LoadingIndicator();
     }
     if (!provider.canRead && provider.errorMessage != null) {
-      return _errorState(provider.errorMessage!, provider.load);
+      return _errorState(provider.load);
     }
     if (provider.errorMessage != null &&
         provider.configuration == null &&
         _sectionIndex < 3) {
-      return _errorState(provider.errorMessage!, provider.load);
+      return _errorState(provider.load);
     }
 
     return switch (_sectionIndex) {
-      0 => RewardsOverviewTab(
-          provider: provider,
-          onRefresh: _refreshCurrent
-        ),
+      0 => RewardsOverviewTab(provider: provider, onRefresh: _refreshCurrent),
       1 => _earningRules(provider),
       2 => _referralSettings(provider),
       _ => _activity(provider),
     };
   }
 
-  Widget _errorState(String message, VoidCallback onRetry) => Center(
-        child: Padding(
+  Widget _errorState(VoidCallback onRetry) => Center(
+      child: Padding(
           padding: Responsive.pagePadding(context),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.lock_outline_rounded,
-                  size: context.h(38), color: AppColors.danger),
-              SizedBox(height: context.h(12)),
-              Text(message, textAlign: TextAlign.center),
-              SizedBox(height: context.h(12)),
-              OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
-            ]
-          )
-        )
-      );
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+          ])));
 
   // ─── Earning rules (core feature) ────────────────────────────────────────
 
   Widget _earningRules(RewardsAdminProvider provider) {
     final config = provider.configuration;
     if (config == null || !_configurationLoaded) {
-      return _errorState(
-        provider.errorMessage ?? 'Reward configuration is unavailable.',
-        provider.load
-      );
+      return _errorState(provider.load);
     }
     final readOnly = !provider.canConfigure;
 
-    return _pageList(
-      children: [
-        _informationCard(
+    return _pageList(children: [
+      _informationCard(
           icon: Icons.info_outline,
           title: 'How points are earned',
           message:
-              'When a customer app order is marked paid and delivered, the server looks at the order amount (after discounts, before tax) and awards points from the matching price band. Use a fixed amount, or a min–max range for a random amount.'
-        ),
-        if (readOnly)
-          _informationCard(
+              'When a customer app order is marked paid and delivered, the server looks at the order amount (after discounts, before tax) and awards points from the matching price band. Use a fixed amount, or a min–max range for a random amount.'),
+      if (readOnly)
+        _informationCard(
             icon: Icons.admin_panel_settings_outlined,
             title: 'View only',
-            message:
-                'Your account can view rules but cannot change them.'
-          ),
-        _switchCard(
+            message: 'Your account can view rules but cannot change them.'),
+      _switchCard(
           title: 'Rewards program',
           subtitle: 'Turn points earning and redemption on or off.',
           value: _rewardsEnabled,
           enabled: !readOnly && !provider.isMutating,
           onChanged: (value) => setState(() {
-            _rewardsEnabled = value;
-            _configurationDirty = true;
-          })
-        ),
-        SizedBox(height: context.h(16)),
-        _panel(
+                _rewardsEnabled = value;
+                _configurationDirty = true;
+              })),
+      _panel(
+          title: 'Reward point value',
+          icon: Icons.currency_rupee_rounded,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Set the rupee value of one reward point. This value is used for checkout discounts.',
+                style: AppTextStyles.bodySmall(context).copyWith(
+                  color: AppColors.of(context).textSecondary,
+                ),
+              ),
+              SizedBox(height: context.h(10)),
+              RdxTextField(
+                controller: _rupeesPerPointController,
+                label: 'Rupees per reward point',
+                hint: '1.00',
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  TextInputFormatter.withFunction((oldValue, newValue) {
+                    return RegExp(r'^\d*\.?\d{0,2}$').hasMatch(newValue.text)
+                        ? newValue
+                        : oldValue;
+                  }),
+                ],
+                enabled: !readOnly && !provider.isMutating,
+                onChanged: (_) => setState(() {
+                  _configurationDirty = true;
+                }),
+              ),
+              SizedBox(height: context.h(4)),
+              Text(
+                'Enter a positive amount with up to 2 decimal places.',
+                style: AppTextStyles.caption(context)
+                    .copyWith(color: AppColors.of(context).textMuted),
+              ),
+            ],
+          )),
+      _panel(
+          title: 'Redemption limit',
+          icon: Icons.toll_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Set the maximum reward points a customer can use on one order, regardless of their balance.',
+                style: AppTextStyles.bodySmall(context).copyWith(
+                  color: AppColors.of(context).textSecondary,
+                ),
+              ),
+              SizedBox(height: context.h(10)),
+              RdxTextField(
+                controller: _maximumPointsPerOrderController,
+                label: 'Maximum points per order',
+                hint: '100',
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                enabled: !readOnly && !provider.isMutating,
+                onChanged: (_) => setState(() {
+                  _configurationDirty = true;
+                }),
+              ),
+            ],
+          )),
+      _panel(
           title: 'Order price bands',
           icon: Icons.trending_up_outlined,
           headerTrailing: readOnly
@@ -422,78 +419,59 @@ class _RewardsManagementScreenState
                       ? null
                       : _addBand,
                   icon: Icon(Icons.add, size: context.h(18)),
-                  label: const Text('Add band')
-                ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
+                  label: const Text('Add band')),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(
                 'Up to 5 bands. Amounts are in ₹ on the discounted item total.',
                 style: AppTextStyles.caption(context)
-                    .copyWith(color: AppColors.of(context).textMuted)
-              ),
-              SizedBox(height: context.h(12)),
-              if (_earningBands.isEmpty)
-                Padding(
+                    .copyWith(color: AppColors.of(context).textMuted)),
+            SizedBox(height: context.h(12)),
+            if (_earningBands.isEmpty)
+              Padding(
                   padding: EdgeInsets.symmetric(vertical: context.h(16)),
                   child: Text(
-                    'No bands yet. Add at least one so orders can earn points.',
-                    style: AppTextStyles.body(context)
-                  )
-                )
-              else
-                for (var i = 0; i < _earningBands.length; i++) ...[
-                  if (i > 0) SizedBox(height: context.h(12)),
-                  _bandCard(i, readOnly: readOnly, mutating: provider.isMutating),
-                ],
-            ]
-          )
-        ),
-        if (!readOnly) ...[
-          SizedBox(height: context.h(16)),
-          Align(
+                      'No bands yet. Add at least one so orders can earn points.',
+                      style: AppTextStyles.body(context)))
+            else
+              for (var i = 0; i < _earningBands.length; i++) ...[
+                if (i > 0) SizedBox(height: context.h(12)),
+                _bandCard(i, readOnly: readOnly, mutating: provider.isMutating),
+              ],
+          ])),
+      if (!readOnly)
+        Align(
             alignment: Alignment.centerRight,
             child: SizedBox(
-              width: context.w(180),
-              child: RdxActionButton.save(
-                isLoading: provider.isMutating,
-                onPressed: provider.isMutating || !_configurationDirty
-                    ? null
-                    : () => _saveEarningRules(config, provider)
-              )
-            )
-          ),
-        ],
-        if (provider.errorMessage != null) _inlineError(provider.errorMessage!),
-      ]
-    );
+                width: context.w(180),
+                child: RdxActionButton.save(
+                    isLoading: provider.isMutating,
+                    onPressed: provider.isMutating || !_configurationDirty
+                        ? null
+                        : () => _saveEarningRules(config, provider)))),
+    ]);
   }
 
-  Widget _bandCard(int index, {required bool readOnly, required bool mutating}) {
+  Widget _bandCard(int index,
+      {required bool readOnly, required bool mutating}) {
     final band = _earningBands[index];
     final colors = AppColors.of(context);
     final isFixed = band.pointsMode == RewardBandPointsMode.fixed;
 
     return Container(
-      padding: EdgeInsets.all(context.h(12)),
-      decoration: BoxDecoration(
-        color: colors.background,
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Band ${index + 1}',
+        padding: EdgeInsets.all(context.h(12)),
+        decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: BorderRadius.circular(context.h(8)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text('Band ${index + 1}',
                 style: AppTextStyles.bodySemi(context)
-                    .copyWith(fontWeight: FontWeight.w600)
-              ),
-              const Spacer(),
-              if (!readOnly)
-                IconButton(
+                    .copyWith(fontWeight: FontWeight.w600)),
+            const Spacer(),
+            if (!readOnly)
+              IconButton(
                   tooltip: 'Remove band',
                   onPressed: mutating
                       ? null
@@ -503,147 +481,115 @@ class _RewardsManagementScreenState
                             _configurationDirty = true;
                           }),
                   icon: Icon(Icons.close_rounded,
-                      size: context.h(20), color: AppColors.danger)
-                ),
-            ]
-          ),
+                      size: context.h(20), color: AppColors.danger)),
+          ]),
           SizedBox(height: context.h(8)),
-          Row(
-            children: [
-              Expanded(
+          Row(children: [
+            Expanded(
                 child: _numField(
-                  label: 'From ₹',
-                  value: band.minTotal,
-                  enabled: !readOnly && !mutating,
-                  onChanged: (v) {
-                    _earningBands = List.of(_earningBands);
-                    _earningBands[index] =
-                        band.copyWith(minTotal: v);
-                    _configurationDirty = true;
-                    setState(() {});
-                  }
-                )
-              ),
-              SizedBox(width: context.w(10)),
-              Expanded(
+                    label: 'From ₹',
+                    value: band.minTotal,
+                    enabled: !readOnly && !mutating,
+                    onChanged: (v) {
+                      _earningBands = List.of(_earningBands);
+                      _earningBands[index] = band.copyWith(minTotal: v);
+                      _configurationDirty = true;
+                      setState(() {});
+                    })),
+            SizedBox(width: context.w(10)),
+            Expanded(
                 child: _numField(
-                  label: 'To ₹',
-                  value: band.maxTotal,
-                  allowNull: true,
-                  enabled: !readOnly && !mutating,
-                  onChanged: (v) {
-                    _earningBands = List.of(_earningBands);
-                    _earningBands[index] = band.copyWith(
-                      maxTotal: v,
-                      clearMaxTotal: v == null
-                    );
-                    _configurationDirty = true;
-                    setState(() {});
-                  }
-                )
-              ),
-            ]
-          ),
+                    label: 'To ₹',
+                    value: band.maxTotal,
+                    allowNull: true,
+                    enabled: !readOnly && !mutating,
+                    onChanged: (v) {
+                      _earningBands = List.of(_earningBands);
+                      _earningBands[index] =
+                          band.copyWith(maxTotal: v, clearMaxTotal: v == null);
+                      _configurationDirty = true;
+                      setState(() {});
+                    })),
+          ]),
           SizedBox(height: context.h(10)),
           RdxDropdown<RewardBandPointsMode>(
-            value: band.pointsMode,
-            items: const [
-              RewardBandPointsMode.fixed,
-              RewardBandPointsMode.range,
-            ],
-            labelBuilder: (mode) => switch (mode) {
-              RewardBandPointsMode.fixed => 'Fixed',
-              RewardBandPointsMode.range => 'Random range',
-            },
-            label: 'Points mode',
-            enabled: !readOnly && !mutating,
-            isDense: true,
-            onChanged: (mode) {
-              if (mode == null) return;
-              setState(() {
-                _earningBands = List.of(_earningBands);
-                if (mode == RewardBandPointsMode.fixed) {
-                  _earningBands[index] = band.copyWith(
-                    pointsMode: RewardBandPointsMode.fixed,
-                    fixedPts: band.minPts,
-                    minPts: band.minPts,
-                    maxPts: band.minPts
-                  );
-                } else {
-                  _earningBands[index] = band.copyWith(
-                    pointsMode: RewardBandPointsMode.range
-                  );
-                }
-                _configurationDirty = true;
-              });
-            }
-          ),
+              value: band.pointsMode,
+              items: const [
+                RewardBandPointsMode.fixed,
+                RewardBandPointsMode.range,
+              ],
+              labelBuilder: (mode) => switch (mode) {
+                    RewardBandPointsMode.fixed => 'Fixed',
+                    RewardBandPointsMode.range => 'Random range',
+                  },
+              label: 'Points mode',
+              enabled: !readOnly && !mutating,
+              isDense: true,
+              onChanged: (mode) {
+                if (mode == null) return;
+                setState(() {
+                  _earningBands = List.of(_earningBands);
+                  if (mode == RewardBandPointsMode.fixed) {
+                    _earningBands[index] = band.copyWith(
+                        pointsMode: RewardBandPointsMode.fixed,
+                        fixedPts: band.minPts,
+                        minPts: band.minPts,
+                        maxPts: band.minPts);
+                  } else {
+                    _earningBands[index] =
+                        band.copyWith(pointsMode: RewardBandPointsMode.range);
+                  }
+                  _configurationDirty = true;
+                });
+              }),
           SizedBox(height: context.h(10)),
           if (isFixed)
             _intField(
-              label: 'Points to award',
-              value: band.fixedPts,
-              enabled: !readOnly && !mutating,
-              onChanged: (v) {
-                _earningBands = List.of(_earningBands);
-                _earningBands[index] = band.copyWith(
-                  fixedPts: v,
-                  minPts: v,
-                  maxPts: v
-                );
-                _configurationDirty = true;
-                setState(() {});
-              }
-            )
+                label: 'Points to award',
+                value: band.fixedPts,
+                enabled: !readOnly && !mutating,
+                onChanged: (v) {
+                  _earningBands = List.of(_earningBands);
+                  _earningBands[index] =
+                      band.copyWith(fixedPts: v, minPts: v, maxPts: v);
+                  _configurationDirty = true;
+                  setState(() {});
+                })
           else
-            Row(
-              children: [
-                Expanded(
+            Row(children: [
+              Expanded(
                   child: _intField(
-                    label: 'Min points',
-                    value: band.minPts,
-                    enabled: !readOnly && !mutating,
-                    onChanged: (v) {
-                      _earningBands = List.of(_earningBands);
-                      final max = band.maxPts < v ? v : band.maxPts;
-                      _earningBands[index] = band.copyWith(
-                        minPts: v,
-                        maxPts: max
-                      );
-                      _configurationDirty = true;
-                      setState(() {});
-                    }
-                  )
-                ),
-                SizedBox(width: context.w(10)),
-                Expanded(
+                      label: 'Min points',
+                      value: band.minPts,
+                      enabled: !readOnly && !mutating,
+                      onChanged: (v) {
+                        _earningBands = List.of(_earningBands);
+                        final max = band.maxPts < v ? v : band.maxPts;
+                        _earningBands[index] =
+                            band.copyWith(minPts: v, maxPts: max);
+                        _configurationDirty = true;
+                        setState(() {});
+                      })),
+              SizedBox(width: context.w(10)),
+              Expanded(
                   child: _intField(
-                    label: 'Max points',
-                    value: band.maxPts,
-                    enabled: !readOnly && !mutating,
-                    onChanged: (v) {
-                      _earningBands = List.of(_earningBands);
-                      final min = band.minPts > v ? v : band.minPts;
-                      _earningBands[index] = band.copyWith(
-                        minPts: min,
-                        maxPts: v
-                      );
-                      _configurationDirty = true;
-                      setState(() {});
-                    }
-                  )
-                ),
-              ]
-            ),
+                      label: 'Max points',
+                      value: band.maxPts,
+                      enabled: !readOnly && !mutating,
+                      onChanged: (v) {
+                        _earningBands = List.of(_earningBands);
+                        final min = band.minPts > v ? v : band.minPts;
+                        _earningBands[index] =
+                            band.copyWith(minPts: min, maxPts: v);
+                        _configurationDirty = true;
+                        setState(() {});
+                      })),
+            ]),
           SizedBox(height: context.h(6)),
-          Text(
-            band.summaryLabel,
-            style: AppTextStyles.caption(context)
-                .copyWith(color: AppColors.primary)
-          ),
-        ]
-      )
-    );
+          Text(band.summaryLabel,
+              style: AppTextStyles.caption(context)
+                  .copyWith(color: AppColors.primary)),
+        ]));
   }
 
   void _addBand() {
@@ -655,70 +601,93 @@ class _RewardsManagementScreenState
       _earningBands = [
         ..._earningBands,
         RewardPriceBand(
-          minTotal: lastMax + 1,
-          maxTotal: null,
-          pointsMode: RewardBandPointsMode.range,
-          minPts: 1,
-          maxPts: 5,
-          fixedPts: 1
-        ),
+            minTotal: lastMax + 1,
+            maxTotal: null,
+            pointsMode: RewardBandPointsMode.range,
+            minPts: 1,
+            maxPts: 5,
+            fixedPts: 1),
       ];
       _configurationDirty = true;
     });
   }
 
   Future<void> _saveEarningRules(
-    RewardConfiguration previous,
-    RewardsAdminProvider provider
-  ) async {
+      RewardConfiguration previous, RewardsAdminProvider provider) async {
     if (_earningBands.isEmpty) {
-      RdxNoticeDialog.show(context, title: 'Invalid input', message: 'Add at least one price band.');
+      RdxNoticeDialog.show(context,
+          title: 'Invalid input', message: 'Add at least one price band.');
+      return;
+    }
+    final maximumPointsPerOrder =
+        int.tryParse(_maximumPointsPerOrderController.text.trim());
+    final rupeesPerPointText = _rupeesPerPointController.text.trim();
+    final rupeesPerPoint = double.tryParse(rupeesPerPointText);
+    if (maximumPointsPerOrder == null ||
+        maximumPointsPerOrder < 0 ||
+        maximumPointsPerOrder > 1000000) {
+      RdxNoticeDialog.show(
+        context,
+        title: 'Invalid input',
+        message:
+            'Maximum points per order must be a whole number from 0 to 1,000,000.',
+      );
+      return;
+    }
+    if (rupeesPerPoint == null ||
+        !RegExp(r'^\d+(?:\.\d{0,2})?$|^\.\d{1,2}$')
+            .hasMatch(rupeesPerPointText) ||
+        rupeesPerPoint < 0.01 ||
+        rupeesPerPoint > 1000000) {
+      RdxNoticeDialog.show(
+        context,
+        title: 'Invalid input',
+        message:
+            'Rupees per reward point must be between ₹0.01 and ₹1,000,000 with no more than 2 decimal places.',
+      );
       return;
     }
     if (_earningBands.length > 5) {
-      RdxNoticeDialog.show(context, title: 'Invalid input', message: 'At most 5 bands allowed.');
+      RdxNoticeDialog.show(context,
+          title: 'Invalid input', message: 'At most 5 bands allowed.');
       return;
     }
 
-    final accepted = await RdxNoticeDialog.showConfirmation(
-      context,
-      title: 'Save earning rules?',
-      message:
-          'New orders will use these bands. Past ledger entries are unchanged.',
-      confirmButtonLabel: 'Save'
-    );
+    final accepted = await RdxNoticeDialog.showConfirmation(context,
+        title: 'Save reward rules?',
+        message:
+            'New orders will use these reward rules. Past ledger entries are unchanged.',
+        confirmButtonLabel: 'Save');
     if (accepted != true || !mounted) return;
 
-    // 1 point = ₹1 always. Conversion is not configurable in admin.
     final updated = RewardConfiguration(
-      version: previous.version,
-      enabled: _rewardsEnabled,
-      eligibleSubtotalBasis: previous.eligibleSubtotalBasis,
-      minimumOrderValuePaise: previous.minimumOrderValuePaise,
-      earningBands: List.of(_earningBands),
-      redemptionPointsPerRupee: 1,
-      minimumRedemptionPoints: previous.minimumRedemptionPoints,
-      maximumRedemptionPercentage: previous.maximumRedemptionPercentage,
-      pointsValidityDays: previous.pointsValidityDays,
-      referralsEnabled: previous.referralsEnabled,
-      referrerRewardPoints: previous.referrerRewardPoints,
-      newUserRewardPoints: previous.newUserRewardPoints,
-      referralMinimumOrderValuePaise: previous.referralMinimumOrderValuePaise,
-      referralMaximumRewards: previous.referralMaximumRewards,
-      referralValidFrom: previous.referralValidFrom,
-      referralValidUntil: previous.referralValidUntil,
-      referralQualificationConditions:
-          previous.referralQualificationConditions
-    );
+        version: previous.version,
+        enabled: _rewardsEnabled,
+        eligibleSubtotalBasis: previous.eligibleSubtotalBasis,
+        minimumOrderValuePaise: previous.minimumOrderValuePaise,
+        earningBands: List.of(_earningBands),
+        redemptionPointsPerRupee: previous.redemptionPointsPerRupee,
+        rupeesPerPoint: rupeesPerPoint,
+        minimumRedemptionPoints: previous.minimumRedemptionPoints,
+        maximumRedemptionPercentage: previous.maximumRedemptionPercentage,
+        maximumPointsPerOrder: maximumPointsPerOrder,
+        pointsValidityDays: previous.pointsValidityDays,
+        referralsEnabled: previous.referralsEnabled,
+        referrerRewardPoints: previous.referrerRewardPoints,
+        newUserRewardPoints: previous.newUserRewardPoints,
+        referralMinimumOrderValuePaise: previous.referralMinimumOrderValuePaise,
+        referralMaximumRewards: previous.referralMaximumRewards,
+        referralValidFrom: previous.referralValidFrom,
+        referralValidUntil: previous.referralValidUntil,
+        referralQualificationConditions:
+            previous.referralQualificationConditions);
 
     try {
       await provider.saveConfiguration(updated);
       if (!mounted) return;
       setState(() => _configurationDirty = false);
-      _showMessage('Earning rules saved.');
     } catch (error) {
-      _logFailure('Earning rules save', error);
-      if (mounted) _showMessage('Unable to save: $error');
+      _logFailure('Reward rules save', error);
     }
   }
 
@@ -727,128 +696,104 @@ class _RewardsManagementScreenState
   Widget _referralSettings(RewardsAdminProvider provider) {
     final config = provider.configuration;
     if (config == null || !_configurationLoaded) {
-      return _errorState(
-        provider.errorMessage ?? 'Referral configuration is unavailable.',
-        provider.load
-      );
+      return _errorState(provider.load);
     }
     final readOnly = !provider.canConfigure;
 
-    return _pageList(
-      children: [
-        _informationCard(
+    return _pageList(children: [
+      _informationCard(
           icon: Icons.info_outline,
           title: 'How referrals work',
           message:
-              'A new customer applies a friend’s code once. Both get the points you set below when the new customer reaches the home screen (after signup). Self-referrals and duplicates are blocked by the server.'
-        ),
-        if (readOnly)
-          _informationCard(
+              'A new customer applies a friend’s code once. Both get the points you set below when the new customer reaches the home screen (after signup). Self-referrals and duplicates are blocked by the server.'),
+      if (readOnly)
+        _informationCard(
             icon: Icons.admin_panel_settings_outlined,
             title: 'View only',
-            message: 'Your account cannot change referral settings.'
-          ),
-        _switchCard(
+            message: 'Your account cannot change referral settings.'),
+      _switchCard(
           title: 'Referral rewards',
           subtitle: 'Allow customers to share codes and earn bonus points.',
           value: _referralsEnabled,
           enabled: !readOnly && !provider.isMutating,
           onChanged: (value) => setState(() {
-            _referralsEnabled = value;
-            _configurationDirty = true;
-          })
-        ),
-        SizedBox(height: context.h(16)),
-        _panel(
+                _referralsEnabled = value;
+                _configurationDirty = true;
+              })),
+      _panel(
           title: 'Points',
           icon: Icons.card_giftcard_outlined,
-          child: Column(
-            children: [
-              _field(
+          child: Column(children: [
+            _field(
                 label: 'Points for the referrer (friend who shared)',
                 controller: _referrerPointsController,
                 enabled: !readOnly && !provider.isMutating,
-                validator: (v) => _integer(v, min: 0)
-              ),
-              SizedBox(height: context.h(12)),
-              _field(
+                validator: (v) => _integer(v, min: 0)),
+            SizedBox(height: context.h(12)),
+            _field(
                 label: 'Points for the new customer',
                 controller: _newUserPointsController,
                 enabled: !readOnly && !provider.isMutating,
-                validator: (v) => _integer(v, min: 0)
-              ),
-            ]
-          )
-        ),
-        if (!readOnly) ...[
-          SizedBox(height: context.h(16)),
-          Align(
+                validator: (v) => _integer(v, min: 0)),
+          ])),
+      if (!readOnly)
+        Align(
             alignment: Alignment.centerRight,
             child: SizedBox(
-              width: context.w(180),
-              child: RdxActionButton.save(
-                isLoading: provider.isMutating,
-                onPressed: provider.isMutating || !_configurationDirty
-                    ? null
-                    : () => _saveReferralSettings(config, provider)
-              )
-            )
-          ),
-        ],
-        if (provider.errorMessage != null) _inlineError(provider.errorMessage!),
-      ]
-    );
+                width: context.w(180),
+                child: RdxActionButton.save(
+                    isLoading: provider.isMutating,
+                    onPressed: provider.isMutating || !_configurationDirty
+                        ? null
+                        : () => _saveReferralSettings(config, provider)))),
+    ]);
   }
 
   Future<void> _saveReferralSettings(
-    RewardConfiguration previous,
-    RewardsAdminProvider provider
-  ) async {
+      RewardConfiguration previous, RewardsAdminProvider provider) async {
     final referrer = int.tryParse(_referrerPointsController.text.trim());
     final referred = int.tryParse(_newUserPointsController.text.trim());
     if (referrer == null || referrer < 0 || referred == null || referred < 0) {
-      RdxNoticeDialog.show(context, title: 'Invalid input', message: 'Enter whole numbers for points (0 or more).');
+      RdxNoticeDialog.show(context,
+          title: 'Invalid input',
+          message: 'Enter whole numbers for points (0 or more).');
       return;
     }
 
-    final accepted = await RdxNoticeDialog.showConfirmation(
-      context,
-      title: 'Save referral settings?',
-      message: 'New referrals will use these point amounts.',
-      confirmButtonLabel: 'Save'
-    );
+    final accepted = await RdxNoticeDialog.showConfirmation(context,
+        title: 'Save referral settings?',
+        message: 'New referrals will use these point amounts.',
+        confirmButtonLabel: 'Save');
     if (accepted != true || !mounted) return;
 
-    // 1 point = ₹1 always. Conversion is not configurable in admin.
     final updated = RewardConfiguration(
-      version: previous.version,
-      enabled: previous.enabled,
-      eligibleSubtotalBasis: previous.eligibleSubtotalBasis,
-      minimumOrderValuePaise: previous.minimumOrderValuePaise,
-      earningBands: previous.earningBands,
-      redemptionPointsPerRupee: 1,
-      minimumRedemptionPoints: previous.minimumRedemptionPoints,
-      maximumRedemptionPercentage: previous.maximumRedemptionPercentage,
-      pointsValidityDays: previous.pointsValidityDays,
-      referralsEnabled: _referralsEnabled,
-      referrerRewardPoints: referrer,
-      newUserRewardPoints: referred,
-      referralMinimumOrderValuePaise: previous.referralMinimumOrderValuePaise,
-      referralMaximumRewards: previous.referralMaximumRewards,
-      referralValidFrom: previous.referralValidFrom,
-      referralValidUntil: previous.referralValidUntil,
-      referralQualificationConditions:
-          previous.referralQualificationConditions
-    );
+        version: previous.version,
+        enabled: previous.enabled,
+        eligibleSubtotalBasis: previous.eligibleSubtotalBasis,
+        minimumOrderValuePaise: previous.minimumOrderValuePaise,
+        earningBands: previous.earningBands,
+        redemptionPointsPerRupee: previous.redemptionPointsPerRupee,
+        rupeesPerPoint: previous.rupeesPerPoint,
+        minimumRedemptionPoints: previous.minimumRedemptionPoints,
+        maximumRedemptionPercentage: previous.maximumRedemptionPercentage,
+        maximumPointsPerOrder: previous.maximumPointsPerOrder,
+        pointsValidityDays: previous.pointsValidityDays,
+        referralsEnabled: _referralsEnabled,
+        referrerRewardPoints: referrer,
+        newUserRewardPoints: referred,
+        referralMinimumOrderValuePaise: previous.referralMinimumOrderValuePaise,
+        referralMaximumRewards: previous.referralMaximumRewards,
+        referralValidFrom: previous.referralValidFrom,
+        referralValidUntil: previous.referralValidUntil,
+        referralQualificationConditions:
+            previous.referralQualificationConditions);
 
     try {
       await provider.saveConfiguration(updated);
       if (!mounted) return;
       setState(() => _configurationDirty = false);
-      _showMessage('Referral settings saved.');
     } catch (error) {
       _logFailure('Referral settings save', error);
-      if (mounted) _showMessage('Unable to save: $error');
     }
   }
 
@@ -867,32 +812,34 @@ class _RewardsManagementScreenState
     }).toList();
 
     return Padding(
-      padding: Responsive.pagePadding(context, bottom: context.h(28)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+        padding: Responsive.pagePadding(context, bottom: context.h(28)),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (provider.analytics != null) ...[
             _activitySummary(provider),
             SizedBox(height: context.h(12)),
           ],
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final searchHeight = RdxSearchBar.standardHeight(context);
-              final dropdownWidth = context.w(160).clamp(140.0, 180.0);
-              final row = Row(
-                children: [
-                  SizedBox(
-                    width: dropdownWidth,
-                    child: RdxDropdown<String>(
+          LayoutBuilder(builder: (context, constraints) {
+            final searchHeight = RdxSearchBar.standardHeight(context);
+            final dropdownWidth = context.w(160).clamp(140.0, 180.0);
+            final row = Row(children: [
+              SizedBox(
+                  width: dropdownWidth,
+                  child: RdxDropdown<String>(
                       value: _transactionType ?? 'all',
-                      items: const ['all', 'earned', 'redeemed', 'referral_bonus'],
+                      items: const [
+                        'all',
+                        'earned',
+                        'redeemed',
+                        'referral_bonus'
+                      ],
                       labelBuilder: (v) => switch (v) {
-                        'all' => 'All types',
-                        'earned' => 'Earned',
-                        'redeemed' => 'Redeemed',
-                        'referral_bonus' => 'Referral',
-                        _ => v,
-                      },
+                            'all' => 'All types',
+                            'earned' => 'Earned',
+                            'redeemed' => 'Redeemed',
+                            'referral_bonus' => 'Referral',
+                            _ => v,
+                          },
                       hint: 'All types',
                       height: searchHeight,
                       onChanged: (value) {
@@ -900,161 +847,133 @@ class _RewardsManagementScreenState
                             value == null || value == 'all' ? null : value;
                         setState(() => _transactionType = type);
                         provider.loadTransactions(
-                          type: type,
-                          search: _transactionSearch
-                        );
-                      }
-                    )
-                  ),
-                  SizedBox(width: context.w(10)),
-                  Expanded(
-                    child: RdxSearchBar(
+                            type: type, search: _transactionSearch);
+                      })),
+              SizedBox(width: context.w(10)),
+              Expanded(
+                  child: RdxSearchBar(
                       controller: _transactionSearchController,
                       hintText: 'Search user or order',
                       height: searchHeight,
-                      onChanged: (value) =>
-                          setState(() => _transactionSearch = value)
-                    )
-                  ),
-                ]
-              );
-              return constraints.maxWidth >= 480
-                  ? row
-                  : SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(width: context.w(480), child: row)
-                    );
-            }
-          ),
-          if (provider.errorMessage != null) ...[
-            SizedBox(height: context.h(10)),
-            _inlineError(provider.errorMessage!),
-          ],
+                      submitOnSearch: true,
+                      onSubmitted: (value) {
+                        setState(() => _transactionSearch = value.trim());
+                        provider.loadTransactions(
+                          type: _transactionType,
+                          search: value.trim(),
+                        );
+                      },
+                      onClear: () {
+                        setState(() => _transactionSearch = '');
+                        provider.loadTransactions(
+                          type: _transactionType,
+                          search: '',
+                        );
+                      })),
+            ]);
+            return constraints.maxWidth >= 480
+                ? row
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(width: context.w(480), child: row));
+          }),
           SizedBox(height: context.h(10)),
           if (provider.isLoading && filtered.isEmpty)
             const Expanded(child: Center(child: LoadingIndicator()))
           else if (filtered.isEmpty)
             const Expanded(
-              child: Center(
-                child: EmptyState(
-                  message:
-                      'No activity yet. Points appear here after a paid delivered order, a checkout redemption, or a referral bonus.'
-                )
-              )
-            )
+                child: Center(
+                    child: EmptyState(
+                        message:
+                            'No activity yet. Points appear here after a paid delivered order, a checkout redemption, or a referral bonus.')))
           else ...[
             Expanded(child: _transactionTable(filtered)),
             if (provider.hasMoreTransactions) ...[
               SizedBox(height: context.h(8)),
               Align(
-                alignment: Alignment.center,
-                child: OutlinedButton.icon(
-                  onPressed: provider.isLoading
-                      ? null
-                      : () => provider.loadTransactions(
-                            type: _transactionType,
-                            search: _transactionSearch,
-                            nextPage: true
-                          ),
-                  icon: Icon(Icons.expand_more_rounded, size: context.h(18)),
-                  label: Text(
-                    provider.isLoading ? 'Loading…' : 'Load more'
-                  )
-                )
-              ),
+                  alignment: Alignment.center,
+                  child: OutlinedButton.icon(
+                      onPressed: provider.isLoading
+                          ? null
+                          : () => provider.loadTransactions(
+                              type: _transactionType,
+                              search: _transactionSearch,
+                              nextPage: true),
+                      icon:
+                          Icon(Icons.expand_more_rounded, size: context.h(18)),
+                      label:
+                          Text(provider.isLoading ? 'Loading…' : 'Load more'))),
             ],
           ],
-        ]
-      )
-    );
+        ]));
   }
 
   Widget _activitySummary(RewardsAdminProvider provider) {
     final a = provider.analytics!;
     return GridView.count(
-      crossAxisCount: Responsive.statColumns(context, max: 4),
-      crossAxisSpacing: context.w(12),
-      mainAxisSpacing: context.h(12),
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: Responsive.isMobile(context) ? 1.8 : 2.3,
-      children: [
-        _metricCard('Issued', _number(a.totalPointsIssued), Icons.add_circle_outline),
-        _metricCard('Redeemed', _number(a.totalPointsRedeemed), Icons.redeem),
-        _metricCard(
-          'Outstanding',
-          _number(a.outstandingPointsLiability),
-          Icons.account_balance_wallet_outlined
-        ),
-        _metricCard(
-          'Referrals',
-          _number(a.successfulReferrals),
-          Icons.group_add_outlined
-        ),
-      ]
-    );
+        crossAxisCount: Responsive.statColumns(context, max: 4),
+        crossAxisSpacing: context.w(12),
+        mainAxisSpacing: context.h(12),
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        childAspectRatio: Responsive.isMobile(context) ? 1.8 : 2.3,
+        children: [
+          _metricCard(
+              'Issued', _number(a.totalPointsIssued), Icons.add_circle_outline),
+          _metricCard('Redeemed', _number(a.totalPointsRedeemed), Icons.redeem),
+          _metricCard('Outstanding', _number(a.outstandingPointsLiability),
+              Icons.account_balance_wallet_outlined),
+          _metricCard('Referrals', _number(a.successfulReferrals),
+              Icons.group_add_outlined),
+        ]);
   }
 
   Widget _metricCard(String label, String value, IconData icon) {
     final colors = AppColors.of(context);
     return Container(
-      padding: EdgeInsets.all(context.w(12)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Row(
+        padding: EdgeInsets.all(context.w(12)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(8)),
+            border: Border.all(color: colors.border)),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: context.h(18), color: AppColors.primary),
-              SizedBox(width: context.w(6)),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption(context)
-                      .copyWith(color: colors.textSecondary)
-                )
-              ),
-            ]
-          ),
-          SizedBox(height: context.h(6)),
-          Text(
-            value,
-            style: AppTextStyles.bodyLargeSemi(context)
-                .copyWith(fontWeight: FontWeight.w700)
-          ),
-        ]
-      )
-    );
+              Row(children: [
+                Icon(icon, size: context.h(18), color: AppColors.primary),
+                SizedBox(width: context.w(6)),
+                Expanded(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption(context)
+                            .copyWith(color: colors.textSecondary))),
+              ]),
+              SizedBox(height: context.h(6)),
+              Text(value,
+                  style: AppTextStyles.bodyLargeSemi(context)
+                      .copyWith(fontWeight: FontWeight.w700)),
+            ]));
   }
 
   Widget _transactionTable(List<RewardTransaction> items) {
-    return RdxTable(
-      showFooter: false,
-      columns: [
-        RdxTableColumn(title: 'USER', minWidth: context.w(140), flex: 1.2),
-        RdxTableColumn(title: 'TYPE', minWidth: context.w(110), flex: 0.9),
-        RdxTableColumn(title: 'POINTS', minWidth: context.w(90), flex: 0.7),
-        RdxTableColumn(title: 'ORDER', minWidth: context.w(120), flex: 1),
-        RdxTableColumn(title: 'WHEN', minWidth: context.w(140), flex: 1),
-      ],
-      rows: [
-        for (final item in items)
-          [
-            _plainCell(_shortId(item.userId)),
-            _typeBadge(item.type),
-            _pointsCell(item.points),
-            _plainCell(item.orderId ?? '—'),
-            _plainCell(_date(item.createdAt)),
-          ],
-      ]
-    );
+    return RdxTable(showFooter: false, columns: [
+      RdxTableColumn(title: 'USER', minWidth: 140, flex: 1.2),
+      RdxTableColumn(title: 'TYPE', minWidth: 110, flex: 0.9),
+      RdxTableColumn(title: 'POINTS', minWidth: 90, flex: 0.7),
+      RdxTableColumn(title: 'ORDER', minWidth: 120, flex: 1),
+      RdxTableColumn(title: 'WHEN', minWidth: 140, flex: 1),
+    ], rows: [
+      for (final item in items)
+        [
+          _plainCell(_shortId(item.userId)),
+          _typeBadge(item.type),
+          _pointsCell(item.points),
+          _plainCell(item.orderId ?? '—'),
+          _plainCell(_date(item.createdAt)),
+        ],
+    ]);
   }
 
   Widget _typeBadge(RewardTransactionType type) {
@@ -1073,51 +992,37 @@ class _RewardsManagementScreenState
       _ => AppColors.of(context).textSecondary,
     };
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(8),
-        vertical: context.h(3)
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(6)
-      ),
-      child: Text(
-        label,
-        style: AppTextStyles.caption(context).copyWith(
-          color: color,
-          fontWeight: FontWeight.w600
-        )
-      )
-    );
+        padding: EdgeInsets.symmetric(
+            horizontal: context.w(8), vertical: context.h(3)),
+        decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(6)),
+        child: Text(label,
+            style: AppTextStyles.caption(context)
+                .copyWith(color: color, fontWeight: FontWeight.w600)));
   }
 
   Widget _pointsCell(int points) {
     final positive = points >= 0;
-    return Text(
-      positive ? '+$points' : '$points',
-      style: AppTextStyles.caption(context).copyWith(
-        color: positive ? AppColors.success : AppColors.danger,
-        fontWeight: FontWeight.w600
-      )
-    );
+    return Text(positive ? '+$points' : '$points',
+        style: AppTextStyles.caption(context).copyWith(
+            color: positive ? AppColors.success : AppColors.danger,
+            fontWeight: FontWeight.w600));
   }
 
   Widget _plainCell(String text) => Padding(
-        padding: EdgeInsets.symmetric(vertical: context.h(8)),
-        child: Text(
-          text,
+      padding: EdgeInsets.symmetric(vertical: context.h(8)),
+      child: Text(text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.caption(context)
-        )
-      );
+          style: AppTextStyles.caption(context)));
 
   // ─── Shared helpers ──────────────────────────────────────────────────────
 
   Widget _pageList({required List<Widget> children}) => RefreshIndicator(
-        color: AppColors.primary,
-        onRefresh: _refreshCurrent,
-        child: ListView(
+      color: AppColors.primary,
+      onRefresh: _refreshCurrent,
+      child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: Responsive.pagePadding(context, bottom: context.h(28)),
           children: [
@@ -1125,9 +1030,7 @@ class _RewardsManagementScreenState
               if (index > 0) SizedBox(height: context.h(16)),
               children[index],
             ],
-          ]
-        )
-      );
+          ]));
 
   Future<void> _refreshCurrent() async {
     final provider = ref.read(rewardsAdminProvider);
@@ -1151,39 +1054,29 @@ class _RewardsManagementScreenState
   }) {
     final colors = AppColors.of(context);
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(14)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(14)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(8)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (title != null) ...[
-            Row(
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: context.h(18), color: AppColors.primary),
-                  SizedBox(width: context.w(8)),
-                ],
-                Expanded(
-                  child: Text(
-                    title,
-                    style: AppTextStyles.bodyLargeSemi(context)
-                        .copyWith(color: colors.textPrimary)
-                  )
-                ),
-                if (headerTrailing != null) headerTrailing,
-              ]
-            ),
+            Row(children: [
+              if (icon != null) ...[
+                Icon(icon, size: context.h(18), color: AppColors.primary),
+                SizedBox(width: context.w(8)),
+              ],
+              Expanded(
+                  child: Text(title,
+                      style: AppTextStyles.bodyLargeSemi(context)
+                          .copyWith(color: colors.textPrimary))),
+              if (headerTrailing != null) headerTrailing,
+            ]),
             SizedBox(height: context.h(16)),
           ],
           child,
-        ]
-      )
-    );
+        ]));
   }
 
   Widget _informationCard({
@@ -1193,43 +1086,30 @@ class _RewardsManagementScreenState
   }) {
     final colors = AppColors.of(context);
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(14),
-        vertical: context.h(12)
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.18))
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+            horizontal: context.w(14), vertical: context.h(12)),
+        decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(context.h(8)),
+            border:
+                Border.all(color: AppColors.primary.withValues(alpha: 0.18))),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: context.h(18), color: AppColors.primary),
           SizedBox(width: context.w(10)),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppTextStyles.bodySemi(context).copyWith(
-                    color: AppColors.primaryDark
-                    )
-                ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    style: AppTextStyles.bodySemi(context)
+                        .copyWith(color: AppColors.primaryDark)),
                 SizedBox(height: context.h(4)),
-                Text(
-                  message,
-                  style: AppTextStyles.caption(context)
-                      .copyWith(color: colors.primary)
-                ),
-              ]
-            )
-          ),
-        ]
-      )
-    );
+                Text(message,
+                    style: AppTextStyles.caption(context)
+                        .copyWith(color: colors.primary)),
+              ])),
+        ]));
   }
 
   Widget _switchCard({
@@ -1241,45 +1121,32 @@ class _RewardsManagementScreenState
   }) {
     final colors = AppColors.of(context);
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(14)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Opacity(
-        opacity: enabled ? 1 : 0.5,
-        child: IgnorePointer(
-          ignoring: !enabled,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: AppTextStyles.body(context).copyWith(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w600
-                    )
-                  ),
-                  SizedBox(width: context.w(8)),
-                  RdxToggleButton(value: value, onChanged: onChanged),
-                ]
-              ),
-              SizedBox(height: context.h(4)),
-              Text(
-                subtitle,
-                style: AppTextStyles.caption(context)
-                    .copyWith(color: colors.textSecondary)
-              ),
-            ]
-          )
-        )
-      )
-    );
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(14)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(8)),
+            border: Border.all(color: colors.border)),
+        child: Opacity(
+            opacity: enabled ? 1 : 0.5,
+            child: IgnorePointer(
+                ignoring: !enabled,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(title,
+                            style: AppTextStyles.body(context).copyWith(
+                                color: colors.textPrimary,
+                                fontWeight: FontWeight.w600)),
+                        SizedBox(width: context.w(8)),
+                        RdxToggleButton(value: value, onChanged: onChanged),
+                      ]),
+                      SizedBox(height: context.h(4)),
+                      Text(subtitle,
+                          style: AppTextStyles.caption(context)
+                              .copyWith(color: colors.textSecondary)),
+                    ]))));
   }
 
   Widget _field({
@@ -1289,42 +1156,33 @@ class _RewardsManagementScreenState
     bool enabled = true,
   }) {
     return FormField<String>(
-      validator: (_) => validator(controller.text),
-      builder: (state) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Opacity(
-            opacity: enabled ? 1 : 0.5,
-            child: IgnorePointer(
-              ignoring: !enabled,
-              child: RdxTextField(
-                controller: controller,
-                label: label,
-                hint: label,
-                keyboardType: TextInputType.number,
-                textCapitalization: TextCapitalization.none,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
-                onChanged: (_) {
-                  _configurationDirty = true;
-                  if (state.hasError) state.validate();
-                }
-              )
-            )
-          ),
-          if (state.hasError)
-            Padding(
-              padding: EdgeInsets.only(top: context.h(4)),
-              child: Text(
-                state.errorText!,
-                style: AppTextStyles.caption(context)
-                    .copyWith(color: AppColors.danger)
-              )
-            ),
-        ]
-      )
-    );
+        validator: (_) => validator(controller.text),
+        builder: (state) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Opacity(
+                  opacity: enabled ? 1 : 0.5,
+                  child: IgnorePointer(
+                      ignoring: !enabled,
+                      child: RdxTextField(
+                          controller: controller,
+                          label: label,
+                          hint: label,
+                          keyboardType: TextInputType.number,
+                          textCapitalization: TextCapitalization.none,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          onChanged: (_) {
+                            _configurationDirty = true;
+                            if (state.hasError) state.validate();
+                          }))),
+              if (state.hasError)
+                Padding(
+                    padding: EdgeInsets.only(top: context.h(4)),
+                    child: Text(state.errorText!,
+                        style: AppTextStyles.caption(context)
+                            .copyWith(color: AppColors.danger))),
+            ]));
   }
 
   Widget _numField({
@@ -1336,33 +1194,29 @@ class _RewardsManagementScreenState
   }) {
     // Order totals are entered as whole rupees (integers); stored as double.
     final controller = TextEditingController(
-      text: value == null ? '' : value.round().toString()
-    );
+        text: value == null ? '' : value.round().toString());
     return Opacity(
-      opacity: enabled ? 1 : 0.5,
-      child: IgnorePointer(
-        ignoring: !enabled,
-        child: RdxTextField(
-          controller: controller,
-          label: label,
-          hint: allowNull ? 'Optional' : '0',
-          keyboardType: TextInputType.number,
-          textCapitalization: TextCapitalization.none,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-          ],
-          onChanged: (raw) {
-            final t = raw.trim();
-            if (t.isEmpty && allowNull) {
-              onChanged(null);
-              return;
-            }
-            final v = int.tryParse(t);
-            if (v != null && v >= 0) onChanged(v.toDouble());
-          }
-        )
-      )
-    );
+        opacity: enabled ? 1 : 0.5,
+        child: IgnorePointer(
+            ignoring: !enabled,
+            child: RdxTextField(
+                controller: controller,
+                label: label,
+                hint: allowNull ? 'Optional' : '0',
+                keyboardType: TextInputType.number,
+                textCapitalization: TextCapitalization.none,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                onChanged: (raw) {
+                  final t = raw.trim();
+                  if (t.isEmpty && allowNull) {
+                    onChanged(null);
+                    return;
+                  }
+                  final v = int.tryParse(t);
+                  if (v != null && v >= 0) onChanged(v.toDouble());
+                })));
   }
 
   Widget _intField({
@@ -1373,35 +1227,23 @@ class _RewardsManagementScreenState
   }) {
     final controller = TextEditingController(text: value.toString());
     return Opacity(
-      opacity: enabled ? 1 : 0.5,
-      child: IgnorePointer(
-        ignoring: !enabled,
-        child: RdxTextField(
-          controller: controller,
-          label: label,
-          hint: '0',
-          keyboardType: TextInputType.number,
-          textCapitalization: TextCapitalization.none,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-          ],
-          onChanged: (raw) {
-            final v = int.tryParse(raw.trim());
-            if (v != null && v >= 0) onChanged(v);
-          }
-        )
-      )
-    );
+        opacity: enabled ? 1 : 0.5,
+        child: IgnorePointer(
+            ignoring: !enabled,
+            child: RdxTextField(
+                controller: controller,
+                label: label,
+                hint: '0',
+                keyboardType: TextInputType.number,
+                textCapitalization: TextCapitalization.none,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                onChanged: (raw) {
+                  final v = int.tryParse(raw.trim());
+                  if (v != null && v >= 0) onChanged(v);
+                })));
   }
-
-  Widget _inlineError(String message) => Padding(
-        padding: EdgeInsets.only(top: context.h(8)),
-        child: Text(
-          message,
-          style:
-              AppTextStyles.caption(context).copyWith(color: AppColors.danger)
-        )
-      );
 
   String? _integer(String? value, {required int min}) {
     final parsed = int.tryParse(value?.trim() ?? '');
@@ -1410,10 +1252,9 @@ class _RewardsManagementScreenState
     return null;
   }
 
-  String _number(int value) => value.toString().replaceAllMapped(
-        RegExp(r'\B(?=(\d{3})+(?!\d))'),
-        (match) => ','
-      );
+  String _number(int value) => value
+      .toString()
+      .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',');
 
   String _date(DateTime value) {
     final local = value.toLocal();
@@ -1435,12 +1276,6 @@ class _RewardsManagementScreenState
         RewardTransactionType.reversal => 'reversal',
         RewardTransactionType.adjustment => 'adjustment',
       };
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
 }
 
 class _SectionFilterChip extends StatelessWidget {
@@ -1459,29 +1294,22 @@ class _SectionFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(context.h(20)),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: EdgeInsets.symmetric(
-          horizontal: context.w(14),
-          vertical: context.h(8)
-        ),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : colors.surface,
-          borderRadius: BorderRadius.circular(context.h(20)),
-          border: Border.all(
-            color: selected ? AppColors.primary : colors.border
-          )
-        ),
-        child: Text(
-          label,
-          style: selected
-              ? AppTextStyles.bodySemi(context).copyWith(color: AppColors.white)
-              : AppTextStyles.bodySemi(context)
-                  .copyWith(color: colors.textSecondary)
-        )
-      )
-    );
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(context.h(20)),
+        child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: EdgeInsets.symmetric(
+                horizontal: context.w(14), vertical: context.h(8)),
+            decoration: BoxDecoration(
+                color: selected ? AppColors.primary : colors.surface,
+                borderRadius: BorderRadius.circular(context.h(20)),
+                border: Border.all(
+                    color: selected ? AppColors.primary : colors.border)),
+            child: Text(label,
+                style: selected
+                    ? AppTextStyles.bodySemi(context)
+                        .copyWith(color: AppColors.white)
+                    : AppTextStyles.bodySemi(context)
+                        .copyWith(color: colors.textSecondary))));
   }
 }

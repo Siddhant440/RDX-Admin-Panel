@@ -116,7 +116,6 @@ class _IncomingNotificationToastState
   bool _decisionExpired = false;
   bool _isProcessingOrder = false;
   bool? _processingAccept;
-  String? _orderActionError;
 
   bool get _requiresOrderDecision =>
       widget.notification.category == 'order' &&
@@ -215,7 +214,6 @@ class _IncomingNotificationToastState
     setState(() {
       _isProcessingOrder = true;
       _processingAccept = accept;
-      _orderActionError = null;
     });
 
     try {
@@ -239,10 +237,6 @@ class _IncomingNotificationToastState
         ),
       );
       if (!mounted) return;
-      setState(() {
-        _orderActionError =
-            'Could not ${accept ? 'accept' : 'reject'} this order. Please try again.';
-      });
     } finally {
       if (mounted) {
         setState(() {
@@ -411,14 +405,6 @@ class _IncomingNotificationToastState
                 ],
                 SizedBox(height: context.h(9)),
                 if (_requiresOrderDecision) ...[
-                  if (_orderActionError != null) ...[
-                    SizedBox(height: context.h(4)),
-                    Text(
-                      _orderActionError!,
-                      style: AppTextStyles.caption(context)
-                          .copyWith(color: AppColors.danger),
-                    ),
-                  ],
                   SizedBox(height: context.h(9)),
                   Row(
                     children: [

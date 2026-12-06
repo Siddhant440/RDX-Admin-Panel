@@ -172,9 +172,6 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       return;
     }
     if (_itemsLoading || _itemsError != null) {
-      await _showNotice(
-        _itemsError ?? 'Menu items are still loading. Please try again.',
-      );
       return;
     }
     if (_qualifyingItemId == null ||
@@ -248,9 +245,6 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       if (!mounted) return;
       setState(() => _isSaving = false);
       if (!success) {
-        await _showNotice(
-          _isEdit ? 'Failed to update Freebie.' : 'Failed to create Freebie.',
-        );
         return;
       }
       if (widget.onCreated != null) {
@@ -261,9 +255,6 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      await _showNotice(
-        _isEdit ? 'Failed to update Freebie.' : 'Failed to create Freebie.',
-      );
     }
   }
 

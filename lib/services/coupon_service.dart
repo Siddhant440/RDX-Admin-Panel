@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/coupon_model.dart';
+import 'admin_success_notification_service.dart';
 
 class CouponService {
   CouponService({FirebaseFirestore? firestore})
@@ -28,6 +29,7 @@ class CouponService {
     // Use the coupon code as the document ID so the collection
     // shows readable names (e.g. SUMMER60) instead of random IDs.
     await _col.doc(coupon.id).set(coupon.toJson());
+    AdminSuccessNotificationService.show('Coupon created successfully.');
   }
 
   Future<void> updateCoupon(CouponModel coupon) async {
@@ -39,6 +41,7 @@ class CouponService {
         ? FieldValue.delete()
         : Timestamp.fromDate(coupon.endDate!);
     await _col.doc(coupon.id).set(data, SetOptions(merge: true));
+    AdminSuccessNotificationService.show('Coupon updated successfully.');
   }
 
   Future<void> setActive(
@@ -55,10 +58,12 @@ class CouponService {
       'status': status.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Coupon status updated successfully.');
   }
 
   Future<void> deleteCoupon(String id) async {
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show('Coupon deleted successfully.');
   }
 
   static int _compareStartDates(DateTime? a, DateTime? b) {

@@ -27,6 +27,8 @@ class RdxTableColumn {
 class RdxTable extends StatefulWidget {
   final List<RdxTableColumn> columns;
   final List<List<Widget>> rows;
+  final Widget? scrollFooter;
+  final Widget? emptyState;
   final Widget? footer;
   final bool showFooter;
   final bool showRowDividers;
@@ -36,6 +38,8 @@ class RdxTable extends StatefulWidget {
     super.key,
     required this.columns,
     required this.rows,
+    this.scrollFooter,
+    this.emptyState,
     this.footer,
     this.showFooter = false,
     this.showRowDividers = true,
@@ -104,11 +108,17 @@ class _RdxTableState extends State<RdxTable> {
               Divider(height: 1, thickness: 1, color: colors.divider),
               Expanded(
                 child: widget.rows.isEmpty
-                    ? const SizedBox.shrink()
+                    ? widget.emptyState == null
+                        ? const SizedBox.shrink()
+                        : Center(child: widget.emptyState)
                     : ListView.builder(
                         physics: const ClampingScrollPhysics(),
-                        itemCount: widget.rows.length,
+                        itemCount: widget.rows.length +
+                            (widget.scrollFooter == null ? 0 : 1),
                         itemBuilder: (context, index) {
+                          if (index >= widget.rows.length) {
+                            return widget.scrollFooter!;
+                          }
                           return _row(
                             context,
                             colors,

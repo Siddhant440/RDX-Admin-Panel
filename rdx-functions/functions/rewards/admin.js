@@ -43,8 +43,10 @@ const DEFAULT_CONFIG = {
   },
   redemption: {
     pointsPerRupee: 1,
+    rupeesPerPoint: 1,
     minimumPoints: 1,
     maximumOrderPercentage: 20,
+    maxPointsPerOrder: 100,
   },
   pointsValidityDays: null,
   referrals: {
@@ -80,6 +82,23 @@ function requiredInteger(value, label, min = 0, max = 1000000000) {
 function optionalInteger(value, label, min = 1, max = 1000000000) {
   if (value == null) return null;
   return requiredInteger(value, label, min, max);
+}
+
+function requiredTwoDecimalAmount(value, label, min, max) {
+  const parsed = Number(value);
+  const cents = parsed * 100;
+  if (
+    !Number.isFinite(parsed) ||
+    parsed < min ||
+    parsed > max ||
+    Math.abs(cents - Math.round(cents)) > 1e-8
+  ) {
+    fail(
+      "invalid-argument",
+      `${label} must be between ${min} and ${max} with at most 2 decimal places.`
+    );
+  }
+  return Math.round(cents) / 100;
 }
 
 function optionalDate(value, label) {
@@ -254,6 +273,12 @@ function normalizeConfiguration(value) {
         "redemption.pointsPerRupee",
         1
       ),
+      rupeesPerPoint: requiredTwoDecimalAmount(
+        redemption.rupeesPerPoint ?? 1,
+        "redemption.rupeesPerPoint",
+        0.01,
+        1000000
+      ),
       minimumPoints: requiredInteger(
         redemption.minimumPoints,
         "redemption.minimumPoints"
@@ -263,6 +288,12 @@ function normalizeConfiguration(value) {
         "redemption.maximumOrderPercentage",
         0,
         100
+      ),
+      maxPointsPerOrder: requiredInteger(
+        redemption.maxPointsPerOrder ?? 100,
+        "redemption.maxPointsPerOrder",
+        0,
+        1000000
       ),
     },
     pointsValidityDays: optionalInteger(

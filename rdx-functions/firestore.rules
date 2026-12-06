@@ -179,12 +179,26 @@ service cloud.firestore {
       // engine can prove the query only returns documents that pass the check.
       allow read: if isAdmin() ||
           (isSignedIn() &&
-              resource.data.audience == 'allApp' &&
-              resource.data.delivery_status == 'sent' &&
               (
-                resource.data.source == 'automatic' ||
-                (resource.data.source == 'admin' &&
-                    resource.data.category == 'broadcast')
+                (
+                  resource.data.audience == 'allApp' &&
+                  resource.data.delivery_status == 'sent' &&
+                  (
+                    (resource.data.source == 'automatic' &&
+                        resource.data.category in [
+                          'menu',
+                          'coupon',
+                          'offer'
+                        ]) ||
+                    (resource.data.source == 'admin' &&
+                        resource.data.category == 'broadcast')
+                  )
+                ) ||
+                (
+                  resource.data.audience == 'user' &&
+                  resource.data.source == 'automatic' &&
+                  resource.data.user_id == request.auth.uid
+                )
               ));
       allow create: if isAdmin() &&
           !(request.resource.data.category == 'order' &&

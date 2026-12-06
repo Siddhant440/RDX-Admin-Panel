@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rdx_admin/core/store/notification_history_cache.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/screens/notifications/notification_history_screen.dart';
@@ -17,6 +18,7 @@ void main() {
         _broadcast('Twelve days ago', today.subtract(const Duration(days: 12))),
         _broadcast('Forty days ago', today.subtract(const Duration(days: 40))),
       ]),
+      historyCache: _MemoryNotificationHistoryCache(),
     );
 
     await tester.pumpWidget(
@@ -68,7 +70,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final provider = NotificationProvider(_HistoryNotificationService([]));
+    final provider = NotificationProvider(
+      _HistoryNotificationService([]),
+      historyCache: _MemoryNotificationHistoryCache(),
+    );
 
     await tester.pumpWidget(
       ProviderScope(
@@ -170,6 +175,7 @@ void main() {
         _broadcast('Yesterday', yesterday),
         _broadcast('Today', today),
       ]),
+      historyCache: _MemoryNotificationHistoryCache(),
     );
 
     await tester.pumpWidget(
@@ -260,7 +266,10 @@ void main() {
         source: 'admin',
       ),
     ]);
-    final provider = NotificationProvider(service);
+    final provider = NotificationProvider(
+      service,
+      historyCache: _MemoryNotificationHistoryCache(),
+    );
 
     await tester.pumpWidget(
       ProviderScope(
@@ -330,7 +339,10 @@ void main() {
       deliveryStatus: 'sent',
     );
     final service = _HistoryNotificationService([sent]);
-    final provider = NotificationProvider(service);
+    final provider = NotificationProvider(
+      service,
+      historyCache: _MemoryNotificationHistoryCache(),
+    );
 
     await tester.pumpWidget(
       ProviderScope(
@@ -392,7 +404,10 @@ void main() {
       deliveryStatus: 'sent',
     );
     final service = _HistoryNotificationService([sent]);
-    final provider = NotificationProvider(service);
+    final provider = NotificationProvider(
+      service,
+      historyCache: _MemoryNotificationHistoryCache(),
+    );
 
     await tester.pumpWidget(
       ProviderScope(
@@ -501,6 +516,32 @@ class _HistoryNotificationService implements NotificationService {
   Future<List<NotificationModel>> fetchHistory() async => notifications;
 
   @override
+  Future<NotificationHistoryPage> fetchHistoryPage({
+    required NotificationHistoryCursor? cursor,
+    int limit = 5,
+  }) async {
+    final sorted = notifications.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final cursorIndex = cursor == null
+        ? -1
+        : sorted
+            .indexWhere((notification) => notification.id == cursor.documentId);
+    final start = cursorIndex < 0 ? 0 : cursorIndex + 1;
+    final page = sorted.skip(start).take(limit).toList(growable: false);
+    final last = page.isEmpty ? null : page.last;
+    return NotificationHistoryPage(
+      notifications: page,
+      nextCursor: last == null
+          ? cursor
+          : NotificationHistoryCursor(
+              createdAt: last.createdAt,
+              documentId: last.id,
+            ),
+      hasMore: start + page.length < sorted.length,
+    );
+  }
+
+  @override
   Future<List<NotificationModel>> fetchAdminActivity() async => const [];
 
   @override
@@ -551,6 +592,14 @@ class _HistoryNotificationService implements NotificationService {
     required String title,
     required String message,
   }) async {}
+}
+
+class _MemoryNotificationHistoryCache extends NotificationHistoryCache {
+  @override
+  Future<Map<String, dynamic>?> read() async => null;
+
+  @override
+  Future<void> write(Map<String, dynamic> snapshot) async {}
 }
 
 NotificationModel _scheduledBroadcast() {

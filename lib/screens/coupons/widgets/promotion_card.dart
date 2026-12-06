@@ -36,7 +36,9 @@ class PromotionCard extends StatelessWidget {
   final bool showOnHome;
   final bool isFreebie;
   final int qualifyingItemQuantity;
+  final String? qualifyingItemName;
   final List<String> freeItemIds;
+  final List<String> freeItemNames;
   final bool isCoupon;
   final ValueChanged<BuildContext>? onActions;
   final ValueChanged<bool>? onToggleActive;
@@ -60,7 +62,9 @@ class PromotionCard extends StatelessWidget {
     this.showOnHome = false,
     this.isFreebie = false,
     this.qualifyingItemQuantity = 1,
+    this.qualifyingItemName,
     this.freeItemIds = const [],
+    this.freeItemNames = const [],
     this.isCoupon = false,
     this.onActions,
     this.onToggleActive,
@@ -94,6 +98,7 @@ class PromotionCard extends StatelessWidget {
   factory PromotionCard.fromOffer({
     Key? key,
     required OfferModel offer,
+    Map<String, String> menuItemNames = const {},
     ValueChanged<BuildContext>? onActions,
     ValueChanged<bool>? onToggleActive,
   }) {
@@ -115,7 +120,12 @@ class PromotionCard extends StatelessWidget {
       showOnHome: offer.showOnHome,
       isFreebie: offer.isFreebie,
       qualifyingItemQuantity: offer.qualifyingItemQuantity,
+      qualifyingItemName: menuItemNames[offer.qualifyingItemId],
       freeItemIds: offer.freeItemIds,
+      freeItemNames: [
+        for (final id in offer.freeItemIds)
+          if (menuItemNames[id] != null) menuItemNames[id]!,
+      ],
       isCoupon: false,
       onActions: onActions,
       onToggleActive: onToggleActive,
@@ -185,7 +195,7 @@ class PromotionCard extends StatelessWidget {
       if (endDate != null) 'Ends ${_formatCardDate(endDate!)}',
     ].join(' · ');
     final orderRuleSummary = isFreebie
-        ? 'Buy $qualifyingItemQuantity · Get ${freeItemIds.length} free'
+        ? _freebieSummary()
         : [
             if (minOrderValue != null)
               'Min. order ${Formatters.currency(minOrderValue!)}',
@@ -463,6 +473,22 @@ class PromotionCard extends StatelessWidget {
     );
   }
 
+  String _freebieSummary() {
+    final qualifyingName = qualifyingItemName?.trim();
+    final qualifyingItem = qualifyingName == null || qualifyingName.isEmpty
+        ? 'menu item'
+        : qualifyingName;
+    final freeNames = freeItemNames
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toList();
+    final freeItems = freeNames.isEmpty
+        ? '${freeItemIds.length} free item${freeItemIds.length == 1 ? '' : 's'}'
+        : freeNames.map((name) => '1 $name').join(', ');
+    return 'Buy $qualifyingItemQuantity $qualifyingItem · '
+        'Get $freeItems${freeNames.isEmpty ? '' : ' free'}';
+  }
+
   Widget _imagePlaceholder(BuildContext context, AppColorScheme colors) {
     return Container(
       color: colors.surfaceVariant,
@@ -539,15 +565,6 @@ class PromotionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(context.h(7)),
         onTap: () async {
           await Clipboard.setData(ClipboardData(text: codeValue));
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Code "$codeValue" copied'),
-                duration: const Duration(seconds: 1),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
         },
         child: Padding(
           padding: EdgeInsets.symmetric(

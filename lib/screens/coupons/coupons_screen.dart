@@ -19,6 +19,7 @@ import '../../models/offer_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/coupon_provider.dart';
 import '../../providers/offer_provider.dart';
+import '../../providers/menu_provider.dart';
 import '../../widgets/reusable_widgets/empty_state.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
@@ -49,6 +50,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
       }
       ref.read(couponProvider).load();
       ref.read(offerProvider).load();
+      ref.read(menuProvider).load();
     });
   }
 
@@ -155,23 +157,11 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   }
 
   Future<void> _setCouponActive(CouponModel coupon, bool isActive) async {
-    final success =
-        await ref.read(couponProvider).setCouponActive(coupon, isActive);
-    if (!success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update coupon status.')),
-      );
-    }
+    await ref.read(couponProvider).setCouponActive(coupon, isActive);
   }
 
   Future<void> _setOfferActive(OfferModel offer, bool isActive) async {
-    final success =
-        await ref.read(offerProvider).setOfferActive(offer, isActive);
-    if (!success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update offer status.')),
-      );
-    }
+    await ref.read(offerProvider).setOfferActive(offer, isActive);
   }
 
   Future<void> _confirmDeleteCoupon(
@@ -329,6 +319,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     BuildContext context,
     List<CouponModel> coupons,
     List<OfferModel> offers,
+    Map<String, String> menuItemNames,
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -357,6 +348,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                 width: cardWidth,
                 child: OfferCard(
                   offer: offer,
+                  menuItemNames: menuItemNames,
                   onToggleActive: (isActive) =>
                       _setOfferActive(offer, isActive),
                   onActions: (buttonContext) {
@@ -452,6 +444,9 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     final colors = AppColors.of(context);
     final couponState = ref.watch(couponProvider);
     final offerState = ref.watch(offerProvider);
+    final menuItemNames = {
+      for (final item in ref.watch(menuProvider).items) item.id: item.name,
+    };
     final channelCouponsForStats =
         _filterCouponsByAudience(couponState.coupons);
     final channelOffersForStats = _filterOffersByAudience(offerState.offers);
@@ -506,10 +501,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
         offerState.statusFilter == null &&
         couponState.filteredCoupons.isEmpty &&
         offerState.filteredOffers.isEmpty;
-    final loadErrors = [
-      if (couponState.errorMessage != null) couponState.errorMessage!,
-      if (offerState.errorMessage != null) offerState.errorMessage!,
-    ].join('\n');
+    final hasLoadError =
+        couponState.errorMessage != null || offerState.errorMessage != null;
     const emptyMessage = 'No coupons or offers found';
 
     final pagePad = context.defaultScreenPadding();
@@ -517,19 +510,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     final Widget listBody;
     if (couponState.isLoading || offerState.isLoading) {
       listBody = const LoadingIndicator();
-    } else if (!hasVisibleResults && loadErrors.isNotEmpty) {
+    } else if (!hasVisibleResults && hasLoadError) {
       listBody = Center(
         child: Padding(
           padding: EdgeInsets.all(context.w(24)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                loadErrors,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.body(context),
-              ),
-              SizedBox(height: context.h(12)),
               RdxActionButton(
                 label: 'Retry',
                 onPressed: _retryFailedLoads,
@@ -576,12 +563,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
       listBody = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (loadErrors.isNotEmpty) ...[
-            Text(
-              loadErrors,
-              style: AppTextStyles.body(context)
-                  .copyWith(color: colors.textSecondary),
-            ),
+          if (hasLoadError) ...[
             Align(
               alignment: Alignment.centerLeft,
               child: RdxActionButton(
@@ -596,6 +578,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
             context,
             filteredCoupons,
             filteredOffers,
+            menuItemNames,
           ),
         ],
       );
@@ -750,7 +733,10 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                         height: RdxSearchBar.standardHeight(context),
                         hintText: 'Search coupons & offers',
                         controller: _searchController,
-                        onChanged: (v) => setState(() => _query = v),
+                        submitOnSearch: true,
+                        onSubmitted: (value) =>
+                            setState(() => _query = value.trim()),
+                        onClear: () => setState(() => _query = ''),
                       ),
                     ),
                     SizedBox(width: context.w(12)),

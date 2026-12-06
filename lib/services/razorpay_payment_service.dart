@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/order_model.dart';
 import '../providers/order_providers.dart';
+import 'admin_success_notification_service.dart';
 import 'order_service.dart';
 import 'razorpay_checkout_result.dart';
 import 'razorpay_checkout_stub.dart'
@@ -161,6 +162,11 @@ class RazorpayPaymentService {
             (expectedOrderId != null && order.id != expectedOrderId)) {
           throw StateError('The server could not confirm the paid order.');
         }
+        AdminSuccessNotificationService.show(
+          expectedOrderId == null
+              ? 'Order created successfully.'
+              : 'Payment recorded successfully.',
+        );
         return order;
       }
 
@@ -220,6 +226,11 @@ class RazorpayPaymentService {
           'Check the order status before trying again.',
         );
       }
+      AdminSuccessNotificationService.show(
+        expectedOrderId == null
+            ? 'Order created successfully.'
+            : 'Payment recorded successfully.',
+      );
       return order;
     } finally {
       _checkoutInProgress = false;

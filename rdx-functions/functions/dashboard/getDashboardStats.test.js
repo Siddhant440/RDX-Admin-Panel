@@ -2,7 +2,11 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { resolveCustomWindows, resolveWindows } = require("./getDashboardStats");
+const {
+  buildAttention,
+  resolveCustomWindows,
+  resolveWindows,
+} = require("./getDashboardStats");
 
 const NOW = new Date("2026-12-01T04:00:00.000Z");
 
@@ -55,4 +59,18 @@ test("rejects invalid, reversed, and future custom dates", () => {
       (error) => error.code === "invalid-argument",
     );
   }
+});
+
+test("attention summaries show three names and the accurate remaining count", () => {
+  const [critical] = buildAttention({
+    criticalStockCount: 8,
+    lowStockCount: 0,
+    pendingPaymentCount: 0,
+    criticalItemNames: ["Paneer", "Chicken", "Yogurt", "Cheese", "Butter"],
+    lowStockItemNames: [],
+    expiringCouponCodes: [],
+    expiringCouponCount: 0,
+  });
+
+  assert.equal(critical.subtitle, "Paneer, Chicken, Yogurt, 5 more");
 });

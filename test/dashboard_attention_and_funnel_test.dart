@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/models/dashboard_stats_model.dart';
 import 'package:rdx_admin/screens/dashboard/widgets/dashboard_attention_panel.dart';
 import 'package:rdx_admin/screens/dashboard/widgets/dashboard_funnel.dart';
+import 'package:rdx_admin/screens/dashboard/widgets/dashboard_section.dart';
 
 void main() {
   testWidgets('needs attention displays actionable item cards', (tester) async {
@@ -39,6 +40,26 @@ void main() {
 
     await tester.tap(find.text('Pending payment'));
     expect(tapped, isTrue);
+  });
+
+  testWidgets('needs attention total is shown in the section heading',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DashboardSection(
+            title: 'Needs attention',
+            count: 4,
+            children: const [
+              DashboardAttentionPanel(items: []),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Needs attention'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
   });
 
   testWidgets('empty order funnel keeps its heading without subtitle',

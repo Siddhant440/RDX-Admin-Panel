@@ -33,8 +33,10 @@ void main() {
           },
           'redemption': {
             'pointsPerRupee': 10,
+            'rupeesPerPoint': 0.75,
             'minimumPoints': 100,
             'maximumOrderPercentage': 20,
+            'maxPointsPerOrder': 275,
           },
           'pointsValidityDays': null,
           'referrals': {
@@ -55,12 +57,16 @@ void main() {
       expect(configuration.eligibleSubtotalBasis, 'afterDiscountBeforeTax');
       expect(configuration.minimumOrderValuePaise, 10000);
       expect(configuration.earningBands, hasLength(2));
-      expect(configuration.earningBands[0].pointsMode, RewardBandPointsMode.range);
+      expect(
+          configuration.earningBands[0].pointsMode, RewardBandPointsMode.range);
       expect(configuration.earningBands[0].minPts, 1);
       expect(configuration.earningBands[0].maxPts, 4);
-      expect(configuration.earningBands[1].pointsMode, RewardBandPointsMode.fixed);
+      expect(
+          configuration.earningBands[1].pointsMode, RewardBandPointsMode.fixed);
       expect(configuration.earningBands[1].fixedPts, 5);
       expect(configuration.redemptionPointsPerRupee, 10);
+      expect(configuration.rupeesPerPoint, 0.75);
+      expect(configuration.maximumPointsPerOrder, 275);
       expect(configuration.referrerRewardPoints, 200);
       expect(
         configuration.referralQualificationConditions,
@@ -73,6 +79,15 @@ void main() {
       expect(
         (configuration.toCallableMap()['earning'] as Map)['mode'],
         'bands',
+      );
+      expect(
+        (configuration.toCallableMap()['redemption']
+            as Map)['maxPointsPerOrder'],
+        275,
+      );
+      expect(
+        (configuration.toCallableMap()['redemption'] as Map)['rupeesPerPoint'],
+        0.75,
       );
     });
 
@@ -88,7 +103,9 @@ void main() {
     });
   });
 
-  test('parses paged transactions and rejects unknown transaction types', () {
+  test(
+      'parses paged transactions including reversals and rejects unknown types',
+      () {
     final page = RewardPage<RewardTransaction>.fromCallable(
       {
         'items': [
@@ -111,9 +128,18 @@ void main() {
     expect(page.items.single.points, 25);
     expect(page.items.single.type, RewardTransactionType.earned);
     expect(page.nextPageToken, 'cursor_2');
+    final reversal = RewardTransaction.fromMap({
+      'transactionId': 'txn_2',
+      'userId': 'user_1',
+      'points': -25,
+      'type': 'reversed',
+      'createdAt': '2026-10-30T12:00:00Z',
+    });
+    expect(reversal.type, RewardTransactionType.reversal);
+    expect(reversal.points, -25);
     expect(
       () => RewardTransaction.fromMap({
-        'transactionId': 'txn_2',
+        'transactionId': 'txn_3',
         'userId': 'user_1',
         'points': 1,
         'type': 'unknown',

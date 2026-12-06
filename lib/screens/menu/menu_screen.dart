@@ -229,20 +229,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     );
 
     if (confirmed == true && context.mounted) {
-      final success = await ref.read(menuProvider).deleteItem(item.id);
-
-      if (!context.mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            success
-                ? 'Menu item deleted.'
-                : ref.read(menuProvider).errorMessage ??
-                    'Failed to delete menu item.',
-          ),
-        ),
-      );
+      await ref.read(menuProvider).deleteItem(item.id);
     }
   }
 
@@ -275,12 +262,6 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                provider.errorMessage!,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.body(context),
-              ),
-              SizedBox(height: context.h(12)),
               RdxActionButton(
                 label: 'Retry',
                 onPressed: () => provider.load(),
@@ -399,14 +380,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                     context.h(0),
                   ),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Expanded(
-                        child: Text(
-                          provider.errorMessage!,
-                          style: AppTextStyles.body(context)
-                              .copyWith(color: AppColors.danger),
-                        ),
-                      ),
                       TextButton(
                         onPressed: provider.load,
                         child: const Text('Retry'),
@@ -489,7 +464,10 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           child: RdxSearchBar(
             height: searchHeight,
             hintText: 'Search menu items',
-            onChanged: (value) => ref.read(menuProvider).setSearchQuery(value),
+            submitOnSearch: true,
+            onSubmitted: (value) =>
+                ref.read(menuProvider).setSearchQuery(value),
+            onClear: () => ref.read(menuProvider).setSearchQuery(''),
           ),
         ),
         SizedBox(width: context.w(10)),

@@ -6,6 +6,7 @@ import 'package:rdx_admin/widgets/reusable_widgets/rdx_table.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
+import '../../core/store/menu_category_cache.dart';
 import '../../models/category_model.dart';
 import '../../models/preparation_model.dart';
 import '../../models/regionality_model.dart';
@@ -17,7 +18,6 @@ import '../../services/tag_service.dart';
 import '../../widgets/dialogs/rdx_delete_dialog.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
-import '../../widgets/reusable_widgets/empty_state.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
 
 enum _CategorySection { category, preparation, regionality, tag }
@@ -43,13 +43,17 @@ class MenuManageCategoryScreen extends StatefulWidget {
 }
 
 class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
+  static const int _pageSize = 5;
+
   final _categoryService = CategoryService();
   final _preparationService = PreparationService();
   final _regionalityService = RegionalityService();
   final _tagService = TagService();
+  final _cache = MenuCategoryCache();
 
   _CategorySection _section = _CategorySection.category;
   bool _loading = true;
+  bool _hasLoadedCache = false;
   String? _error;
   final Map<String, String> _streamErrors = {};
 
@@ -57,6 +61,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   List<PreparationModel> _preparations = [];
   List<RegionalityModel> _regionalities = [];
   List<TagModel> _tags = [];
+  final Map<String, int> _visibleCounts = {};
   int _loadGeneration = 0;
   StreamSubscription<List<CategoryModel>>? _categoriesSubscription;
   StreamSubscription<List<PreparationModel>>? _preparationsSubscription;
@@ -92,6 +97,73 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     }
     if (!mounted || generation != _loadGeneration) return;
 
+    final cached = await _cache.read();
+    if (!mounted || generation != _loadGeneration) return;
+    if (cached != null) {
+      setState(() {
+        _hasLoadedCache = true;
+        _categories = _sortedByName(
+          _decodeList(cached['categories'], (map) {
+            return CategoryModel(
+              id: '${map['id'] ?? ''}',
+              name: '${map['name'] ?? ''}',
+              menuType: MenuCategoryType.values.firstWhere(
+                (type) => type.name == map['menu_type'],
+                orElse: () => MenuCategoryType.main,
+              ),
+              subcategories: (map['subcategories'] as List? ?? const [])
+                  .whereType<Map>()
+                  .map((sub) => SubcategoryModel.fromMap(
+                        Map<String, dynamic>.from(sub),
+                      ))
+                  .toList(),
+            );
+          }),
+          (category) => category.name,
+        );
+        _preparations = _sortedByName(
+          _decodeList(
+            cached['preparations'],
+            (map) => PreparationModel(
+              id: '${map['id'] ?? ''}',
+              name: '${map['name'] ?? ''}',
+            ),
+          ),
+          (preparation) => preparation.name,
+        );
+        _regionalities = _sortedByName(
+          _decodeList(
+            cached['regionalities'],
+            (map) => RegionalityModel(
+              id: '${map['id'] ?? ''}',
+              name: '${map['name'] ?? ''}',
+            ),
+          ),
+          (regionality) => regionality.name,
+        );
+        _tags = _sortedByName(
+          _decodeList(
+            cached['tags'],
+            (map) => TagModel(
+              id: '${map['id'] ?? ''}',
+              name: '${map['name'] ?? ''}',
+            ),
+          ),
+          (tag) => tag.name,
+        );
+        final counts = cached['visible_counts'];
+        if (counts is Map) {
+          for (final entry in counts.entries) {
+            final count = int.tryParse('${entry.value}');
+            if (count != null && count > 0) {
+              _visibleCounts['${entry.key}'] = count;
+            }
+          }
+        }
+        _loading = false;
+      });
+    }
+
     late final StreamSubscription<List<CategoryModel>> categoriesSubscription;
     categoriesSubscription = _categoryService.streamCategories().listen(
       (categories) {
@@ -105,6 +177,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
           _refreshStreamError();
           _loading = false;
         });
+        unawaited(_persistCache());
       },
       onError: (Object error, StackTrace stackTrace) {
         _handleStreamError(
@@ -133,6 +206,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
           _refreshStreamError();
           _loading = false;
         });
+        unawaited(_persistCache());
       },
       onError: (Object error, StackTrace stackTrace) {
         _handleStreamError(
@@ -162,6 +236,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
           _refreshStreamError();
           _loading = false;
         });
+        unawaited(_persistCache());
       },
       onError: (Object error, StackTrace stackTrace) {
         _handleStreamError(
@@ -187,6 +262,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
           _refreshStreamError();
           _loading = false;
         });
+        unawaited(_persistCache());
       },
       onError: (Object error, StackTrace stackTrace) {
         _handleStreamError(
@@ -223,6 +299,66 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
 
   void _refreshStreamError() {
     _error = _streamErrors.values.isEmpty ? null : _streamErrors.values.first;
+  }
+
+  List<T> _decodeList<T>(
+    dynamic value,
+    T Function(Map<String, dynamic>) decode,
+  ) {
+    if (value is! List) return [];
+    return value
+        .whereType<Map>()
+        .map((item) => decode(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  int _visibleCount(String key, int total) =>
+      (_visibleCounts[key] ?? _pageSize).clamp(0, total);
+
+  Future<void> _loadMore(String key) async {
+    setState(() {
+      _visibleCounts[key] = (_visibleCounts[key] ?? _pageSize) + _pageSize;
+    });
+    await _persistCache();
+  }
+
+  Widget? _loadMoreFooter(
+    BuildContext context,
+    String key,
+    int totalCount,
+  ) {
+    if (_visibleCount(key, totalCount) >= totalCount) return null;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: context.h(8)),
+      child: Align(
+        alignment: Alignment.center,
+        child: OutlinedButton.icon(
+          onPressed: () => _loadMore(key),
+          icon: Icon(Icons.expand_more_rounded, size: context.h(18)),
+          label: const Text('Load more'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _persistCache() {
+    return _cache.write({
+      'categories': [
+        for (final item in _categories) {...item.toFirestore(), 'id': item.id},
+      ],
+      'preparations': [
+        for (final item in _preparations)
+          {...item.toFirestore(), 'id': item.id},
+      ],
+      'regionalities': [
+        for (final item in _regionalities)
+          {...item.toFirestore(), 'id': item.id},
+      ],
+      'tags': [
+        for (final item in _tags) {...item.toFirestore(), 'id': item.id},
+      ],
+      'visible_counts': _visibleCounts,
+    });
   }
 
   @override
@@ -353,18 +489,11 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      await _categoryService.deleteCategory(category.id);
-      if (!mounted) return;
-      setState(() {
-        _categories = _categories.where((c) => c.id != category.id).toList();
-      });
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to delete category.')),
-      );
-    }
+    await _categoryService.deleteCategory(category.id);
+    if (!mounted) return;
+    setState(() {
+      _categories = _categories.where((c) => c.id != category.id).toList();
+    });
   }
 
   // ─── Preparation actions ──────────────────────────────────────────
@@ -427,19 +556,12 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      await _preparationService.deletePreparation(preparation.id);
-      if (!mounted) return;
-      setState(() {
-        _preparations =
-            _preparations.where((p) => p.id != preparation.id).toList();
-      });
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to delete preparation style.')),
-      );
-    }
+    await _preparationService.deletePreparation(preparation.id);
+    if (!mounted) return;
+    setState(() {
+      _preparations =
+          _preparations.where((p) => p.id != preparation.id).toList();
+    });
   }
 
   // ─── Regionality actions ────────────────────────────────────────────
@@ -507,19 +629,12 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      await _regionalityService.deleteRegionality(regionality.id);
-      if (!mounted) return;
-      setState(() {
-        _regionalities =
-            _regionalities.where((r) => r.id != regionality.id).toList();
-      });
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to delete regionality.')),
-      );
-    }
+    await _regionalityService.deleteRegionality(regionality.id);
+    if (!mounted) return;
+    setState(() {
+      _regionalities =
+          _regionalities.where((r) => r.id != regionality.id).toList();
+    });
   }
 
   // ─── Tag actions ───────────────────────────────────────────────────
@@ -528,13 +643,6 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
 
   Future<void> _createTag() async {
     if (_tags.length >= TagService.maxCustomTags) {
-      // ScaffoldMessenger.of(context).showSnackBar(
-      //   SnackBar(
-      //     content: Text(
-      //       'You can only create up to ${TagService.maxCustomTags} custom tags.',
-      //     ),
-      //   ),
-      // );
       return;
     }
     final created = await CategoryEntryDialog.show<TagModel>(
@@ -589,16 +697,9 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      await _tagService.deleteTag(tag.id);
-      if (!mounted) return;
-      setState(() => _tags = _tags.where((t) => t.id != tag.id).toList());
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to delete tag.')),
-      );
-    }
+    await _tagService.deleteTag(tag.id);
+    if (!mounted) return;
+    setState(() => _tags = _tags.where((t) => t.id != tag.id).toList());
   }
 
   // ─── Build ──────────────────────────────────────────────────────────
@@ -627,19 +728,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
           Expanded(
             child: _loading
                 ? const LoadingIndicator()
-                : _error != null
+                : _error != null && !_hasLoadedCache
                     ? Center(
                         child: Padding(
                           padding: EdgeInsets.all(context.w(24)),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                _error!,
-                                textAlign: TextAlign.center,
-                                style: AppTextStyles.body(context),
-                              ),
-                              SizedBox(height: context.h(12)),
                               TextButton(
                                 onPressed: _loadAll,
                                 child: const Text('Retry'),
@@ -655,7 +750,20 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
                           horizontal,
                           context.h(20),
                         ),
-                        child: _sectionContent(context, colors),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_error != null && _hasLoadedCache)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: _loadAll,
+                                  child: const Text('Retry'),
+                                ),
+                              ),
+                            Expanded(child: _sectionContent(context, colors)),
+                          ],
+                        ),
                       ),
           ),
         ],
@@ -765,24 +873,25 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     BuildContext context,
     AppColorScheme colors,
   ) {
-    if (_categories.isEmpty) {
-      return const EmptyState(message: 'No categories yet.');
-    }
-
-    return ListView(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _categoryTypeTable(
-          context,
-          colors,
-          MenuCategoryType.main,
-          'Main Categories',
+        Expanded(
+          child: _categoryTypeTable(
+            context,
+            colors,
+            MenuCategoryType.main,
+            'Main Category',
+          ),
         ),
-        SizedBox(height: context.h(18)),
-        _categoryTypeTable(
-          context,
-          colors,
-          MenuCategoryType.side,
-          'Side Categories',
+        SizedBox(width: context.w(16)),
+        Expanded(
+          child: _categoryTypeTable(
+            context,
+            colors,
+            MenuCategoryType.side,
+            'Side Category',
+          ),
         ),
       ],
     );
@@ -796,25 +905,23 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   ) {
     final categories =
         _categories.where((category) => category.menuType == menuType).toList();
+    final key = menuType.name;
+    final visibleCategories =
+        categories.take(_visibleCount(key, categories.length)).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: AppTextStyles.bodyLargeSemi(context)),
-        SizedBox(height: context.h(8)),
-        if (categories.isEmpty)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: context.h(14)),
-            child: Text(
-              'No ${menuType.name} categories yet.',
-              style:
-                  AppTextStyles.body(context).copyWith(color: colors.textMuted),
-            ),
-          )
-        else
-          SizedBox(
-            height: context.h(280),
-            child: _categoryTable(context, colors, categories),
+        Expanded(
+          child: _categoryTable(
+            context,
+            colors,
+            visibleCategories,
+            columnTitle: title,
+            totalCount: categories.length,
+            paginationKey: key,
+            emptyMessage: 'No ${menuType.name} categories yet.',
           ),
+        ),
       ],
     );
   }
@@ -848,16 +955,19 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   Widget _categoryTable(
     BuildContext context,
     AppColorScheme colors,
-    List<CategoryModel> categories,
-  ) {
+    List<CategoryModel> categories, {
+    required String columnTitle,
+    required int totalCount,
+    required String paginationKey,
+    required String emptyMessage,
+  }) {
     return RdxTable(
       columns: [
-        RdxTableColumn(title: 'Category', minWidth: context.w(180), flex: 2),
-        RdxTableColumn(
-            title: 'Subcategories', minWidth: context.w(200), flex: 3),
+        RdxTableColumn(title: columnTitle, minWidth: 180, flex: 2),
+        RdxTableColumn(title: 'Subcategories', minWidth: 200, flex: 3),
         RdxTableColumn(
           title: 'Actions',
-          minWidth: context.w(90),
+          minWidth: 90,
           alignment: Alignment.centerRight,
         ),
       ],
@@ -878,6 +988,15 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
             ),
           ],
       ],
+      emptyState: categories.isEmpty
+          ? Text(
+              emptyMessage,
+              textAlign: TextAlign.center,
+              style:
+                  AppTextStyles.body(context).copyWith(color: colors.textMuted),
+            )
+          : null,
+      scrollFooter: _loadMoreFooter(context, paginationKey, totalCount),
     );
   }
 
@@ -889,25 +1008,24 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
 
   // ─── Preparation ────────────────────────────────────────────────────
 
-  Widget _preparationSection(BuildContext context) {
-    return _preparations.isEmpty
-        ? const EmptyState(message: 'No preparation styles yet.')
-        : _preparationTable(context);
-  }
+  Widget _preparationSection(BuildContext context) =>
+      _preparationTable(context);
 
   Widget _preparationTable(BuildContext context) {
+    final visible = _preparations
+        .take(_visibleCount('preparations', _preparations.length))
+        .toList();
     return RdxTable(
       columns: [
-        RdxTableColumn(
-            title: 'Preparation Style', minWidth: context.w(220), flex: 3),
+        RdxTableColumn(title: 'Preparation Style', minWidth: 220, flex: 3),
         RdxTableColumn(
           title: 'Actions',
-          minWidth: context.w(90),
+          minWidth: 90,
           alignment: Alignment.centerRight,
         ),
       ],
       rows: [
-        for (final preparation in _preparations)
+        for (final preparation in visible)
           [
             Text(preparation.name, style: AppTextStyles.body(context)),
             _actionsCell(
@@ -916,29 +1034,37 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
             ),
           ],
       ],
+      emptyState: _preparations.isEmpty
+          ? _emptyTableMessage(context, 'No preparation styles yet.')
+          : null,
+      scrollFooter: _loadMoreFooter(
+        context,
+        'preparations',
+        _preparations.length,
+      ),
     );
   }
 
   // ─── Regionality ────────────────────────────────────────────────────
 
-  Widget _regionalitySection(BuildContext context) {
-    return _regionalities.isEmpty
-        ? const EmptyState(message: 'No regionalities yet.')
-        : _regionalityTable(context);
-  }
+  Widget _regionalitySection(BuildContext context) =>
+      _regionalityTable(context);
 
   Widget _regionalityTable(BuildContext context) {
+    final visible = _regionalities
+        .take(_visibleCount('regionalities', _regionalities.length))
+        .toList();
     return RdxTable(
       columns: [
-        RdxTableColumn(title: 'Regionality', minWidth: context.w(220), flex: 3),
+        RdxTableColumn(title: 'Regionality', minWidth: 220, flex: 3),
         RdxTableColumn(
           title: 'Actions',
-          minWidth: context.w(90),
+          minWidth: 90,
           alignment: Alignment.centerRight,
         ),
       ],
       rows: [
-        for (final regionality in _regionalities)
+        for (final regionality in visible)
           [
             Text(regionality.name, style: AppTextStyles.body(context)),
             _actionsCell(
@@ -947,32 +1073,34 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
             ),
           ],
       ],
+      emptyState: _regionalities.isEmpty
+          ? _emptyTableMessage(context, 'No regionalities yet.')
+          : null,
+      scrollFooter: _loadMoreFooter(
+        context,
+        'regionalities',
+        _regionalities.length,
+      ),
     );
   }
 
   // ─── Tags ───────────────────────────────────────────────────────────
 
-  Widget _tagSection(
-    BuildContext context,
-  ) {
-    if (_tags.isEmpty) {
-      return const EmptyState(message: 'No custom tags yet.');
-    }
-    return _tagTable(context);
-  }
+  Widget _tagSection(BuildContext context) => _tagTable(context);
 
   Widget _tagTable(BuildContext context) {
+    final visible = _tags.take(_visibleCount('tags', _tags.length)).toList();
     return RdxTable(
       columns: [
-        RdxTableColumn(title: 'Tag', minWidth: context.w(200), flex: 3),
+        RdxTableColumn(title: 'Tag', minWidth: 200, flex: 3),
         RdxTableColumn(
           title: 'Actions',
-          minWidth: context.w(90),
+          minWidth: 90,
           alignment: Alignment.centerRight,
         ),
       ],
       rows: [
-        for (final tag in _tags)
+        for (final tag in visible)
           [
             Text(tag.name, style: AppTextStyles.body(context)),
             _actionsCell(
@@ -981,8 +1109,19 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
             ),
           ],
       ],
+      emptyState: _tags.isEmpty
+          ? _emptyTableMessage(context, 'No custom tags yet.')
+          : null,
+      scrollFooter: _loadMoreFooter(context, 'tags', _tags.length),
     );
   }
+
+  Widget _emptyTableMessage(BuildContext context, String message) => Text(
+        message,
+        textAlign: TextAlign.center,
+        style: AppTextStyles.body(context)
+            .copyWith(color: AppColors.of(context).textMuted),
+      );
 
   Widget _actionsCell({
     required VoidCallback onEdit,

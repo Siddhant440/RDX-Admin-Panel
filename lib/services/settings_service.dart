@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'admin_success_notification_service.dart';
 
 /// Pure data-access layer for restaurant settings.
 /// No UI or Riverpod dependencies — safe to unit-test in isolation.
@@ -75,48 +76,58 @@ class SettingsService {
     required String address,
     required String phone,
     required String email,
-  }) =>
-      _logged(
-        'Update restaurant profile',
-        () => _cloudFunctions
-            .httpsCallable('manageRestaurantSettings')
-            .call<void>({
-          'action': 'updateProfile',
-          'profile': {
-            'restaurant_name': name,
-            'description': description,
-            'address': address,
-            'phone': phone,
-            'email': email,
-          },
-        }),
-      );
+  }) async {
+    await _logged(
+      'Update restaurant profile',
+      () =>
+          _cloudFunctions.httpsCallable('manageRestaurantSettings').call<void>({
+        'action': 'updateProfile',
+        'profile': {
+          'restaurant_name': name,
+          'description': description,
+          'address': address,
+          'phone': phone,
+          'email': email,
+        },
+      }),
+    );
+    AdminSuccessNotificationService.show(
+      'Restaurant profile updated successfully.',
+    );
+  }
 
   Future<void> saveOperatingHours({
     required Map<String, dynamic> weekdays,
     required Map<String, dynamic> weekends,
-  }) =>
-      _logged(
-        'Update restaurant operating hours',
-        () => _cloudFunctions
-            .httpsCallable('manageRestaurantSettings')
-            .call<void>({
-          'action': 'updateOperatingHours',
-          'hours': {'weekdays': weekdays, 'weekends': weekends},
-        }),
-      );
+  }) async {
+    await _logged(
+      'Update restaurant operating hours',
+      () =>
+          _cloudFunctions.httpsCallable('manageRestaurantSettings').call<void>({
+        'action': 'updateOperatingHours',
+        'hours': {'weekdays': weekdays, 'weekends': weekends},
+      }),
+    );
+    AdminSuccessNotificationService.show(
+      'Operating hours updated successfully.',
+    );
+  }
 
   /// Convenience: update a single boolean toggle field.
-  Future<void> updateToggle(String field, bool value) => _logged(
-        'Update settings toggle "$field" to $value',
-        () => _cloudFunctions
-            .httpsCallable('manageRestaurantSettings')
-            .call<void>({
+  Future<void> updateToggle(String field, bool value) async {
+    await _logged(
+      'Update settings toggle "$field" to $value',
+      () =>
+          _cloudFunctions.httpsCallable('manageRestaurantSettings').call<void>(
+        {
           'action': 'updateToggle',
           'field': field,
           'value': value,
-        }),
-      );
+        },
+      ),
+    );
+    AdminSuccessNotificationService.show('Setting updated successfully.');
+  }
 
   // ── Fees (settings/fees) ────────────────────────────────────────────────
 
@@ -140,32 +151,43 @@ class SettingsService {
   /// - long_distance_fee
   /// - delivery_fee
   /// - free_delivery_above
-  Future<void> saveFees(Map<String, dynamic> data) => _logged(
-        'Update order fees (fields: ${data.keys.join(', ')})',
-        () => _cloudFunctions.httpsCallable('updateOrderFees').call<void>({
-          'action': 'updateFees',
-          'fees': data,
-        }),
-      );
+  Future<void> saveFees(Map<String, dynamic> data) async {
+    await _logged(
+      'Update order fees (fields: ${data.keys.join(', ')})',
+      () => _cloudFunctions.httpsCallable('updateOrderFees').call<void>({
+        'action': 'updateFees',
+        'fees': data,
+      }),
+    );
+    AdminSuccessNotificationService.show('Order fees updated successfully.');
+  }
 
   /// Changes whether the Cloud Functions apply configured fees to orders.
-  Future<void> setOrderFeesEnabled(bool enabled) => _logged(
-        'Set order fees enabled to $enabled',
-        () => _cloudFunctions.httpsCallable('updateOrderFees').call<void>({
-          'action': 'setEnabled',
-          'enabled': enabled,
-        }),
-      );
+  Future<void> setOrderFeesEnabled(bool enabled) async {
+    await _logged(
+      'Set order fees enabled to $enabled',
+      () => _cloudFunctions.httpsCallable('updateOrderFees').call<void>({
+        'action': 'setEnabled',
+        'enabled': enabled,
+      }),
+    );
+    AdminSuccessNotificationService.show(
+      'Order fee setting updated successfully.',
+    );
+  }
 
   /// Toggles late-night or long-distance fee application on settings/fees.
   ///
   /// [field] must be `late_night_delivery` or `long_distance_delivery`.
-  Future<void> setFeeToggle(String field, bool value) => _logged(
-        'Set fee toggle "$field" to $value',
-        () => _cloudFunctions.httpsCallable('updateOrderFees').call<void>({
-          'action': 'setToggle',
-          'field': field,
-          'value': value,
-        }),
-      );
+  Future<void> setFeeToggle(String field, bool value) async {
+    await _logged(
+      'Set fee toggle "$field" to $value',
+      () => _cloudFunctions.httpsCallable('updateOrderFees').call<void>({
+        'action': 'setToggle',
+        'field': field,
+        'value': value,
+      }),
+    );
+    AdminSuccessNotificationService.show('Order fee setting updated.');
+  }
 }

@@ -27,6 +27,10 @@ const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const rewardConfig = require("../rewards/config");
 const { readStoredRewardConfiguration } = require("../rewards/configuration");
+const {
+  resolveMaxPointsPerOrder,
+  resolveRupeesPerPoint,
+} = require("../rewards/redemptionPolicy");
 const { computeEarnPoints } = require("../rewards/earnOnDelivery");
 const { generateOrderId } = require("./orderId");
 const { getExtraScope, isExtraProduct } = require("./extraItems");
@@ -379,8 +383,7 @@ exports.createUserOrder = functions
     );
     if (existingOrder) return existingOrder;
 
-    // Redemption limits and earning bands use the existing server policy;
-    // the stored reward configuration can disable rewards.
+    // Redemption caps and reward availability are enforced from stored config.
     const storedRewardConfiguration =
       await readStoredRewardConfiguration();
     const activeRewardConfig = {
@@ -389,10 +392,15 @@ exports.createUserOrder = functions
           ? rewardConfig.enabled !== false
           : storedRewardConfiguration.enabled === true,
       redeem: {
-        pointsToRupee: Number(rewardConfig.redeem?.pointsToRupee) || 1,
+        pointsToRupee: resolveRupeesPerPoint(
+          storedRewardConfiguration,
+          rewardConfig.redeem?.pointsToRupee
+        ),
         minPoints: Number(rewardConfig.redeem?.minPoints) || 1,
-        maxPointsPerOrder:
-          Number(rewardConfig.redeem?.maxPointsPerOrder) || 100,
+        maxPointsPerOrder: resolveMaxPointsPerOrder(
+          storedRewardConfiguration,
+          rewardConfig.redeem?.maxPointsPerOrder
+        ),
       },
     };
     const {
@@ -1293,8 +1301,7 @@ exports.createUserOrder = functions
           const rate =
             Number(activeRewardConfig.redeem.pointsToRupee) || 1;
           const minPts = Number(activeRewardConfig.redeem.minPoints) || 1;
-          const maxPerOrder =
-            Number(activeRewardConfig.redeem.maxPointsPerOrder) || 100;
+          const maxPerOrder = activeRewardConfig.redeem.maxPointsPerOrder;
           const maxBySubtotal = Math.floor(afterCoupon / rate);
           let allowed = Math.min(
             requestedRewardPoints,

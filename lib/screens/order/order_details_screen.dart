@@ -43,7 +43,7 @@ class OrderDetailsScreen extends ConsumerWidget {
           ],
         ),
       ),
-      error: (error, _) => Scaffold(
+      error: (_, __) => Scaffold(
         backgroundColor: colors.background,
         body: Column(
           children: [
@@ -51,8 +51,7 @@ class OrderDetailsScreen extends ConsumerWidget {
               title: 'Order and Billing Details',
               showBackButton: true,
             ),
-            Expanded(
-                child: EmptyState(message: 'Failed to load order.\n$error')),
+            const Expanded(child: SizedBox.shrink()),
           ],
         ),
       ),
@@ -140,19 +139,12 @@ class OrderDetailsScreen extends ConsumerWidget {
     );
     if (confirmed != true) return;
 
-    try {
-      await OrderService().updateOrderStatus(
-        orderId: order.id,
-        newStatus: OrderStatus.cancelled,
-      );
-      if (!context.mounted) return;
-      await _refreshOrder(ref, order.id);
-    } catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to terminate order. $error')),
-      );
-    }
+    await OrderService().updateOrderStatus(
+      orderId: order.id,
+      newStatus: OrderStatus.cancelled,
+    );
+    if (!context.mounted) return;
+    await _refreshOrder(ref, order.id);
   }
 
   Future<void> _refreshOrder(WidgetRef ref, String id) async {

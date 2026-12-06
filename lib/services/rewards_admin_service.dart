@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/rewards_admin_model.dart';
+import 'admin_success_notification_service.dart';
 
 class RewardReconciliationResult {
   const RewardReconciliationResult({
@@ -279,6 +280,9 @@ class RewardsAdminService {
       },
       parse: (_) {},
     );
+    AdminSuccessNotificationService.show(
+      'Reward configuration updated successfully.',
+    );
   }
 
   Future<void> createFoodReward(FoodReward reward) async {
@@ -291,6 +295,7 @@ class RewardsAdminService {
       },
       parse: (_) {},
     );
+    AdminSuccessNotificationService.show('Food reward created successfully.');
   }
 
   Future<void> updateFoodReward(FoodReward reward) async {
@@ -304,6 +309,7 @@ class RewardsAdminService {
       },
       parse: (_) {},
     );
+    AdminSuccessNotificationService.show('Food reward updated successfully.');
   }
 
   Future<void> disableFoodReward(String rewardId) async {
@@ -316,6 +322,7 @@ class RewardsAdminService {
       },
       parse: (_) {},
     );
+    AdminSuccessNotificationService.show('Food reward disabled successfully.');
   }
 
   Future<RewardReconciliationResult> reconcileOrderRewards(

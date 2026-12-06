@@ -8,6 +8,7 @@ class RdxHeader extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final String? subtitle;
   final bool showBackButton;
+  final bool showSubtitleWithBackButton;
   final List<Widget>? actions;
 
   /// Optional override for the back button.
@@ -19,6 +20,7 @@ class RdxHeader extends StatelessWidget implements PreferredSizeWidget {
     required this.title,
     this.subtitle,
     this.showBackButton = false,
+    this.showSubtitleWithBackButton = false,
     this.actions,
     this.onBack,
   });
@@ -38,11 +40,13 @@ class RdxHeader extends StatelessWidget implements PreferredSizeWidget {
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.h2(context),
         ),
-        // Hide subtitle when the back button is shown.
-        if (subtitle != null && !showBackButton && !mobile) ...[
+        if (subtitle != null &&
+            (!showBackButton || showSubtitleWithBackButton) &&
+            !mobile) ...[
           SizedBox(height: context.h(4)),
           Text(subtitle!, style: AppTextStyles.body(context)),
-        ] else if (subtitle != null && !showBackButton) ...[
+        ] else if (subtitle != null &&
+            (!showBackButton || showSubtitleWithBackButton)) ...[
           SizedBox(height: context.h(1)),
           Text(
             subtitle!,

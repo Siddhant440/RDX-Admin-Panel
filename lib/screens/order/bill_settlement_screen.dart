@@ -251,7 +251,6 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
   String? _selectedPayment;
   bool _isSettling = false;
   bool _isAdvancingOrder = false;
-  String? _orderActionError;
   bool get _isPaymentCompleted => widget.bill.paymentCompleted;
   bool get _hasPayment =>
       _isPaymentCompleted ||
@@ -286,11 +285,7 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     await RdxNoticeDialog.show(context, message: message);
   }
 
-  void _printBill() {
-    // ScaffoldMessenger.of(context).showSnackBar(
-    //   const SnackBar(content: Text('Sending bill to printer…')),
-    // );
-  }
+  void _printBill() {}
 
   Future<void> _markPaidAndComplete() async {
     if (_isSettling || widget.readOnly) return;
@@ -327,11 +322,7 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     } on RazorpayPaymentCancelledException {
       // Keep the settlement screen ready so payment can be retried.
     } catch (e) {
-      if (!mounted) return;
-      final message = e.toString().replaceFirst('Exception: ', '');
-      await _showNotice(message.isNotEmpty
-          ? message
-          : 'Failed to complete payment. Please try again.');
+      debugPrint('Failed to complete payment: $e');
     } finally {
       if (mounted) setState(() => _isSettling = false);
     }
@@ -347,10 +338,7 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
       return;
     }
 
-    setState(() {
-      _isAdvancingOrder = true;
-      _orderActionError = null;
-    });
+    setState(() => _isAdvancingOrder = true);
     try {
       await ref.read(orderServiceProvider).updateOrderStatus(
             orderId: order.id,
@@ -359,10 +347,7 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
       await widget.onOrderUpdated?.call();
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _orderActionError = 'Could not update the order status. Please retry.';
-      });
-      await _showNotice('Failed to update order status. $error');
+      debugPrint('Failed to update order status: $error');
     } finally {
       if (mounted) setState(() => _isAdvancingOrder = false);
     }
@@ -499,7 +484,7 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
         order: widget.order!,
         readOnly: widget.readOnly,
         isAdvancing: _isAdvancingOrder,
-        error: _orderActionError,
+        error: null,
         onAdvance: _advanceOrderStatus,
         onEdit: widget.onEditOrder,
         onTerminate: widget.onTerminateOrder,

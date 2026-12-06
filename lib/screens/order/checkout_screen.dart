@@ -55,7 +55,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   String? _selectedDiscountOfferId;
   String? _promotionMessage;
   bool _showAllPromotions = false;
-  final Set<String> _expandedPromotionCards = {};
 
   @override
   void initState() {
@@ -144,16 +143,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     if (_appliedCouponCode != null && _currentlyAppliedCoupon(cart) == null) {
-      await _showNotice(
-        'The selected coupon no longer matches this order. Remove it or choose another promotion.',
-      );
       return;
     }
     if (_selectedDiscountOfferId != null &&
         _currentlyAppliedDiscountOffer(cart) == null) {
-      await _showNotice(
-        'The selected offer no longer matches this order. Remove it or choose another promotion.',
-      );
       return;
     }
 
@@ -279,14 +272,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (!mounted) return;
 
       if (created.id.isEmpty) {
-        await _showNotice('Failed to place order. Please try again.');
         return;
       }
 
       if (paymentChoice == _CheckoutPaymentChoice.payLater) {
         ref.read(cartProvider.notifier).clear();
         ref.read(checkoutDraftProvider.notifier).clear();
-        await _showNotice('Order placed. Payment is still due.');
         if (!mounted) return;
         Navigator.of(context).pop(true);
         Navigator.of(context).pop(true);
@@ -390,13 +381,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       controller.reset();
     } catch (e) {
       controller.state = AsyncError(e, StackTrace.current);
-      if (!mounted) return;
-      final message = e.toString().replaceFirst('Exception: ', '');
-      await _showNotice(
-        message.isNotEmpty
-            ? message
-            : 'Failed to place order. Please try again.',
-      );
     }
   }
 
@@ -603,18 +587,20 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             style: AppTextStyles.bodySmall(context)
                 .copyWith(color: colors.textSecondary),
           )
-        else
-          for (final line in progressLines.take(3)) ...[
-            SizedBox(height: context.h(4)),
-            Text(
-              line,
-              style: AppTextStyles.bodySmallSemi(context).copyWith(
-                color: line.startsWith('Eligible')
-                    ? AppColors.success
-                    : colors.textSecondary,
-              ),
+        else ...[
+          SizedBox(height: context.h(4)),
+          Text(
+            progressLines.first +
+                (progressLines.length > 1
+                    ? '  + ${progressLines.length - 1} more'
+                    : ''),
+            style: AppTextStyles.bodySmallSemi(context).copyWith(
+              color: progressLines.first.startsWith('Eligible')
+                  ? AppColors.success
+                  : colors.textSecondary,
             ),
-          ],
+          ),
+        ],
         if (_promotionMessage != null) ...[
           SizedBox(height: context.h(6)),
           Text(
@@ -763,11 +749,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             .add('Add ${requirements.join(' and ')} to unlock ${offer.title}.');
       }
     }
-    return [
-      if (couponLines.isNotEmpty) couponLines.first,
-      if (offerLines.isNotEmpty) offerLines.first,
-      if (freebieLines.isNotEmpty) freebieLines.first,
-    ];
+    return [...couponLines, ...offerLines, ...freebieLines];
   }
 
   Widget _couponPromotionRow(
@@ -783,18 +765,25 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final discount = reason == null
         ? PosPromotionRules.calculateCouponDiscount(coupon, cart)
         : 0.0;
+    final discountLabel = coupon.discountType == DiscountType.percentage
+        ? '${coupon.discountValue.toStringAsFixed(0)}% off'
+        : '₹${coupon.discountValue.toStringAsFixed(0)} off';
+    final subtitle = [
+      discountLabel,
+      if (coupon.description.trim().isNotEmpty) coupon.description.trim(),
+    ].join(' · ');
+    final detail = [
+      _couponCriteria(coupon),
+      reason ??
+          'Eligible items: ₹${eligibleSubtotal.toStringAsFixed(2)} · Save ₹${discount.toStringAsFixed(2)}',
+    ].where((part) => part.isNotEmpty).join(' · ');
     return _promotionRow(
       context,
       colors,
       promotionKey: 'coupon:${coupon.code}',
-      title: 'Coupon: ${coupon.code}',
-      subtitle: coupon.description.isEmpty
-          ? coupon.discountType == DiscountType.percentage
-              ? '${coupon.discountValue.toStringAsFixed(0)}% off'
-              : '₹${coupon.discountValue.toStringAsFixed(0)} off'
-          : coupon.description,
-      detail: reason ??
-          'Eligible items: ₹${eligibleSubtotal.toStringAsFixed(2)} · Save ₹${discount.toStringAsFixed(2)}',
+      title: 'Use Code ${coupon.code}',
+      subtitle: subtitle,
+      detail: detail,
       isUnavailable: reason != null,
       isApplied: isApplied,
       onPressed: reason != null && !isApplied
@@ -831,14 +820,22 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final discount = reason == null
         ? PosPromotionRules.calculateOfferDiscount(offer, cart)
         : 0.0;
+    final subtitle = [
+      offer.discountLabel,
+      if (offer.description.trim().isNotEmpty) offer.description.trim(),
+    ].join(' · ');
+    final detail = [
+      _offerCriteria(offer),
+      reason ??
+          'Eligible items: ₹${eligibleSubtotal.toStringAsFixed(2)} · Save ₹${discount.toStringAsFixed(2)}',
+    ].where((part) => part.isNotEmpty).join(' · ');
     return _promotionRow(
       context,
       colors,
       promotionKey: 'offer:${offer.id}',
-      title: 'Offer: ${offer.title}',
-      subtitle: offer.discountLabel,
-      detail: reason ??
-          'Eligible items: ₹${eligibleSubtotal.toStringAsFixed(2)} · Save ₹${discount.toStringAsFixed(2)}',
+      title: offer.title,
+      subtitle: subtitle,
+      detail: detail,
       isUnavailable: reason != null,
       isApplied: isApplied,
       onPressed: reason != null && !isApplied
@@ -859,6 +856,91 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
   }
 
+  String _couponCriteria(CouponModel coupon) {
+    final scope = _promotionScope(
+      categories: coupon.applicableCategories,
+      subcategories: [
+        ...coupon.applicableSubCategories,
+        if (coupon.applicableSubCategoryId?.trim().isNotEmpty ?? false)
+          coupon.applicableSubCategoryId!.trim(),
+      ],
+      itemId: coupon.applicableItemId,
+    );
+    return [
+      if (scope != null) scope,
+      if (coupon.minOrderValue != null)
+        'Minimum eligible spend ₹${coupon.minOrderValue!.toStringAsFixed(0)}',
+      if (coupon.maxDiscount != null)
+        'Maximum saving ₹${coupon.maxDiscount!.toStringAsFixed(0)}',
+    ].join(' · ');
+  }
+
+  String _offerCriteria(OfferModel offer) {
+    final scope = _promotionScope(
+      subcategories: [
+        if (offer.applicableSubCategoryId?.trim().isNotEmpty ?? false)
+          offer.applicableSubCategoryId!.trim(),
+      ],
+      itemId: offer.applicableItemId,
+    );
+    return [
+      if (scope != null) scope,
+      if (offer.minOrderValue != null)
+        'Minimum eligible spend ₹${offer.minOrderValue!.toStringAsFixed(0)}',
+      if (offer.maxOrderValue != null)
+        'Discount applies up to ₹${offer.maxOrderValue!.toStringAsFixed(0)} spend',
+      if (offer.maxDiscount != null)
+        'Maximum saving ₹${offer.maxDiscount!.toStringAsFixed(0)}',
+    ].join(' · ');
+  }
+
+  String? _promotionScope({
+    List<String> categories = const [],
+    List<String> subcategories = const [],
+    String? itemId,
+  }) {
+    final menuItems = ref.read(menuProvider).items;
+    final scopes = <String>[];
+
+    for (final category in categories) {
+      var label = category;
+      for (final item in menuItems) {
+        if (item.primaryCategoryId == category ||
+            item.category.toLowerCase() == category.toLowerCase()) {
+          label = item.category;
+          break;
+        }
+      }
+      if (!scopes.contains(label)) scopes.add(label);
+    }
+
+    for (final subcategory in subcategories) {
+      var label = subcategory;
+      for (final item in menuItems) {
+        if (item.subCategoryId == subcategory ||
+            item.subCategory.toLowerCase() == subcategory.toLowerCase()) {
+          label = item.subCategory;
+          break;
+        }
+      }
+      if (!scopes.contains(label)) scopes.add(label);
+    }
+
+    final normalizedItemId = itemId?.trim() ?? '';
+    if (normalizedItemId.isNotEmpty) {
+      var label = 'selected menu item';
+      for (final item in menuItems) {
+        if (item.id == normalizedItemId) {
+          label = item.name;
+          break;
+        }
+      }
+      if (!scopes.contains(label)) scopes.add(label);
+    }
+
+    return scopes.isEmpty ? null : 'Applies to ${scopes.join(', ')}';
+  }
+
   Widget _promotionRow(
     BuildContext context,
     AppColorScheme colors, {
@@ -870,91 +952,147 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     required bool isApplied,
     required VoidCallback? onPressed,
   }) {
-    final isExpanded = _expandedPromotionCards.contains(promotionKey);
+    final icon = switch (promotionKey.split(':').first) {
+      'coupon' => Icons.local_offer_outlined,
+      'offer' => Icons.sell_outlined,
+      _ => Icons.card_giftcard_outlined,
+    };
     return Padding(
       padding: EdgeInsets.only(top: context.h(8)),
       child: Container(
         decoration: BoxDecoration(
-          color: colors.background,
-          borderRadius: BorderRadius.circular(context.h(8)),
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(context.h(12)),
           border: Border.all(color: colors.border),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(context.h(8)),
-              onTap: () {
-                setState(() {
-                  if (isExpanded) {
-                    _expandedPromotionCards.remove(promotionKey);
-                  } else {
-                    _expandedPromotionCards.add(promotionKey);
-                  }
-                });
-              },
-              child: Padding(
-                padding: EdgeInsets.all(context.h(10)),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: AppTextStyles.bodySemi(context)
-                                .copyWith(color: colors.textPrimary),
-                          ),
+        child: Padding(
+          padding: EdgeInsets.all(context.h(12)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: context.h(36),
+                    height: context.h(36),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(context.h(10)),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: context.h(19),
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  SizedBox(width: context.w(10)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: context.w(6),
+                          runSpacing: context.h(4),
+                          children: [
+                            if (isApplied)
+                              _promotionTag(context, 'APPLIED', isStatus: true),
+                          ],
+                        ),
+                        SizedBox(height: context.h(5)),
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodySemi(context)
+                              .copyWith(color: colors.textPrimary),
+                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          SizedBox(height: context.h(2)),
                           Text(
                             subtitle,
                             style: AppTextStyles.bodySmall(context)
                                 .copyWith(color: colors.textSecondary),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                    SizedBox(width: context.w(8)),
-                    Icon(
-                      isExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      color: colors.textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (isExpanded) ...[
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  context.w(10),
-                  0,
-                  context.w(10),
-                  context.h(4),
-                ),
-                child: Text(
-                  detail,
-                  style: AppTextStyles.bodySmall(context).copyWith(
-                    color: isUnavailable ? AppColors.danger : AppColors.success,
                   ),
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.only(
-                  right: context.w(4),
-                  bottom: context.h(4),
-                ),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
+                  SizedBox(width: context.w(8)),
+                  RdxActionButton(
+                    label: isApplied ? 'Remove' : 'Apply',
                     onPressed: onPressed,
-                    child: Text(isApplied ? 'Remove' : 'Apply'),
+                    isPrimary: !isApplied,
+                    compact: true,
+                    height: context.h(34),
+                    minWidth: context.w(76),
+                  ),
+                ],
+              ),
+              if (detail.isNotEmpty) ...[
+                SizedBox(height: context.h(10)),
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.w(10),
+                    vertical: context.h(8),
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.background,
+                    borderRadius: BorderRadius.circular(context.h(8)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        isUnavailable
+                            ? Icons.info_outline_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: context.h(16),
+                        color: isUnavailable
+                            ? AppColors.warning
+                            : AppColors.success,
+                      ),
+                      SizedBox(width: context.w(6)),
+                      Expanded(
+                        child: Text(
+                          detail,
+                          style: AppTextStyles.bodySmall(context).copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _promotionTag(
+    BuildContext context,
+    String label, {
+    bool isStatus = false,
+  }) {
+    final color = isStatus ? AppColors.success : AppColors.primary;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.w(7),
+        vertical: context.h(2),
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(context.h(20)),
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.caption(context).copyWith(
+          color: color,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -1012,6 +1150,27 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (missingOrderValue > 0)
         'Add ₹${missingOrderValue.toStringAsFixed(0)} more to the order.',
     ];
+    final menuItems = ref.read(menuProvider).items;
+    final giftCounts = <String, int>{};
+    for (final giftItemId in offer.freeItemIds) {
+      var name = 'Free item';
+      for (final item in menuItems) {
+        if (item.id == giftItemId) {
+          name = item.name;
+          break;
+        }
+      }
+      giftCounts.update(name, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final giftSummary = giftCounts.entries
+        .map((entry) => entry.value == 1
+            ? '1 × ${entry.key}'
+            : '${entry.value} × ${entry.key}')
+        .join(', ');
+    final freebieSubtitle = [
+      'Buy ${offer.qualifyingItemQuantity} × $itemName',
+      if (giftSummary.isNotEmpty) 'Get $giftSummary free',
+    ].join(' · ');
     final detail = canClaim
         ? isClaimed
             ? 'Freebie is applied to this order.'
@@ -1022,8 +1181,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       context,
       colors,
       promotionKey: 'freebie:${offer.id}',
-      title: 'Freebie: ${offer.title}',
-      subtitle: 'Buy ${offer.qualifyingItemQuantity} × $itemName',
+      title: offer.title,
+      subtitle: freebieSubtitle,
       detail: detail,
       isUnavailable: !canClaim,
       isApplied: isClaimed,

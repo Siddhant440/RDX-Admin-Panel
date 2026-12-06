@@ -205,6 +205,14 @@ function toDate(value) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+function isNotificationDue(notification = {}, now = new Date()) {
+  if (notification.scheduled_at != null) {
+    const scheduledAt = toDate(notification.scheduled_at);
+    return scheduledAt !== null && scheduledAt <= now;
+  }
+  return notification.scheduled !== true;
+}
+
 function isPromotionActive(data = {}, now = new Date()) {
   const status = String(data.status || "").trim().toLowerCase();
   if (status === "scheduled" || status === "expired") return false;
@@ -235,9 +243,10 @@ function createFcmMessage({
   message,
   category,
   topic = CUSTOMER_TOPIC,
+  tokens,
 }) {
   return {
-    topic,
+    ...(Array.isArray(tokens) ? { tokens } : { topic }),
     notification: { title, body: message },
     data: {
       notification_id: notificationId,
@@ -254,6 +263,13 @@ function createFcmMessage({
   };
 }
 
+function customerNotificationTarget(userId) {
+  const ownerId = String(userId || "").trim();
+  return ownerId
+    ? { audience: "user", userId: ownerId }
+    : { audience: "allApp" };
+}
+
 module.exports = {
   CUSTOMER_TOPIC,
   ADMIN_TOPIC,
@@ -265,7 +281,9 @@ module.exports = {
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
   createFcmMessage,
+  customerNotificationTarget,
   isMenuItemVisible,
+  isNotificationDue,
   isPromotionActive,
   isLivePosPromotion,
 };

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
+import 'package:rdx_admin/core/store/inventory_cache.dart';
 import 'package:rdx_admin/models/inventory_category_model.dart';
 import 'package:rdx_admin/models/unit_model.dart';
 import 'package:rdx_admin/services/inventory_category_service.dart';
@@ -18,7 +19,16 @@ import 'package:rdx_admin/widgets/buttons/rdx_header_action_button.dart';
 enum _Section { category, unit }
 
 class InventoryManageCategoryScreen extends StatefulWidget {
-  const InventoryManageCategoryScreen({super.key});
+  const InventoryManageCategoryScreen({
+    super.key,
+    this.fetchCategories,
+    this.fetchUnits,
+    this.cache,
+  });
+
+  final Future<List<InventoryCategoryModel>> Function()? fetchCategories;
+  final Future<List<UnitModel>> Function()? fetchUnits;
+  final InventoryCache? cache;
 
   @override
   State<InventoryManageCategoryScreen> createState() =>
@@ -27,24 +37,35 @@ class InventoryManageCategoryScreen extends StatefulWidget {
 
 class _InventoryManageCategoryScreenState
     extends State<InventoryManageCategoryScreen> {
-  final _categoryService = InventoryCategoryService();
-  final _unitService = UnitService();
+  static const int _pageSize = 5;
+  static const String _cacheKey = 'inventory_manage_category_tables';
 
   final _itemSearchController = TextEditingController();
+  late final InventoryCache _cache;
+  InventoryCategoryService? _categoryService;
+  UnitService? _unitService;
 
   _Section _section = _Section.category;
   bool _loading = true;
-  String? _error;
+  bool _hasLoadedData = false;
+  bool _hasLoadError = false;
 
   /// Filters the rows shown inside the active table (category or unit names).
   String _itemQuery = '';
 
   List<InventoryCategoryModel> _categories = [];
   List<UnitModel> _units = [];
+  final Map<String, int> _visibleCounts = {};
+
+  InventoryCategoryService get _categoriesApi =>
+      _categoryService ??= InventoryCategoryService();
+
+  UnitService get _unitsApi => _unitService ??= UnitService();
 
   @override
   void initState() {
     super.initState();
+    _cache = widget.cache ?? InventoryCache();
     _loadAll();
   }
 
@@ -56,13 +77,23 @@ class _InventoryManageCategoryScreenState
 
   Future<void> _loadAll() async {
     setState(() {
-      _loading = true;
-      _error = null;
+      _loading = !_hasLoadedData;
+      _hasLoadError = false;
     });
     try {
+      final cached = await _cache.read(_cacheKey);
+      if (!mounted) return;
+      if (cached != null) {
+        setState(() {
+          _restoreCache(cached);
+          _hasLoadedData = true;
+          _loading = false;
+        });
+      }
+
       final results = await Future.wait([
-        _categoryService.fetchCategories(),
-        _unitService.fetchUnits(),
+        widget.fetchCategories?.call() ?? _categoriesApi.fetchCategories(),
+        widget.fetchUnits?.call() ?? _unitsApi.fetchUnits(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -71,16 +102,104 @@ class _InventoryManageCategoryScreenState
           (c) => c.name,
         );
         _units = _sortedByName(results[1] as List<UnitModel>, (u) => u.name);
+        _hasLoadedData = true;
         _loading = false;
       });
+      await _persistCache();
     } catch (e, st) {
       debugPrint('InventoryManageCategoryScreen._loadAll failed: $e\n$st');
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Failed to load. ${e.toString()}';
+        _hasLoadError = true;
       });
     }
+  }
+
+  void _restoreCache(Map<String, dynamic> cached) {
+    _categories = _sortedByName(
+      _decodeList(
+        cached['categories'],
+        (map) => InventoryCategoryModel(
+          id: '${map['id'] ?? ''}',
+          name: '${map['name'] ?? ''}',
+        ),
+      ),
+      (category) => category.name,
+    );
+    _units = _sortedByName(
+      _decodeList(
+        cached['units'],
+        (map) => UnitModel(
+          id: '${map['id'] ?? ''}',
+          name: '${map['name'] ?? ''}',
+        ),
+      ),
+      (unit) => unit.name,
+    );
+    _visibleCounts.clear();
+    final counts = cached['visible_counts'];
+    if (counts is Map) {
+      for (final entry in counts.entries) {
+        final count = int.tryParse('${entry.value}');
+        if (count != null && count > 0) {
+          _visibleCounts['${entry.key}'] = count;
+        }
+      }
+    }
+  }
+
+  List<T> _decodeList<T>(
+    dynamic value,
+    T Function(Map<String, dynamic>) decode,
+  ) {
+    if (value is! List) return [];
+    return value
+        .whereType<Map>()
+        .map((item) => decode(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<void> _persistCache() {
+    return _cache.write(_cacheKey, {
+      'categories': [
+        for (final category in _categories)
+          {...category.toFirestore(), 'id': category.id},
+      ],
+      'units': [
+        for (final unit in _units) {...unit.toFirestore(), 'id': unit.id},
+      ],
+      'visible_counts': _visibleCounts,
+    });
+  }
+
+  int _visibleCount(String key, int total) =>
+      (_visibleCounts[key] ?? _pageSize).clamp(0, total);
+
+  Future<void> _loadMore(String key) async {
+    setState(() {
+      _visibleCounts[key] = (_visibleCounts[key] ?? _pageSize) + _pageSize;
+    });
+    await _persistCache();
+  }
+
+  Widget? _loadMoreFooter(
+    BuildContext context,
+    String key,
+    int totalCount,
+  ) {
+    if (_visibleCount(key, totalCount) >= totalCount) return null;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: context.h(8)),
+      child: Align(
+        alignment: Alignment.center,
+        child: OutlinedButton.icon(
+          onPressed: () => _loadMore(key),
+          icon: Icon(Icons.expand_more_rounded, size: context.h(18)),
+          label: const Text('Load more'),
+        ),
+      ),
+    );
   }
 
   // ── Category actions ──────────────────────────────────────────────
@@ -92,13 +211,14 @@ class _InventoryManageCategoryScreenState
       editTitle: 'Edit Category',
       nameLabel: 'Category Name *',
       nameHint: 'e.g. Fresh Produce',
-      onSave: (name, _) => _categoryService.createCategory(name: name),
+      onSave: (name, _) => _categoriesApi.createCategory(name: name),
     );
     if (created == null || !mounted) return;
     setState(
       () =>
           _categories = _sortedByName([..._categories, created], (c) => c.name),
     );
+    await _persistCache();
   }
 
   Future<void> _editCategory(InventoryCategoryModel category) async {
@@ -111,7 +231,7 @@ class _InventoryManageCategoryScreenState
       initialName: category.name,
       onSave: (name, _) async {
         final updated = InventoryCategoryModel(id: category.id, name: name);
-        await _categoryService.updateCategory(updated);
+        await _categoriesApi.updateCategory(updated);
         return updated;
       },
     );
@@ -125,6 +245,7 @@ class _InventoryManageCategoryScreenState
         (c) => c.name,
       );
     });
+    await _persistCache();
   }
 
   Future<void> _deleteCategory(InventoryCategoryModel category) async {
@@ -139,18 +260,12 @@ class _InventoryManageCategoryScreenState
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      await _categoryService.deleteCategory(category.id);
-      if (!mounted) return;
-      setState(() {
-        _categories = _categories.where((c) => c.id != category.id).toList();
-      });
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to delete category.')),
-      );
-    }
+    await _categoriesApi.deleteCategory(category.id);
+    if (!mounted) return;
+    setState(() {
+      _categories = _categories.where((c) => c.id != category.id).toList();
+    });
+    await _persistCache();
   }
 
   // ── Unit actions ──────────────────────────────────────────────────
@@ -162,10 +277,11 @@ class _InventoryManageCategoryScreenState
       editTitle: 'Edit Unit',
       nameLabel: 'Unit Name *',
       nameHint: 'e.g. kg, L, box',
-      onSave: (name, _) => _unitService.createUnit(name: name),
+      onSave: (name, _) => _unitsApi.createUnit(name: name),
     );
     if (created == null || !mounted) return;
     setState(() => _units = _sortedByName([..._units, created], (u) => u.name));
+    await _persistCache();
   }
 
   Future<void> _editUnit(UnitModel unit) async {
@@ -178,7 +294,7 @@ class _InventoryManageCategoryScreenState
       initialName: unit.name,
       onSave: (name, _) async {
         final updated = UnitModel(id: unit.id, name: name);
-        await _unitService.updateUnit(updated);
+        await _unitsApi.updateUnit(updated);
         return updated;
       },
     );
@@ -192,6 +308,7 @@ class _InventoryManageCategoryScreenState
         (u) => u.name,
       );
     });
+    await _persistCache();
   }
 
   Future<void> _deleteUnit(UnitModel unit) async {
@@ -206,18 +323,12 @@ class _InventoryManageCategoryScreenState
       ),
     );
     if (confirmed != true || !mounted) return;
-    try {
-      await _unitService.deleteUnit(unit.id);
-      if (!mounted) return;
-      setState(() {
-        _units = _units.where((u) => u.id != unit.id).toList();
-      });
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to delete unit.')),
-      );
-    }
+    await _unitsApi.deleteUnit(unit.id);
+    if (!mounted) return;
+    setState(() {
+      _units = _units.where((u) => u.id != unit.id).toList();
+    });
+    await _persistCache();
   }
 
   // ── Filtering helpers ───────────────────────────────────────────────
@@ -289,21 +400,15 @@ class _InventoryManageCategoryScreenState
           ),
           SizedBox(height: context.h(isNarrow ? 10 : 14)),
           Expanded(
-            child: _loading
+            child: _loading && !_hasLoadedData
                 ? const LoadingIndicator()
-                : _error != null
+                : _hasLoadError && !_hasLoadedData
                     ? Center(
                         child: Padding(
                           padding: EdgeInsets.all(context.w(24)),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                _error!,
-                                textAlign: TextAlign.center,
-                                style: AppTextStyles.body(context),
-                              ),
-                              SizedBox(height: context.h(12)),
                               TextButton(
                                 onPressed: _loadAll,
                                 child: const Text('Retry'),
@@ -322,6 +427,21 @@ class _InventoryManageCategoryScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (_hasLoadError)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: context.h(8),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton(
+                                      onPressed: _loadAll,
+                                      child: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             Expanded(
                               child: _section == _Section.category
                                   ? _categoryContent(context)
@@ -343,7 +463,9 @@ class _InventoryManageCategoryScreenState
       hintText:
           _section == _Section.category ? 'Search categories' : 'Search units',
       height: RdxSearchBar.standardHeight(context),
-      onChanged: (value) => setState(() => _itemQuery = value),
+      submitOnSearch: true,
+      onSubmitted: (value) => setState(() => _itemQuery = value.trim()),
+      onClear: () => setState(() => _itemQuery = ''),
     );
   }
 
@@ -390,7 +512,8 @@ class _InventoryManageCategoryScreenState
         ),
         child: Text(
           label,
-          style: AppTextStyles.bodySemi(context).copyWith(color: selected ? AppColors.white : colors.textPrimary),
+          style: AppTextStyles.bodySemi(context)
+              .copyWith(color: selected ? AppColors.white : colors.textPrimary),
         ),
       ),
     );
@@ -417,17 +540,19 @@ class _InventoryManageCategoryScreenState
             : 'No categories match your search.',
       );
     }
+    final visibleCategories =
+        categories.take(_visibleCount('categories', categories.length));
     return RdxTable(
       columns: [
-        RdxTableColumn(title: 'Category', minWidth: context.w(180), flex: 3),
+        RdxTableColumn(title: 'Category', minWidth: 180, flex: 3),
         RdxTableColumn(
           title: 'Actions',
-          minWidth: context.w(90),
+          minWidth: 90,
           alignment: Alignment.centerRight,
         ),
       ],
       rows: [
-        for (final c in categories)
+        for (final c in visibleCategories)
           [
             Text(c.name, style: AppTextStyles.body(context)),
             _actions(
@@ -436,6 +561,11 @@ class _InventoryManageCategoryScreenState
             ),
           ],
       ],
+      scrollFooter: _loadMoreFooter(
+        context,
+        'categories',
+        categories.length,
+      ),
     );
   }
 
@@ -447,17 +577,18 @@ class _InventoryManageCategoryScreenState
             _units.isEmpty ? 'No units yet.' : 'No units match your search.',
       );
     }
+    final visibleUnits = units.take(_visibleCount('units', units.length));
     return RdxTable(
       columns: [
-        RdxTableColumn(title: 'Unit of Measurement', minWidth: context.w(180), flex: 3),
+        RdxTableColumn(title: 'Unit of Measurement', minWidth: 180, flex: 3),
         RdxTableColumn(
           title: 'Actions',
-          minWidth: context.w(90),
+          minWidth: 90,
           alignment: Alignment.centerRight,
         ),
       ],
       rows: [
-        for (final u in units)
+        for (final u in visibleUnits)
           [
             Text(u.name, style: AppTextStyles.body(context)),
             _actions(
@@ -466,6 +597,7 @@ class _InventoryManageCategoryScreenState
             ),
           ],
       ],
+      scrollFooter: _loadMoreFooter(context, 'units', units.length),
     );
   }
 

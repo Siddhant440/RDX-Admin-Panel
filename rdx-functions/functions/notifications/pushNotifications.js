@@ -7,6 +7,7 @@ const {
   ADMIN_TOPIC,
   ORDER_DECISION_WINDOW_MS,
   createFcmMessage,
+  isNotificationDue,
 } = require("./notificationPolicy");
 
 const db = admin.firestore();
@@ -21,15 +22,64 @@ function alreadyExists(error) {
   return error.code === 6 || error.code === "already-exists";
 }
 
-function isDue(data, now = Date.now()) {
-  if (data.scheduled !== true) return true;
-  const scheduledAt = data.scheduled_at;
-  if (!scheduledAt) return false;
-  const scheduledDate = typeof scheduledAt.toDate === "function"
-    ? scheduledAt.toDate()
-    : new Date(scheduledAt);
-  return !Number.isNaN(scheduledDate.getTime()) &&
-    scheduledDate.getTime() <= now;
+async function deliverToUser(userId, notification) {
+  const tokenSnapshot = await db
+    .collection("users")
+    .doc(userId)
+    .collection("fcm_tokens")
+    .get();
+  const registrations = tokenSnapshot.docs
+    .map((doc) => ({ ref: doc.ref, token: cleanText(doc.get("token")) }))
+    .filter((registration) => registration.token);
+
+  if (registrations.length === 0) {
+    functions.logger.info("Private notification has no registered devices.", {
+      userId,
+      notificationId: notification.notificationId,
+    });
+    return null;
+  }
+
+  const invalidTokenCodes = new Set([
+    "messaging/invalid-registration-token",
+    "messaging/registration-token-not-registered",
+  ]);
+  const invalidTokenRefs = [];
+  let firstMessageId = null;
+  let firstSendError = null;
+  let successCount = 0;
+
+  for (let start = 0; start < registrations.length; start += 500) {
+    const batch = registrations.slice(start, start + 500);
+    const response = await admin.messaging().sendEachForMulticast(
+      createFcmMessage({
+        ...notification,
+        tokens: batch.map((registration) => registration.token),
+      })
+    );
+
+    response.responses.forEach((result, index) => {
+      if (result.success) {
+        successCount += 1;
+        firstMessageId = firstMessageId || result.messageId;
+      } else if (invalidTokenCodes.has(result.error?.code)) {
+        invalidTokenRefs.push(batch[index].ref);
+      } else {
+        firstSendError = firstSendError || result.error;
+      }
+    });
+  }
+
+  for (let start = 0; start < invalidTokenRefs.length; start += 500) {
+    const batch = db.batch();
+    invalidTokenRefs.slice(start, start + 500).forEach((ref) => {
+      batch.delete(ref);
+    });
+    await batch.commit();
+  }
+
+  if (successCount === 0 && firstSendError) throw firstSendError;
+  return firstMessageId;
 }
 
 async function deliverNotification(notificationRef, topic, options = {}) {
@@ -41,7 +91,7 @@ async function deliverNotification(notificationRef, topic, options = {}) {
     const notification = snapshot.data() || {};
     if (
       notification.delivery_status === "sent" ||
-      (!sendNow && !isDue(notification))
+      (!sendNow && !isNotificationDue(notification))
     ) {
       return null;
     }
@@ -86,6 +136,11 @@ async function deliverNotification(notificationRef, topic, options = {}) {
     if (!title || !message) {
       throw new Error("Notification title and message are required.");
     }
+    const audience = cleanText(notification.audience);
+    const userId = cleanText(notification.user_id);
+    if ((audience === "user") !== Boolean(userId)) {
+      throw new Error("Private notification audience and owner do not match.");
+    }
 
     transaction.update(notificationRef, {
       ...(sendNow
@@ -109,10 +164,8 @@ async function deliverNotification(notificationRef, topic, options = {}) {
       title,
       message,
       category: cleanText(notification.category) || "broadcast",
-      topic:
-        cleanText(notification.audience) === "admin"
-          ? ADMIN_TOPIC
-          : undefined,
+      ...(audience === "user" ? { userId } : {}),
+      topic: audience === "admin" ? ADMIN_TOPIC : undefined,
       scheduledAt: notification.scheduled_at || null,
     };
   });
@@ -120,12 +173,12 @@ async function deliverNotification(notificationRef, topic, options = {}) {
   if (!claim) return false;
 
   try {
-    const messageId = await admin.messaging().send(
-      createFcmMessage({
+    const messageId = claim.userId
+      ? await deliverToUser(claim.userId, claim)
+      : await admin.messaging().send(createFcmMessage({
         ...claim,
         topic: topic || claim.topic || undefined,
-      })
-    );
+      }));
     await notificationRef.update({
       delivery_status: "sent",
       sent_at: admin.firestore.FieldValue.serverTimestamp(),
@@ -158,9 +211,13 @@ async function createAndDeliverNotification({
   orderTotal,
   orderDecisionExpiresAt,
   audience = "allApp",
+  userId,
   topic,
   updateExisting = false,
 }) {
+  if ((audience === "user") !== Boolean(cleanText(userId))) {
+    throw new Error("Private notification audience and owner do not match.");
+  }
   const notificationRef = db.collection("notifications").doc(eventId);
   const notificationData = {
     title,
@@ -182,6 +239,7 @@ async function createAndDeliverNotification({
         }
       : {}),
     audience,
+    ...(audience === "user" ? { user_id: cleanText(userId) } : {}),
     created_at: admin.firestore.FieldValue.serverTimestamp(),
     scheduled_at: null,
     sent_at: null,

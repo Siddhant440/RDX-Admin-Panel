@@ -374,16 +374,9 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       await ref.read(inventoryProvider).saveItem(item);
       if (mounted) {
         Navigator.of(context).pop();
-        // ScaffoldMessenger.of(context).showSnackBar(
-        //   SnackBar(
-        //     content: Text(isEdit ? 'Material updated' : 'Material added'),
-        //   ),
-        // );
       }
     } catch (error) {
-      if (mounted) {
-        await _showNotice('Failed to save material: $error');
-      }
+      debugPrint('Failed to save material: $error');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -495,18 +488,9 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       icon: Icons.badge_outlined,
       headerTrailing: isEdit
           ? null
-          : TextButton.icon(
+          : TextButton(
               onPressed: _openManageCategory,
-              icon: Icon(
-                Icons.add_rounded,
-                size: context.h(18),
-                color: AppColors.primary,
-              ),
-              label: Text(
-                'Create & Manage Category',
-                style: AppTextStyles.bodySemi(context)
-                    .copyWith(color: AppColors.primary),
-              ),
+              child: const Text('Create & Manage Category'),
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -627,9 +611,8 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
                 duration: const Duration(milliseconds: 120),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _costAsUnitPrice
-                      ? AppColors.primary
-                      : Colors.transparent,
+                  color:
+                      _costAsUnitPrice ? AppColors.primary : Colors.transparent,
                   borderRadius: BorderRadius.circular(context.h(7)),
                 ),
                 child: Text(
@@ -767,8 +750,8 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
           RdxTextField(
             controller: _minCtrl,
             maxLength: 3,
-            label: 'Minimum Stock Alert Value *',
-            hint: 'Enter minimum stock value',
+            label: 'Critical Stock Alert Value *',
+            hint: 'Enter critical stock alert threshold',
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
@@ -776,7 +759,7 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
           ),
           SizedBox(height: context.h(6)),
           Text(
-            'Restock alert triggers when stock falls below this amount — no confusing PAR terminology',
+            'Restock alert triggers when stock falls below this amount.',
             style: AppTextStyles.bodySmall(context)
                 .copyWith(color: colors.textMuted),
           ),
@@ -797,8 +780,8 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
                     Expanded(
                       child: Text(
                         'Stock status preview',
-                        style: AppTextStyles.body(context).copyWith(color: colors.textMuted,
-                          letterSpacing: 0.5),
+                        style: AppTextStyles.body(context).copyWith(
+                            color: colors.textMuted, letterSpacing: 0.5),
                       ),
                     ),
                   ],

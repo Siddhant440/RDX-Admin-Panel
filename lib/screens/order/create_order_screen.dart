@@ -10,7 +10,6 @@ import '../../models/order_model.dart';
 import '../../models/menu_item_model.dart';
 import '../../providers/cart_provider.dart';
 import '../../providers/menu_provider.dart';
-import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/empty_state.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
@@ -156,11 +155,8 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
 
     if (cart.isEmpty) return;
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const CheckoutScreen()
-      )
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const CheckoutScreen()));
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -210,51 +206,36 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
 
     final maxTop = screenSize.height - panelHeight - horizontalMargin;
     top = top.clamp(
-      mediaQuery.padding.top + horizontalMargin,
-      maxTop > mediaQuery.padding.top
-          ? maxTop
-          : mediaQuery.padding.top + horizontalMargin
-    );
+        mediaQuery.padding.top + horizontalMargin,
+        maxTop > mediaQuery.padding.top
+            ? maxTop
+            : mediaQuery.padding.top + horizontalMargin);
 
     double left = buttonOffset.dx + buttonSize.width - panelWidth;
     left = left.clamp(
-      horizontalMargin,
-      screenSize.width - panelWidth - horizontalMargin
-    );
+        horizontalMargin, screenSize.width - panelWidth - horizontalMargin);
 
-    _categoryOverlay = OverlayEntry(
-      builder: (_) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final currentProvider = ref.watch(menuProvider);
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: _closeCategoryPicker,
-                    child: const SizedBox.expand()
-                  )
-                ),
-                Positioned(
-                  left: left,
-                  top: top,
-                  width: panelWidth,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: _categoryPickerPanel(
-                      AppColors.of(context),
-                      currentProvider,
-                      panelHeight: panelHeight
-                    )
-                  )
-                ),
-              ]
-            );
-          }
-        );
-      }
-    );
+    _categoryOverlay = OverlayEntry(builder: (_) {
+      return Consumer(builder: (context, ref, _) {
+        final currentProvider = ref.watch(menuProvider);
+        return Stack(children: [
+          Positioned.fill(
+              child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _closeCategoryPicker,
+                  child: const SizedBox.expand())),
+          Positioned(
+              left: left,
+              top: top,
+              width: panelWidth,
+              child: Material(
+                  color: Colors.transparent,
+                  child: _categoryPickerPanel(
+                      AppColors.of(context), currentProvider,
+                      panelHeight: panelHeight))),
+        ]);
+      });
+    });
 
     Overlay.of(context, rootOverlay: true).insert(_categoryOverlay!);
     setState(() => _categoryPickerOpen = true);
@@ -285,54 +266,32 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
     final isCompact = width < 900;
 
     return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        await _handleBack();
-      },
-      child: Scaffold(
-        backgroundColor: colors.background,
-        body: Column(
-          children: [
-            RdxHeader(
-              title: _isEditing ? 'Edit Order' : 'Create New Order',
-              showBackButton: true,
-              onBack: _handleBack
-            ),
-            Expanded(
-              child: menuState.isLoading
-                  ? const LoadingIndicator()
-                  : Padding(
-                      padding: isCompact
-                          ? EdgeInsets.fromLTRB(
-                              context.w(20),
-                              context.h(16),
-                              context.w(20),
-                              context.h(8)
-                            )
-                          : EdgeInsets.fromLTRB(
-                              context.w(20),
-                              context.h(16),
-                              context.w(20),
-                              context.h(24)
-                            ),
-                      child: isCompact
-                          ? _buildCompactLayout(
-                              context,
-                              menuState,
-                              colors
-                            )
-                          : _buildDesktopLayout(
-                              context,
-                              menuState,
-                              colors
-                            )
-                    )
-            ),
-          ]
-        )
-      )
-    );
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) async {
+          if (didPop) return;
+          await _handleBack();
+        },
+        child: Scaffold(
+            backgroundColor: colors.background,
+            body: Column(children: [
+              RdxHeader(
+                  title: _isEditing ? 'Edit Order' : 'Create New Order',
+                  showBackButton: true,
+                  onBack: _handleBack),
+              Expanded(
+                  child: menuState.isLoading
+                      ? const LoadingIndicator()
+                      : Padding(
+                          padding: isCompact
+                              ? EdgeInsets.fromLTRB(context.w(20),
+                                  context.h(16), context.w(20), context.h(8))
+                              : EdgeInsets.fromLTRB(context.w(20),
+                                  context.h(16), context.w(20), context.h(24)),
+                          child: isCompact
+                              ? _buildCompactLayout(context, menuState, colors)
+                              : _buildDesktopLayout(
+                                  context, menuState, colors))),
+            ])));
   }
 
   // ===========================================================================
@@ -340,44 +299,30 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
   // ===========================================================================
 
   Widget _buildDesktopLayout(
-    BuildContext context,
-    MenuProvider menuState,
-    AppColorScheme colors
-  ) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // ---------------------------------------------------------------------
-        // LEFT - MENU (same filters + grid as MenuScreen)
-        // ---------------------------------------------------------------------
-        Expanded(
+      BuildContext context, MenuProvider menuState, AppColorScheme colors) {
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // ---------------------------------------------------------------------
+      // LEFT - MENU (same filters + grid as MenuScreen)
+      // ---------------------------------------------------------------------
+      Expanded(
           child: Padding(
-            padding: EdgeInsets.only(
-              right: context.w(20)
-            ),
-            child: _buildMenuArea(context, menuState, colors)
-          )
-        ),
+              padding: EdgeInsets.only(right: context.w(20)),
+              child: _buildMenuArea(context, menuState, colors))),
 
-        // ---------------------------------------------------------------------
-        // DIVIDER
-        // ---------------------------------------------------------------------
-        VerticalDivider(
-          width: context.w(1),
-          thickness: context.h(1),
-          color: colors.border
-        ),
-        SizedBox(width: context.w(20)),
+      // ---------------------------------------------------------------------
+      // DIVIDER
+      // ---------------------------------------------------------------------
+      VerticalDivider(
+          width: context.w(1), thickness: context.h(1), color: colors.border),
+      SizedBox(width: context.w(20)),
 
-        // ---------------------------------------------------------------------
-        // RIGHT - ACTIVE ORDER / CART
-        // ---------------------------------------------------------------------
-        SizedBox(
+      // ---------------------------------------------------------------------
+      // RIGHT - ACTIVE ORDER / CART
+      // ---------------------------------------------------------------------
+      SizedBox(
           width: context.w(360).clamp(320.0, 400.0),
-          child: CartPanel(onProceed: _goToCheckout)
-        ),
-      ]
-    );
+          child: CartPanel(onProceed: _goToCheckout)),
+    ]);
   }
 
   // ===========================================================================
@@ -385,35 +330,20 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
   // ===========================================================================
 
   Widget _buildCompactLayout(
-    BuildContext context,
-    MenuProvider menuState,
-    AppColorScheme colors
-  ) {
+      BuildContext context, MenuProvider menuState, AppColorScheme colors) {
     final hasCartItems = ref.watch(cartProvider).isNotEmpty;
     final cartPanelHeight =
         (MediaQuery.sizeOf(context).height * 0.20).clamp(136.0, 164.0);
 
-    return Column(
-      children: [
-        Expanded(
-          child: _buildMenuArea(
-            context,
-            menuState,
-            colors
-          )
-        ),
-        if (hasCartItems) ...[
-          SizedBox(height: context.h(3)),
-          SizedBox(
+    return Column(children: [
+      Expanded(child: _buildMenuArea(context, menuState, colors)),
+      if (hasCartItems) ...[
+        SizedBox(height: context.h(3)),
+        SizedBox(
             height: cartPanelHeight,
-            child: CartPanel(
-              onProceed: _goToCheckout,
-              compactLayout: true
-            )
-          ),
-        ],
-      ]
-    );
+            child: CartPanel(onProceed: _goToCheckout, compactLayout: true)),
+      ],
+    ]);
   }
 
   // ===========================================================================
@@ -424,51 +354,66 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
   // ===========================================================================
 
   Widget _buildMenuArea(
-    BuildContext context,
-    MenuProvider menuState,
-    AppColorScheme colors
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── Filters row (identical to MenuScreen) ─────────────────
-        _buildFiltersRow(menuState, colors),
+      BuildContext context, MenuProvider menuState, AppColorScheme colors) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(context.h(14)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(context.h(8)),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.restaurant_menu_rounded,
+                size: context.h(18),
+                color: AppColors.primary,
+              ),
+              SizedBox(width: context.w(8)),
+              Text(
+                'Pick Items',
+                style: AppTextStyles.bodyLargeSemi(context)
+                    .copyWith(color: colors.textPrimary),
+              ),
+            ],
+          ),
+          SizedBox(height: context.h(14)),
+          _buildFiltersRow(menuState, colors),
+          SizedBox(height: context.h(16)),
+          Expanded(
+            child: menuState.filteredItems.isEmpty
+                ? const EmptyState(message: 'No menu items found')
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = Responsive.gridColumns(context);
+                      final spacing = context.w(16);
+                      final cardWidth =
+                          (constraints.maxWidth - ((columns - 1) * spacing)) /
+                              columns;
 
-        SizedBox(height: context.h(16)),
-
-        // ── MENU GRID ─────────────────────────────────────────────
-        Expanded(
-          child: menuState.filteredItems.isEmpty
-              ? const EmptyState(
-                  message: 'No menu items found'
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    // Same grid formula as MenuScreen / CouponsScreen.
-                    final columns = Responsive.gridColumns(context);
-                    final spacing = context.w(16);
-                    final cardWidth =
-                        (constraints.maxWidth - ((columns - 1) * spacing)) /
-                            columns;
-
-                    return SingleChildScrollView(
-                      padding: EdgeInsets.only(bottom: context.h(24)),
-                      child: Wrap(
-                        spacing: spacing,
-                        runSpacing: spacing,
-                        children: [
-                          for (final item in menuState.filteredItems)
-                            SizedBox(
-                              width: cardWidth,
-                              child: LiveOrderMenuCard(item: item)
-                            ),
-                        ]
-                      )
-                    );
-                  }
-                )
-        ),
-      ]
+                      return SingleChildScrollView(
+                        padding: EdgeInsets.only(bottom: context.h(24)),
+                        child: Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: [
+                            for (final item in menuState.filteredItems)
+                              SizedBox(
+                                width: cardWidth,
+                                child: LiveOrderMenuCard(item: item),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -479,20 +424,18 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
   Widget _buildFiltersRow(MenuProvider provider, AppColorScheme colors) {
     final searchHeight = RdxSearchBar.standardHeight(context);
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
+    return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      Expanded(
           child: RdxSearchBar(
-            height: searchHeight,
-            hintText: 'Search menu items',
-            onChanged: (value) => ref.read(menuProvider).setSearchQuery(value)
-          )
-        ),
-        SizedBox(width: context.w(10)),
-        _filterButton(colors, provider),
-      ]
-    );
+              height: searchHeight,
+              hintText: 'Search menu items',
+              submitOnSearch: true,
+              onSubmitted: (value) =>
+                  ref.read(menuProvider).setSearchQuery(value),
+              onClear: () => ref.read(menuProvider).setSearchQuery(''))),
+      SizedBox(width: context.w(10)),
+      _filterButton(colors, provider),
+    ]);
   }
 
   Widget _filterButton(AppColorScheme colors, MenuProvider provider) {
@@ -504,10 +447,10 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
     double maxTextWidth = 0;
     for (final label in labels) {
       final tp = TextPainter(
-        text: TextSpan(text: label, style: textStyle),
-        textDirection: TextDirection.ltr,
-        maxLines: 1
-      )..layout();
+          text: TextSpan(text: label, style: textStyle),
+          textDirection: TextDirection.ltr,
+          maxLines: 1)
+        ..layout();
       if (tp.width > maxTextWidth) maxTextWidth = tp.width;
     }
 
@@ -521,55 +464,41 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
         context.h(20); // chevron
 
     return InkWell(
-      key: _categoryButtonKey,
-      onTap: () => _openCategoryPicker(provider),
-      borderRadius: BorderRadius.circular(context.h(8)),
-      child: Container(
-        width: fixedWidth.clamp(context.w(140), context.w(260)),
-        height: RdxSearchBar.standardHeight(context),
-        padding: EdgeInsets.symmetric(horizontal: context.w(16)),
-        decoration: BoxDecoration(
-          color: _categoryPickerOpen || isActive
-              ? AppColors.primary.withValues(alpha: 0.08)
-              : colors.surface,
-          borderRadius: BorderRadius.circular(context.h(8)),
-          border: Border.all(
-            color: _categoryPickerOpen || isActive
-                ? AppColors.primary
-                : colors.border
-          )
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.max,
-          children: [
-            Icon(
-              Icons.tune,
-              size: context.h(19),
-              color: AppColors.primary
-            ),
-            SizedBox(width: context.w(8)),
-            Expanded(
-              child: Text(
-                provider.selectedCategory,
-                style: AppTextStyles.bodySemi(context).copyWith(
-                  color: isActive ? AppColors.primary : colors.textSecondary
-                ),
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1
-              )
-            ),
-            SizedBox(width: context.w(4)),
-            Icon(
-              _categoryPickerOpen
-                  ? Icons.keyboard_arrow_up
-                  : Icons.keyboard_arrow_down,
-              size: context.h(20),
-              color: colors.textMuted
-            ),
-          ]
-        )
-      )
-    );
+        key: _categoryButtonKey,
+        onTap: () => _openCategoryPicker(provider),
+        borderRadius: BorderRadius.circular(context.h(8)),
+        child: Container(
+            width: fixedWidth.clamp(context.w(140), context.w(260)),
+            height: RdxSearchBar.standardHeight(context),
+            padding: EdgeInsets.symmetric(horizontal: context.w(16)),
+            decoration: BoxDecoration(
+                color: _categoryPickerOpen || isActive
+                    ? AppColors.primary.withValues(alpha: 0.08)
+                    : colors.surface,
+                borderRadius: BorderRadius.circular(context.h(8)),
+                border: Border.all(
+                    color: _categoryPickerOpen || isActive
+                        ? AppColors.primary
+                        : colors.border)),
+            child: Row(mainAxisSize: MainAxisSize.max, children: [
+              Icon(Icons.tune, size: context.h(19), color: AppColors.primary),
+              SizedBox(width: context.w(8)),
+              Expanded(
+                  child: Text(provider.selectedCategory,
+                      style: AppTextStyles.bodySemi(context).copyWith(
+                          color: isActive
+                              ? AppColors.primary
+                              : colors.textSecondary),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1)),
+              SizedBox(width: context.w(4)),
+              Icon(
+                  _categoryPickerOpen
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: context.h(20),
+                  color: colors.textMuted),
+            ])));
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -585,68 +514,47 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
     final labels = ['All', ...provider.categoryList.map((c) => c.name)];
 
     return Container(
-      height: panelHeight,
-      padding: EdgeInsets.fromLTRB(
-        context.w(14),
-        context.h(13),
-        context.w(14),
-        context.h(12)
-      ),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(10)),
-        border: Border.all(color: colors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.1),
-            blurRadius: context.h(18),
-            offset: Offset(0, context.h(7))
-          ),
-        ]
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Filter by category',
-            style: AppTextStyles.bodyLargeSemi(context)
-                .copyWith(color: colors.textPrimary)
-          ),
+        height: panelHeight,
+        padding: EdgeInsets.fromLTRB(
+            context.w(14), context.h(13), context.w(14), context.h(12)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(10)),
+            border: Border.all(color: colors.border),
+            boxShadow: [
+              BoxShadow(
+                  color: AppColors.black.withValues(alpha: 0.1),
+                  blurRadius: context.h(18),
+                  offset: Offset(0, context.h(7))),
+            ]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Filter by category',
+              style: AppTextStyles.bodyLargeSemi(context)
+                  .copyWith(color: colors.textPrimary)),
           SizedBox(height: context.h(4)),
-          Text(
-            'Tap a chip to filter the menu items.',
-            style: AppTextStyles.caption(context)
-                .copyWith(color: colors.textSecondary)
-          ),
+          Text('Tap a chip to filter the menu items.',
+              style: AppTextStyles.caption(context)
+                  .copyWith(color: colors.textSecondary)),
           SizedBox(height: context.h(12)),
           Expanded(
-            child: labels.isEmpty
-                ? Center(
-                    child: Text(
-                      'No categories yet.',
-                      style: AppTextStyles.body(context)
-                          .copyWith(color: colors.textMuted)
-                    )
-                  )
-                : SingleChildScrollView(
-                    child: Wrap(
-                      spacing: context.w(8),
-                      runSpacing: context.h(8),
-                      children: [
-                        for (final label in labels)
-                          _FilterChip(
-                            label: label,
-                            selected: provider.selectedCategory == label,
-                            colors: colors,
-                            onTap: () => _selectCategory(provider, label)
-                          ),
-                      ]
-                    )
-                  )
-          ),
-        ]
-      )
-    );
+              child: labels.isEmpty
+                  ? Center(
+                      child: Text('No categories yet.',
+                          style: AppTextStyles.body(context)
+                              .copyWith(color: colors.textMuted)))
+                  : SingleChildScrollView(
+                      child: Wrap(
+                          spacing: context.w(8),
+                          runSpacing: context.h(8),
+                          children: [
+                          for (final label in labels)
+                            _FilterChip(
+                                label: label,
+                                selected: provider.selectedCategory == label,
+                                colors: colors,
+                                onTap: () => _selectCategory(provider, label)),
+                        ]))),
+        ]));
   }
 }
 
@@ -668,29 +576,22 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(context.h(20)),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: EdgeInsets.symmetric(
-          horizontal: context.w(14),
-          vertical: context.h(8)
-        ),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : colors.surface,
-          borderRadius: BorderRadius.circular(context.h(20)),
-          border: Border.all(
-            color: selected ? AppColors.primary : colors.border
-          )
-        ),
-        child: Text(
-          label,
-          style: selected
-              ? AppTextStyles.bodySemi(context).copyWith(color: AppColors.white)
-              : AppTextStyles.bodySemi(context)
-                  .copyWith(color: colors.textSecondary)
-        )
-      )
-    );
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(context.h(20)),
+        child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: EdgeInsets.symmetric(
+                horizontal: context.w(14), vertical: context.h(8)),
+            decoration: BoxDecoration(
+                color: selected ? AppColors.primary : colors.surface,
+                borderRadius: BorderRadius.circular(context.h(20)),
+                border: Border.all(
+                    color: selected ? AppColors.primary : colors.border)),
+            child: Text(label,
+                style: selected
+                    ? AppTextStyles.bodySemi(context)
+                        .copyWith(color: AppColors.white)
+                    : AppTextStyles.bodySemi(context)
+                        .copyWith(color: colors.textSecondary))));
   }
 }

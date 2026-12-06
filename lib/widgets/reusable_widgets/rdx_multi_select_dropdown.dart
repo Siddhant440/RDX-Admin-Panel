@@ -350,35 +350,24 @@ class _MultiDropdownMenuPanel<T> extends StatefulWidget {
 class _MultiDropdownMenuPanelState<T>
     extends State<_MultiDropdownMenuPanel<T>> {
   late List<T> _filtered;
+  String _appliedQuery = '';
 
   @override
   void initState() {
     super.initState();
     _filtered = List<T>.from(widget.items);
-    if (widget.searchable) {
-      widget.searchController.addListener(_onSearchChanged);
-    }
   }
 
   @override
   void didUpdateWidget(covariant _MultiDropdownMenuPanel<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.items != widget.items) {
-      _applyFilter(widget.searchController.text);
+      _applyFilter(_appliedQuery);
     }
   }
-
-  @override
-  void dispose() {
-    if (widget.searchable) {
-      widget.searchController.removeListener(_onSearchChanged);
-    }
-    super.dispose();
-  }
-
-  void _onSearchChanged() => _applyFilter(widget.searchController.text);
 
   void _applyFilter(String query) {
+    _appliedQuery = query;
     final q = query.trim().toLowerCase();
     setState(() {
       if (q.isEmpty) {
@@ -435,6 +424,9 @@ class _MultiDropdownMenuPanelState<T>
                 hintText: widget.searchHint,
                 height: RdxSearchBar.standardHeight(context),
                 maxLength: 20,
+                submitOnSearch: true,
+                onSubmitted: _applyFilter,
+                onClear: () => _applyFilter(''),
               ),
             ),
             Divider(

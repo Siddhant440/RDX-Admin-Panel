@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/inventory_item_model.dart';
+import 'admin_success_notification_service.dart';
 
 class InventoryService {
   InventoryService({FirebaseFunctions? functions, FirebaseFirestore? firestore})
@@ -115,10 +116,13 @@ class InventoryService {
       'quantity': quantity,
       'purchase_cost': purchaseCost,
     });
+    AdminSuccessNotificationService.show('Inventory stock added successfully.');
   }
 
   Future<void> useStock(String id, double quantity) async {
     await _mutate('useStock', {'id': id, 'quantity': quantity});
+    AdminSuccessNotificationService.show(
+        'Inventory stock updated successfully.');
   }
 
   Future<String> saveItem(InventoryItemModel item) async {
@@ -141,11 +145,18 @@ class InventoryService {
     if (id == null || id.isEmpty) {
       throw StateError('Inventory Cloud Function did not return an item ID.');
     }
+    AdminSuccessNotificationService.show(
+      item.id.trim().isEmpty
+          ? 'Inventory material created successfully.'
+          : 'Inventory item updated successfully.',
+    );
     return id;
   }
 
   Future<void> deleteItem(String id) async {
     await _mutate('deleteItem', {'id': id});
+    AdminSuccessNotificationService.show(
+        'Inventory item deleted successfully.');
   }
 
   Future<Map<String, dynamic>> _mutate(

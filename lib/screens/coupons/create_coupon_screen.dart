@@ -363,16 +363,11 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       if (success) {
         Navigator.of(context).pop(true);
       } else {
-        await _showNotice(
-          isEdit ? 'Failed to update coupon.' : 'Failed to create coupon.',
-        );
+        return;
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => isLoading = false);
-      await _showNotice(
-        isEdit ? 'Failed to update coupon.' : 'Failed to create coupon.',
-      );
     }
   }
 

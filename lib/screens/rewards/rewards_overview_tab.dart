@@ -28,11 +28,6 @@ class RewardsOverviewTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                provider.errorMessage ?? 'Reward analytics are unavailable.',
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: context.h(12)),
               OutlinedButton(onPressed: onRefresh, child: const Text('Retry')),
             ],
           ),
@@ -75,7 +70,7 @@ class RewardsOverviewTab extends StatelessWidget {
                 ),
                 SizedBox(height: context.h(8)),
                 Text(
-                  '1. Open Earning rules → set price bands (e.g. ₹0–499 → 1–4 pts, ₹500+ → 5–9 pts). Use fixed or random range.\n'
+                  '1. Open Reward rules → set price bands (e.g. ₹0–499 → 1–4 pts, ₹500+ → 5–9 pts). Use fixed or random range.\n'
                   '2. Open Referral → set points for the sharer and the new customer.\n'
                   '3. 1 point always equals ₹1 at checkout — nothing to configure for that.\n'
                   '4. Customers earn points only on app orders that are paid and delivered. Activity shows every earn, redeem, and referral bonus.',
@@ -137,20 +132,13 @@ class RewardsOverviewTab extends StatelessWidget {
           SizedBox(height: context.h(12)),
           if (provider.transactions.isEmpty)
             const EmptyState(
-              message: 'Activity will appear after the first earn or redemption.',
+              message:
+                  'Activity will appear after the first earn or redemption.',
             )
           else
             _RecentTransactions(
               items: provider.transactions.take(8).toList(),
             ),
-          if (provider.errorMessage != null) ...[
-            SizedBox(height: context.h(10)),
-            Text(
-              provider.errorMessage!,
-              style: AppTextStyles.caption(context)
-                  .copyWith(color: AppColors.danger),
-            ),
-          ],
         ],
       ),
     );
@@ -260,17 +248,19 @@ class _RecentTransactions extends StatelessWidget {
         height: context.h(280),
         child: RdxTable(
           columns: [
-            RdxTableColumn(title: 'User', minWidth: context.w(140)),
-            RdxTableColumn(title: 'Type', minWidth: context.w(110)),
-            RdxTableColumn(title: 'Points', minWidth: context.w(90)),
-            RdxTableColumn(title: 'When', minWidth: context.w(140)),
+            RdxTableColumn(title: 'User', minWidth: 140),
+            RdxTableColumn(title: 'Type', minWidth: 110),
+            RdxTableColumn(title: 'Points', minWidth: 90),
+            RdxTableColumn(title: 'When', minWidth: 140),
           ],
           rows: [
             for (final item in items)
               [
-                _cell(context, item.userId.length > 14
-                    ? '${item.userId.substring(0, 8)}…'
-                    : item.userId),
+                _cell(
+                    context,
+                    item.userId.length > 14
+                        ? '${item.userId.substring(0, 8)}…'
+                        : item.userId),
                 _cell(context, _typeName(item.type)),
                 _cell(
                   context,

@@ -445,15 +445,12 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
     final hasVisibleResults =
         filteredCoupons.isNotEmpty || filteredOffers.isNotEmpty;
-    final loadErrors = [
-      if (_typeFilter != PromotionTypeFilter.offers &&
-          couponState.errorMessage != null)
-        couponState.errorMessage!,
-      if (_typeFilter != PromotionTypeFilter.coupons &&
-          offerState.errorMessage != null)
-        offerState.errorMessage!,
-    ].join('\n');
-    final hasCreateTiles = _query.trim().isEmpty && loadErrors.isEmpty;
+    final hasLoadError =
+        (_typeFilter != PromotionTypeFilter.offers &&
+                couponState.errorMessage != null) ||
+            (_typeFilter != PromotionTypeFilter.coupons &&
+                offerState.errorMessage != null);
+    final hasCreateTiles = _query.trim().isEmpty && !hasLoadError;
     final emptyMessage = switch (_typeFilter) {
       PromotionTypeFilter.coupons => 'No coupons found',
       PromotionTypeFilter.offers => 'No offers found',
@@ -465,19 +462,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     final Widget listBody;
     if (couponState.isLoading || offerState.isLoading) {
       listBody = const LoadingIndicator();
-    } else if (!hasVisibleResults && loadErrors.isNotEmpty) {
+    } else if (!hasVisibleResults && hasLoadError) {
       listBody = Center(
         child: Padding(
           padding: EdgeInsets.all(context.w(24)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                loadErrors,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.body(context),
-              ),
-              SizedBox(height: context.h(12)),
               RdxActionButton(
                 label: 'Retry',
                 onPressed: _retryFailedLoads,
@@ -488,7 +479,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
         ),
       );
     } else if (!hasVisibleResults &&
-        (_query.trim().isNotEmpty || loadErrors.isNotEmpty)) {
+        (_query.trim().isNotEmpty || hasLoadError)) {
       listBody = EmptyState(
         message: emptyMessage,
         icon: Icons.local_offer_outlined,
@@ -497,12 +488,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
       listBody = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (loadErrors.isNotEmpty) ...[
-            Text(
-              loadErrors,
-              style: AppTextStyles.body(context)
-                  .copyWith(color: colors.textSecondary),
-            ),
+          if (hasLoadError) ...[
             Align(
               alignment: Alignment.centerLeft,
               child: RdxActionButton(
@@ -663,7 +649,10 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                         height: RdxSearchBar.standardHeight(context),
                         hintText: 'Search coupons & offers',
                         controller: _searchController,
-                        onChanged: (v) => setState(() => _query = v),
+                        submitOnSearch: true,
+                        onSubmitted: (value) =>
+                            setState(() => _query = value.trim()),
+                        onClear: () => setState(() => _query = ''),
                       ),
                     ),
                     SizedBox(width: context.w(12)),

@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/user_role.dart';
+import 'admin_success_notification_service.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -93,6 +94,9 @@ class AuthService {
     try {
       await _auth.sendPasswordResetEmail(email: email.trim());
       _log('Firebase password reset email request completed.');
+      AdminSuccessNotificationService.show(
+        'Password reset email sent successfully.',
+      );
     } on FirebaseAuthException catch (error) {
       _log('Firebase password reset failed (code: ${error.code}).');
       rethrow;

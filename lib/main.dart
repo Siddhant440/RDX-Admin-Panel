@@ -8,8 +8,9 @@ import 'package:rdx_admin/screens/main/main_screen.dart';
 import 'firebase_options.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
+import 'core/utils/responsive_size.dart';
 import 'providers/auth_provider.dart';
-import 'widgets/reusable_widgets/loading_indicator.dart';
+import 'widgets/dialogs/admin_success_notification_overlay.dart';
 
 /// Lets the app navigate from outside a widget's BuildContext (e.g. on logout).
 final GlobalKey<NavigatorState> adminAppNavigatorKey =
@@ -67,7 +68,10 @@ class _FirebaseBootstrapState extends State<FirebaseBootstrap> {
       future: _initialization,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const RdxLoadingScreen();
+          return const MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: RdxLoadingScreen(),
+          );
         }
 
         if (snapshot.hasError) {
@@ -136,11 +140,7 @@ class RdxAdminApp extends ConsumerWidget {
       home = const KeyedSubtree(key: ValueKey('main'), child: MainScreen());
     } else if (auth.isResolvingAccess && !auth.isLoading) {
       // Existing session being verified (e.g. page reload).
-      home = const Scaffold(
-        key: ValueKey('resolving'),
-        backgroundColor: RdxLoadingScreen.backgroundColor,
-        body: LoadingIndicator(),
-      );
+      home = const RdxLoadingScreen(key: ValueKey('resolving'));
     } else {
       home = const KeyedSubtree(key: ValueKey('login'), child: LoginScreen());
     }
@@ -150,6 +150,18 @@ class RdxAdminApp extends ConsumerWidget {
       navigatorKey: adminAppNavigatorKey,
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
+      builder: (context, child) {
+        final bottomInset = Responsive.useBottomNav(context)
+            ? Responsive.bottomNavHeight(context) + context.h(16)
+            : context.h(24);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (child != null) child,
+            AdminSuccessNotificationOverlay(bottomInset: bottomInset),
+          ],
+        );
+      },
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
         child: home,
@@ -186,24 +198,6 @@ class FirebaseInitializationError extends StatelessWidget {
                   size: 42,
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  'Unable to initialize the application',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Please check your connection and try again.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
-                ),
                 const SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: onRetry,

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/coupon_model.dart';
 import '../models/offer_model.dart';
+import 'admin_success_notification_service.dart';
 
 class OfferService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -20,6 +21,7 @@ class OfferService {
     final data = offer.toJson();
     data['created_at'] = FieldValue.serverTimestamp();
     await _col.doc(docId).set(data);
+    AdminSuccessNotificationService.show('Offer created successfully.');
   }
 
   Future<void> updateOffer(OfferModel offer) async {
@@ -33,6 +35,7 @@ class OfferService {
         ? FieldValue.delete()
         : Timestamp.fromDate(offer.endDate!);
     await _col.doc(docId).set(data, SetOptions(merge: true));
+    AdminSuccessNotificationService.show('Offer updated successfully.');
   }
 
   Future<void> setActive(OfferModel offer, bool isActive) async {
@@ -46,11 +49,13 @@ class OfferService {
       'status': status.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Offer status updated successfully.');
   }
 
   Future<void> deleteOffer(String id) async {
     if (id.trim().isEmpty) return;
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show('Offer deleted successfully.');
   }
 
   static int _compareStartDates(DateTime? a, DateTime? b) {

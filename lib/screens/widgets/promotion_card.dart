@@ -313,10 +313,11 @@ class PromotionCard extends StatelessWidget {
                           _discountLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.h3(context).copyWith(color: isExpired
-                                ? colors.textMuted
-                                : AppColors.primary,
-                            letterSpacing: -0.3),
+                          style: AppTextStyles.h3(context).copyWith(
+                              color: isExpired
+                                  ? colors.textMuted
+                                  : AppColors.primary,
+                              letterSpacing: -0.3),
                         ),
                         SizedBox(height: context.h(4)),
 
@@ -329,9 +330,11 @@ class PromotionCard extends StatelessWidget {
                                 title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.bodyLargeSemi(context).copyWith(color: isExpired
-                                      ? colors.textMuted
-                                      : colors.textPrimary),
+                                style: AppTextStyles.bodyLargeSemi(context)
+                                    .copyWith(
+                                        color: isExpired
+                                            ? colors.textMuted
+                                            : colors.textPrimary),
                               ),
                             ),
                             if (isCoupon && code != null) ...[
@@ -352,8 +355,8 @@ class PromotionCard extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   // Match menu card secondary text (ingredients / meta)
-                                  style: AppTextStyles.bodySmall(context)
-                                      .copyWith(
+                                  style:
+                                      AppTextStyles.bodySmall(context).copyWith(
                                     color: colors.textMuted,
                                   ),
                                 ),
@@ -395,8 +398,8 @@ class PromotionCard extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 // Match menu card secondary text
-                                style: AppTextStyles.bodySmall(context)
-                                    .copyWith(
+                                style:
+                                    AppTextStyles.bodySmall(context).copyWith(
                                   color: colors.textMuted,
                                 ),
                               ),
@@ -500,15 +503,6 @@ class PromotionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(context.h(7)),
         onTap: () async {
           await Clipboard.setData(ClipboardData(text: codeValue));
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Code "$codeValue" copied'),
-                duration: const Duration(seconds: 1),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
         },
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -527,7 +521,8 @@ class PromotionCard extends StatelessWidget {
               Text(
                 'Copy',
                 // Match menu card meta text
-                style: AppTextStyles.bodySmallSemi(context).copyWith(color: colors.textSecondary),
+                style: AppTextStyles.bodySmallSemi(context)
+                    .copyWith(color: colors.textSecondary),
               ),
             ],
           ),
@@ -553,7 +548,8 @@ class PromotionCard extends StatelessWidget {
       child: Text(
         label,
         // Match menu card detail chips (caption)
-        style: AppTextStyles.caption(context).copyWith(color: colors.textSecondary),
+        style: AppTextStyles.caption(context)
+            .copyWith(color: colors.textSecondary),
       ),
     );
   }

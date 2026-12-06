@@ -12,7 +12,9 @@ const {
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
   createFcmMessage,
+  customerNotificationTarget,
   isMenuItemVisible,
+  isNotificationDue,
   isPromotionActive,
   isLivePosPromotion,
 } = require("./notificationPolicy");
@@ -46,6 +48,29 @@ test("FCM message targets the customer topic with string data values", () => {
   assert.deepEqual(message.data, {
     notification_id: "notification-1",
     category: "offer",
+  });
+});
+
+test("private FCM messages target device tokens instead of a topic", () => {
+  const message = createFcmMessage({
+    notificationId: "private-1",
+    title: "Order update",
+    message: "Your order is ready.",
+    category: "order",
+    tokens: ["token-user-1", "token-user-2"],
+  });
+
+  assert.deepEqual(message.tokens, ["token-user-1", "token-user-2"]);
+  assert.equal("topic" in message, false);
+});
+
+test("customer notification targets use the owner UID when available", () => {
+  assert.deepEqual(customerNotificationTarget(" user-1 "), {
+    audience: "user",
+    userId: "user-1",
+  });
+  assert.deepEqual(customerNotificationTarget(""), {
+    audience: "allApp",
   });
 });
 
@@ -103,6 +128,33 @@ test("Live POS promotions are not customer-app promotions", () => {
   assert.equal(isLivePosPromotion({ promotion_channel: "live_pos" }), true);
   assert.equal(isLivePosPromotion({ audience: "app" }), false);
   assert.equal(isLivePosPromotion({}), false);
+});
+
+test("future scheduled notifications are not eligible for delivery", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  assert.equal(
+    isNotificationDue({
+      scheduled: true,
+      scheduled_at: new Date("2026-12-06T13:00:00Z"),
+    }, now),
+    false
+  );
+  assert.equal(
+    isNotificationDue({
+      scheduled: false,
+      scheduled_at: new Date("2026-12-06T13:00:00Z"),
+    }, now),
+    false
+  );
+  assert.equal(
+    isNotificationDue({
+      scheduled: true,
+      scheduled_at: new Date("2026-12-06T11:59:00Z"),
+    }, now),
+    true
+  );
+  assert.equal(isNotificationDue({ scheduled: true }, now), false);
+  assert.equal(isNotificationDue({ scheduled: false }, now), true);
 });
 
 test("admin order notification has a stable ID and correct order details", () => {

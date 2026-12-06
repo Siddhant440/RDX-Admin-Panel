@@ -394,16 +394,11 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
           Navigator.of(context).pop(true);
         }
       } else {
-        await _showNotice(
-          isEdit ? 'Failed to update offer.' : 'Failed to create offer.',
-        );
+        return;
       }
     } catch (_) {
       if (!mounted) return;
       setState(() => isLoading = false);
-      await _showNotice(
-        isEdit ? 'Failed to update offer.' : 'Failed to create offer.',
-      );
     }
   }
 

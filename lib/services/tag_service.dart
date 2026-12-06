@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../models/tag_model.dart';
+import 'admin_success_notification_service.dart';
 
 /// Handles reading and writing custom tags to Firestore.
 ///
@@ -58,6 +58,7 @@ class TagService {
       'updated_at': FieldValue.serverTimestamp(),
     });
 
+    AdminSuccessNotificationService.show('Tag created successfully.');
     return TagModel(id: slug, name: trimmedName);
   }
 
@@ -70,6 +71,7 @@ class TagService {
       'name': tag.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Tag updated successfully.');
   }
 
   Future<void> deleteTag(String id) async {
@@ -78,6 +80,7 @@ class TagService {
     }
 
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show('Tag deleted successfully.');
   }
 
   String _slugify(String value) {

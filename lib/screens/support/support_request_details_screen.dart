@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
-import 'package:rdx_admin/widgets/reusable_widgets/empty_state.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 
@@ -44,13 +43,10 @@ class SupportRequestDetailsScreen extends ConsumerWidget {
           Expanded(
             child: request.when(
               loading: () => const LoadingIndicator(),
-              error: (error, _) => EmptyState(
-                message: 'Failed to load support request.\n$error',
-              ),
+              error: (_, __) => const SizedBox.shrink(),
               data: (data) {
                 if (data == null) {
-                  return const EmptyState(
-                      message: 'Support request not found.');
+                  return const SizedBox.shrink();
                 }
                 return _SupportRequestBody(
                   requestId: requestId,

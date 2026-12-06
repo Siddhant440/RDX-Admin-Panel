@@ -157,35 +157,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 pagePad.right,
                                 0,
                               ),
-                              child: Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: context.w(12),
-                                  vertical: context.h(8),
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.warning.withValues(alpha: 0.1),
-                                  borderRadius:
-                                      BorderRadius.circular(context.h(8)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.cloud_off_outlined,
-                                      size: context.h(18),
-                                      color: colors.warning,
-                                    ),
-                                    SizedBox(width: context.w(8)),
-                                    Expanded(
-                                      child: Text(
-                                        provider.errorMessage!,
-                                        style: AppTextStyles.body(context),
-                                      ),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => _retryLoad(provider),
-                                      child: const Text('Retry'),
-                                    ),
-                                  ],
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () => _retryLoad(provider),
+                                  child: const Text('Retry'),
                                 ),
                               ),
                             ),
@@ -252,6 +228,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 title: 'Needs attention',
                                 icon: Icons.priority_high_rounded,
                                 subtitle: 'Stock, payment and coupon issues',
+                                count: provider.stats!.attentionItems.isEmpty
+                                    ? null
+                                    : provider.stats!.attentionItems.length,
                                 children: [
                                   DashboardAttentionPanel(
                                     items: provider.stats!.attentionItems,
@@ -314,11 +293,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            provider.errorMessage!,
-            style: AppTextStyles.body(context),
-          ),
-          SizedBox(height: context.h(12)),
           TextButton(
             onPressed: () => _retryLoad(provider),
             child: const Text('Retry'),

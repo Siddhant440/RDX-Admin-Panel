@@ -24,6 +24,9 @@ class NotificationScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationScreenState extends ConsumerState<NotificationScreen> {
+  // Keep the scheduling UI disabled until scheduled delivery is reliable.
+  static const _schedulingEnabled = false;
+
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _messageController = TextEditingController();
   bool _initialHistoryLoadComplete = false;
@@ -145,16 +148,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
               ),
             ],
           ),
-          if (provider.activityErrorMessage != null)
-            Padding(
-              padding: EdgeInsets.only(top: context.h(10)),
-              child: Text(
-                provider.activityErrorMessage!,
-                style:
-                    AppTextStyles.body(context).copyWith(color: colors.danger),
-              ),
-            )
-          else if (provider.isActivityLoading && provider.activity.isEmpty)
+          if (provider.isActivityLoading && provider.activity.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 10),
               child: LoadingIndicator(size: 20),
@@ -405,20 +399,21 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                   style: AppTextStyles.bodyLargeSemi(context),
                 ),
               ),
-              TextButton(
-                key: const ValueKey('notification-queue-button'),
-                onPressed: _openQueue,
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  textStyle: AppTextStyles.bodySemi(context),
-                  padding: EdgeInsets.symmetric(horizontal: context.w(8)),
-                  minimumSize: Size(0, context.h(36)),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              if (_schedulingEnabled)
+                TextButton(
+                  key: const ValueKey('notification-queue-button'),
+                  onPressed: _openQueue,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    textStyle: AppTextStyles.bodySemi(context),
+                    padding: EdgeInsets.symmetric(horizontal: context.w(8)),
+                    minimumSize: Size(0, context.h(36)),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    'Queue (${provider.queuedScheduledBroadcasts.length})',
+                  ),
                 ),
-                child: Text(
-                  'Queue (${provider.queuedScheduledBroadcasts.length})',
-                ),
-              ),
             ],
           ),
           SizedBox(height: context.h(23)),
@@ -440,10 +435,6 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
           ),
           SizedBox(height: context.h(21)),
           _buildActionButtons(provider, colors, vertical: false),
-          if (provider.errorMessage != null) ...[
-            SizedBox(height: context.h(14)),
-            _buildError(provider.errorMessage!, colors),
-          ],
         ],
       ),
     );
@@ -483,8 +474,10 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        scheduleButton,
-        SizedBox(width: context.w(12)),
+        if (_schedulingEnabled) ...[
+          scheduleButton,
+          SizedBox(width: context.w(12)),
+        ],
         sendButton,
       ],
     );
@@ -702,20 +695,6 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                                           Navigator.pop(dialogContext);
                                           _titleController.clear();
                                           _messageController.clear();
-                                          ScaffoldMessenger.of(screenContext)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Notification scheduled successfully.',
-                                                style: AppTextStyles.body(
-                                                        screenContext)
-                                                    .copyWith(
-                                                        color: AppColors.white),
-                                              ),
-                                              behavior:
-                                                  SnackBarBehavior.floating,
-                                            ),
-                                          );
                                         }
                                       },
                                 isPrimary: true,
@@ -871,35 +850,6 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
   // ============================================================
   // ERROR
   // ============================================================
-  Widget _buildError(String message, AppColorScheme colors) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: context.w(12),
-        vertical: context.h(10),
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.danger.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(context.h(8)),
-        border: Border.all(color: AppColors.danger.withOpacity(0.2)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline,
-              size: context.h(16), color: AppColors.danger),
-          SizedBox(width: context.w(8)),
-          Expanded(
-            child: Text(
-              message,
-              style:
-                  AppTextStyles.body(context).copyWith(color: AppColors.danger),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ============================================================
   // SEND NOW
   // ============================================================
@@ -911,15 +861,6 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     if (!mounted || !success) return;
     _titleController.clear();
     _messageController.clear();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Notification sent successfully.',
-          style: AppTextStyles.body(context).copyWith(color: AppColors.white),
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 
   // ============================================================

@@ -128,16 +128,11 @@ class _AddUserScreenState extends ConsumerState<AddUserScreen> {
         );
       }
       if (!mounted) return;
-      if (isEdit) {
-        await _showNotice('User details saved.');
-      } else {
+      if (!isEdit) {
         Navigator.of(context).pop();
       }
     } catch (e) {
-      if (!mounted) return;
-      await _showNotice(
-        isEdit ? 'Failed to update user details.' : 'Failed to create user. $e'
-      );
+      debugPrint('Failed to save user: $e');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -172,8 +167,7 @@ class _AddUserScreenState extends ConsumerState<AddUserScreen> {
       if (!mounted) return;
       Navigator.of(context).pop();
     } catch (error) {
-      if (!mounted) return;
-      await _showNotice('Unable to disable this user. $error');
+      debugPrint('Unable to disable user: $error');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

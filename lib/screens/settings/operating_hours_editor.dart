@@ -66,33 +66,21 @@ class _OperatingHoursEditorState extends ConsumerState<OperatingHoursEditor> {
 
   Future<void> _save() {
     final weekdays = OperatingHours(
-      open: _weekdaysOpen,
-      close: _weekdaysClose,
-      isOpen: _weekdaysEnabled
-    );
+        open: _weekdaysOpen, close: _weekdaysClose, isOpen: _weekdaysEnabled);
     final weekends = OperatingHours(
-      open: _weekendsOpen,
-      close: _weekendsClose,
-      isOpen: _weekendsEnabled
-    );
+        open: _weekendsOpen, close: _weekendsClose, isOpen: _weekendsEnabled);
 
     final save = _saveQueue.then((_) async {
       if (!mounted) return;
       setState(() => _saving = true);
-      final ok = await ref.read(settingsProvider).saveOperatingHours(
-            weekdaysHours: weekdays,
-            weekendsHours: weekends
-          );
+      final ok = await ref
+          .read(settingsProvider)
+          .saveOperatingHours(weekdaysHours: weekdays, weekendsHours: weekends);
       if (!mounted) return;
       setState(() => _saving = false);
       _log(ok
           ? 'Operating-hours save completed.'
           : 'Operating-hours save failed.');
-      if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to save operating hours'))
-        );
-      }
     });
     _saveQueue = save;
     return save;
@@ -131,21 +119,17 @@ class _OperatingHoursEditorState extends ConsumerState<OperatingHoursEditor> {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Column(
-      children: [
-        if (widget.canEdit)
-          Align(
+    return Column(children: [
+      if (widget.canEdit)
+        Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: EdgeInsets.only(bottom: context.h(8)),
-              child: Text(
-                'Turn a schedule off to edit its hours. Changes save automatically.',
-                style: AppTextStyles.bodySemi(context)
-                    .copyWith(color: colors.textSecondary)
-              )
-            )
-          ),
-        _HoursRow(
+                padding: EdgeInsets.only(bottom: context.h(8)),
+                child: Text(
+                    'Turn a schedule off to edit its hours. Changes save automatically.',
+                    style: AppTextStyles.bodySemi(context)
+                        .copyWith(color: colors.textSecondary)))),
+      _HoursRow(
           label: 'Weekdays',
           openText: _weekdaysOpen,
           closeText: _weekdaysClose,
@@ -154,9 +138,8 @@ class _OperatingHoursEditorState extends ConsumerState<OperatingHoursEditor> {
           colors: colors,
           onChanged: _updateWeekdaysEnabled,
           onOpenChanged: _updateWeekdaysOpen,
-          onCloseChanged: _updateWeekdaysClose
-        ),
-        _HoursRow(
+          onCloseChanged: _updateWeekdaysClose),
+      _HoursRow(
           label: 'Weekends',
           openText: _weekendsOpen,
           closeText: _weekendsClose,
@@ -165,44 +148,32 @@ class _OperatingHoursEditorState extends ConsumerState<OperatingHoursEditor> {
           colors: colors,
           onChanged: _updateWeekendsEnabled,
           onOpenChanged: _updateWeekendsOpen,
-          onCloseChanged: _updateWeekendsClose
-        ),
-        if (_saving)
-          Padding(
+          onCloseChanged: _updateWeekendsClose),
+      if (_saving)
+        Padding(
             padding: EdgeInsets.only(top: context.h(8)),
             child: Align(
-              alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+                alignment: Alignment.centerRight,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
                   SizedBox(
-                    width: context.w(14),
-                    height: context.h(14),
-                    child: LoadingIndicator(
-                      size: context.h(14),
-                    )
-                  ),
+                      width: context.w(14),
+                      height: context.h(14),
+                      child: LoadingIndicator(
+                        size: context.h(14),
+                      )),
                   SizedBox(width: context.w(8)),
-                  Text(
-                    'Saving...',
-                    style: AppTextStyles.bodySemi(context)
-                        .copyWith(color: colors.textSecondary)
-                  ),
-                ]
-              )
-            )
-          ),
-      ]
-    );
+                  Text('Saving...',
+                      style: AppTextStyles.bodySemi(context)
+                          .copyWith(color: colors.textSecondary)),
+                ]))),
+    ]);
   }
 }
 
 class _HHMMInputFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue
-  ) {
+      TextEditingValue oldValue, TextEditingValue newValue) {
     var digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length > 4) digits = digits.substring(0, 4);
     if (digits.length >= 2) {
@@ -220,9 +191,7 @@ class _HHMMInputFormatter extends TextInputFormatter {
         ? digits
         : '${digits.substring(0, 2)}:${digits.substring(2)}';
     return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length)
-    );
+        text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }
 
@@ -252,83 +221,58 @@ class _HoursRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 520;
-    final times = Row(
-      children: [
-        Expanded(
+    final times = Row(children: [
+      Expanded(
           child: _ProfileTime(
-            text: openText,
-            opening: true,
-            enabled: canEdit && !isOpen,
-            colors: colors,
-            onChanged: onOpenChanged
-          )
-        ),
-        SizedBox(width: context.w(12)),
-        Expanded(
+              text: openText,
+              opening: true,
+              enabled: canEdit && !isOpen,
+              colors: colors,
+              onChanged: onOpenChanged)),
+      SizedBox(width: context.w(12)),
+      Expanded(
           child: _ProfileTime(
-            text: closeText,
-            opening: false,
-            enabled: canEdit && !isOpen,
-            colors: colors,
-            onChanged: onCloseChanged
-          )
-        ),
-      ]
-    );
+              text: closeText,
+              opening: false,
+              enabled: canEdit && !isOpen,
+              colors: colors,
+              onChanged: onCloseChanged)),
+    ]);
     final toggle =
         canEdit ? RdxToggleButton(value: isOpen, onChanged: onChanged) : null;
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: context.h(8)),
-      child: narrow
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: AppTextStyles.body(context)
-                            .copyWith(color: colors.textSecondary)
-                      )
-                    ),
-                    if (toggle != null) toggle,
-                  ]
-                ),
+        padding: EdgeInsets.symmetric(vertical: context.h(8)),
+        child: narrow
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(
+                      child: Text(label,
+                          style: AppTextStyles.body(context)
+                              .copyWith(color: colors.textSecondary))),
+                  if (toggle != null) toggle,
+                ]),
                 SizedBox(height: context.h(8)),
                 times,
-              ]
-            )
-          : Row(
-              children: [
+              ])
+            : Row(children: [
                 Expanded(
-                  flex: 2,
-                  child: Text(
-                    label,
-                    style: AppTextStyles.body(context)
-                        .copyWith(color: colors.textSecondary)
-                  )
-                ),
+                    flex: 2,
+                    child: Text(label,
+                        style: AppTextStyles.body(context)
+                            .copyWith(color: colors.textSecondary))),
                 Expanded(
-                  flex: 3,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: context.w(420)),
-                      child: times
-                    )
-                  )
-                ),
+                    flex: 3,
+                    child: Center(
+                        child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(maxWidth: context.w(420)),
+                            child: times))),
                 if (toggle != null)
                   Expanded(
-                    flex: 1,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: toggle
-                    )
-                  ),
-              ]
-            )
-    );
+                      flex: 1,
+                      child: Align(
+                          alignment: Alignment.centerRight, child: toggle)),
+              ]));
   }
 }
 
@@ -393,69 +337,58 @@ class _ProfileTimeState extends State<_ProfileTime> {
   @override
   Widget build(BuildContext context) {
     final box = BoxDecoration(
-      color: widget.colors.background,
-      borderRadius: BorderRadius.circular(context.h(5)),
-      border: Border.all(color: widget.colors.border)
-    );
+        color: widget.colors.background,
+        borderRadius: BorderRadius.circular(context.h(5)),
+        border: Border.all(color: widget.colors.border));
     if (_editing) {
       return Container(
-        height: context.h(38),
-        alignment: Alignment.center,
-        decoration: box,
-        child: TextField(
-          controller: _controller,
-          focusNode: _focusNode,
-          enabled: widget.enabled,
-          textAlign: TextAlign.center,
-          keyboardType: TextInputType.number,
-          maxLength: 5,
-          inputFormatters: [_HHMMInputFormatter()],
-          style: AppTextStyles.bodyLargeSemi(context)
-              .copyWith(color: widget.colors.textPrimary),
-          decoration: const InputDecoration(
-            isCollapsed: true,
-            counterText: '',
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            disabledBorder: InputBorder.none,
-            errorBorder: InputBorder.none,
-            focusedErrorBorder: InputBorder.none,
-            contentPadding: EdgeInsets.zero
-          ),
-          onSubmitted: (_) => _commit()
-        )
-      );
+          height: context.h(38),
+          alignment: Alignment.center,
+          decoration: box,
+          child: TextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              enabled: widget.enabled,
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              maxLength: 5,
+              inputFormatters: [_HHMMInputFormatter()],
+              style: AppTextStyles.bodyLargeSemi(context)
+                  .copyWith(color: widget.colors.textPrimary),
+              decoration: const InputDecoration(
+                  isCollapsed: true,
+                  counterText: '',
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.zero),
+              onSubmitted: (_) => _commit()));
     }
     return InkWell(
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      onTap: widget.enabled
-          ? () {
-              setState(() => _editing = true);
-              _controller.text = widget.text.split(' ').first;
-              _controller.selection = TextSelection(
-                baseOffset: 0,
-                extentOffset: _controller.text.length
-              );
-              WidgetsBinding.instance
-                  .addPostFrameCallback((_) => _focusNode.requestFocus());
-            }
-          : null,
-      child: Container(
-        height: context.h(38),
-        alignment: Alignment.center,
-        decoration: box,
-        child: Text(
-          widget.text,
-          style: _smallScreenTextStyle(
-            context,
-            AppTextStyles.bodyLargeSemi(context)
-          ).copyWith(color: widget.colors.textSecondary)
-        )
-      )
-    );
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        onTap: widget.enabled
+            ? () {
+                setState(() => _editing = true);
+                _controller.text = widget.text.split(' ').first;
+                _controller.selection = TextSelection(
+                    baseOffset: 0, extentOffset: _controller.text.length);
+                WidgetsBinding.instance
+                    .addPostFrameCallback((_) => _focusNode.requestFocus());
+              }
+            : null,
+        child: Container(
+            height: context.h(38),
+            alignment: Alignment.center,
+            decoration: box,
+            child: Text(widget.text,
+                style: _smallScreenTextStyle(
+                        context, AppTextStyles.bodyLargeSemi(context))
+                    .copyWith(color: widget.colors.textSecondary))));
   }
 }
 

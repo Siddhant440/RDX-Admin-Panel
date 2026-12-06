@@ -329,6 +329,25 @@ class LiveOrdersProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> deleteCancelledOrders({
+    required OrderSource source,
+  }) async {
+    final deletedIds = await _service.deleteCancelledOrders(source: source);
+    if (deletedIds.isEmpty) return;
+
+    final deletedOrders = _orders
+        .where((order) => deletedIds.contains(order.id))
+        .toList(growable: false);
+    _orders = _orders
+        .where((order) => !deletedIds.contains(order.id))
+        .toList(growable: false);
+    _ordersById.removeWhere((id, _) => deletedIds.contains(id));
+    for (final order in deletedOrders) {
+      _invalidateOrderListMembership(order, null);
+    }
+    notifyListeners();
+  }
+
   void applyOrderUpdate(OrderModel updatedOrder) {
     final index = _orders.indexWhere((order) => order.id == updatedOrder.id);
     if (index == -1) return;

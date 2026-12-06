@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/menu_item_model.dart';
+import 'admin_success_notification_service.dart';
 
 class MenuService {
   MenuService({FirebaseFirestore? firestore})
@@ -53,6 +54,7 @@ class MenuService {
 
     await _col.doc(docId).set(data);
 
+    AdminSuccessNotificationService.show('Menu item created successfully.');
     return docId;
   }
 
@@ -74,6 +76,7 @@ class MenuService {
     }
 
     await _col.doc(item.id).update(data);
+    AdminSuccessNotificationService.show('Menu item updated successfully.');
   }
 
   /// Creates or updates depending on whether the item has an ID.
@@ -95,6 +98,7 @@ class MenuService {
     }
 
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show('Menu item deleted successfully.');
   }
 
   Future<void> toggleAvailability(
@@ -112,6 +116,7 @@ class MenuService {
       'available': available,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Menu item availability updated.');
   }
 
   Future<void> updateDisplaySettings({
@@ -130,5 +135,6 @@ class MenuService {
       'featured_item': featuredItem,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Menu item display settings updated.');
   }
 }

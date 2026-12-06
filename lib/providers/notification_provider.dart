@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/store/notification_history_cache.dart';
 import '../models/order_model.dart';
 import '../models/notification_model.dart';
 import '../services/notification_service.dart';
@@ -11,11 +12,14 @@ import '../services/order_service.dart';
 class NotificationProvider extends ChangeNotifier {
   NotificationProvider(
     this._service, {
+    NotificationHistoryCache? historyCache,
+    this.historyPageSize = 5,
     OrderService Function()? orderServiceFactory,
     Future<void> Function()? playSound,
     Future<void> Function()? playOrderAlert,
     Future<void> Function()? stopOrderAlert,
   })  : _orderServiceFactory = orderServiceFactory ?? (() => OrderService()),
+        _historyCache = historyCache ?? NotificationHistoryCache(),
         _playSound = playSound ?? NotificationSoundService.play,
         _playOrderAlert =
             playOrderAlert ?? NotificationSoundService.playOrderAlert,
@@ -23,6 +27,8 @@ class NotificationProvider extends ChangeNotifier {
             stopOrderAlert ?? NotificationSoundService.stopOrderAlert;
 
   final NotificationService _service;
+  final NotificationHistoryCache _historyCache;
+  final int historyPageSize;
   final OrderService Function() _orderServiceFactory;
   final Future<void> Function() _playSound;
   final Future<void> Function() _playOrderAlert;
@@ -30,6 +36,14 @@ class NotificationProvider extends ChangeNotifier {
   OrderService? _orderService;
 
   List<NotificationModel> history = [];
+  List<NotificationModel> paginatedHistory = [];
+  NotificationHistoryCursor? historyCursor;
+  bool historyHasMore = false;
+  bool isHistoryLoading = false;
+  bool isHistoryLoadingMore = false;
+  String? historyErrorMessage;
+  bool _historyCacheRestored = false;
+
   List<NotificationModel> activity = [];
   final List<NotificationModel> incomingActivity = [];
   final Map<String, OrderModel> incomingOrders = {};
@@ -433,6 +447,123 @@ class NotificationProvider extends ChangeNotifier {
       isLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> loadHistory() async {
+    if (isHistoryLoading || isHistoryLoadingMore) return;
+
+    isHistoryLoading = true;
+    historyErrorMessage = null;
+    notifyListeners();
+    try {
+      await _restoreHistoryCache();
+
+      final targetCount =
+          paginatedHistory.isEmpty ? historyPageSize : paginatedHistory.length;
+      final refreshed = <NotificationModel>[];
+      NotificationHistoryCursor? cursor;
+      var hasMore = true;
+      while (refreshed.length < targetCount && hasMore) {
+        final page = await _service.fetchHistoryPage(
+          cursor: cursor,
+          limit: historyPageSize,
+        );
+        refreshed.addAll(page.notifications);
+        cursor = page.nextCursor;
+        hasMore = page.hasMore;
+        if (page.notifications.isEmpty) break;
+      }
+
+      paginatedHistory = _uniqueHistory(refreshed);
+      historyCursor = cursor;
+      historyHasMore = hasMore;
+      historyErrorMessage = null;
+      await _persistHistoryCache();
+    } catch (error) {
+      historyErrorMessage =
+          'Could not refresh notification history. Saved notifications remain available.';
+    } finally {
+      isHistoryLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadMoreHistory() async {
+    if (isHistoryLoading ||
+        isHistoryLoadingMore ||
+        !historyHasMore ||
+        historyCursor == null) {
+      return;
+    }
+
+    isHistoryLoadingMore = true;
+    historyErrorMessage = null;
+    notifyListeners();
+    try {
+      final page = await _service.fetchHistoryPage(
+        cursor: historyCursor,
+        limit: historyPageSize,
+      );
+      paginatedHistory = _uniqueHistory([
+        ...paginatedHistory,
+        ...page.notifications,
+      ]);
+      historyCursor = page.nextCursor;
+      historyHasMore = page.hasMore;
+      historyErrorMessage = null;
+      await _persistHistoryCache();
+    } catch (error) {
+      historyErrorMessage = 'Could not load more notifications.';
+    } finally {
+      isHistoryLoadingMore = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _restoreHistoryCache() async {
+    if (_historyCacheRestored) return;
+    _historyCacheRestored = true;
+    final snapshot = await _historyCache.read();
+    if (snapshot == null) return;
+
+    try {
+      final records = snapshot['notifications'] as List? ?? const [];
+      paginatedHistory = records
+          .whereType<Map>()
+          .map((record) =>
+              NotificationModel.fromJson(Map<String, dynamic>.from(record)))
+          .toList(growable: false);
+      final rawCursor = snapshot['cursor'];
+      historyCursor = rawCursor is Map
+          ? NotificationHistoryCursor.fromJson(
+              Map<String, dynamic>.from(rawCursor),
+            )
+          : null;
+      historyHasMore = snapshot['has_more'] == true && historyCursor != null;
+      notifyListeners();
+    } catch (_) {
+      paginatedHistory = [];
+      historyCursor = null;
+      historyHasMore = false;
+    }
+  }
+
+  Future<void> _persistHistoryCache() => _historyCache.write({
+        'notifications': paginatedHistory
+            .map((notification) => notification.toCacheJson())
+            .toList(),
+        'cursor': historyCursor?.toJson(),
+        'has_more': historyHasMore,
+        'saved_at': DateTime.now().toIso8601String(),
+      });
+
+  List<NotificationModel> _uniqueHistory(
+    Iterable<NotificationModel> notifications,
+  ) {
+    final seen = <String>{};
+    return notifications
+        .where((notification) => seen.add(notification.id))
+        .toList(growable: false);
   }
 
   Future<bool> sendBroadcast({

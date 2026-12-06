@@ -41,7 +41,7 @@ class _NotificationHistoryScreenState
     super.initState();
 
     Future.microtask(
-      () => ref.read(notificationProvider).load(),
+      () => ref.read(notificationProvider).loadHistory(),
     );
   }
 
@@ -51,7 +51,7 @@ class _NotificationHistoryScreenState
     final colors = AppColors.of(context);
 
     final sentNotifications =
-        provider.history.where(_isSent).toList(growable: false);
+        provider.paginatedHistory.where(_isSent).toList(growable: false);
     final filteredNotifications = _dateFilteredNotifications(
       sentNotifications,
     );
@@ -65,7 +65,8 @@ class _NotificationHistoryScreenState
             showBackButton: true,
           ),
           Expanded(
-            child: provider.isLoading && provider.history.isEmpty
+            child: provider.isHistoryLoading &&
+                    provider.paginatedHistory.isEmpty
                 ? const LoadingIndicator()
                 : Padding(
                     padding: Responsive.pagePadding(
@@ -89,6 +90,7 @@ class _NotificationHistoryScreenState
                               child: _buildCards(
                                 context,
                                 filteredNotifications,
+                                provider,
                               ),
                             ),
                             // ── Footer ─────────────────────────────────
@@ -99,7 +101,7 @@ class _NotificationHistoryScreenState
                               ),
                               child: Text(
                                 'Showing ${filteredNotifications.length} of '
-                                '${sentNotifications.length} notifications',
+                                '${sentNotifications.length} loaded notifications',
                                 style: AppTextStyles.label(context)
                                     .copyWith(color: colors.textMuted),
                               ),
@@ -279,8 +281,9 @@ class _NotificationHistoryScreenState
   Widget _buildCards(
     BuildContext context,
     List<NotificationModel> notifications,
+    NotificationProvider provider,
   ) {
-    if (notifications.isEmpty) {
+    if (notifications.isEmpty && !provider.historyHasMore) {
       return Center(
         child: Text(
           'No notifications found.',
@@ -289,11 +292,45 @@ class _NotificationHistoryScreenState
       );
     }
 
+    final visibleCardCount = notifications.isEmpty ? 1 : notifications.length;
     return ListView.separated(
       padding: EdgeInsets.only(bottom: context.h(8)),
-      itemCount: notifications.length,
+      itemCount: visibleCardCount + (provider.historyHasMore ? 1 : 0),
       separatorBuilder: (_, __) => SizedBox(height: context.h(12)),
       itemBuilder: (context, index) {
+        if (index == visibleCardCount) {
+          final isLoading =
+              provider.isHistoryLoading || provider.isHistoryLoadingMore;
+          return Padding(
+            padding: EdgeInsets.symmetric(vertical: context.h(8)),
+            child: Align(
+              alignment: Alignment.center,
+              child: OutlinedButton.icon(
+                onPressed: isLoading ? null : provider.loadMoreHistory,
+                icon: Icon(
+                  Icons.expand_more_rounded,
+                  size: context.h(18),
+                ),
+                label: Text(
+                  isLoading ? 'Loading…' : 'Load more',
+                ),
+              ),
+            ),
+          );
+        }
+
+        if (notifications.isEmpty) {
+          return Padding(
+            padding: EdgeInsets.symmetric(vertical: context.h(48)),
+            child: Center(
+              child: Text(
+                'No notifications found.',
+                style: AppTextStyles.bodySecondary(context),
+              ),
+            ),
+          );
+        }
+
         final notification = notifications[index];
         return NotificationCardTile(
           notification: notification,

@@ -130,34 +130,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     super.dispose();
   }
 
-  // Future<void> _submit() async {
-  //   _log('Step 1: login form submitted.');
-  //   FocusScope.of(context).unfocus();
-
-  //   final auth = ref.read(authProvider);
-
-  //   _log('Step 2: forwarding sign-in to AuthProvider.');
-  //   final success = await auth.signIn(
-  //     _emailController.text.trim(),
-  //     _passwordController.text,
-  //   );
-  //   _log('Step 3: sign-in flow returned success=$success.');
-
-  //   if (!success && mounted) {
-  //     _log('Step 4: displaying login failure message.');
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: Text(auth.errorMessage ?? 'Unable to continue.'),
-  //         behavior: SnackBarBehavior.floating,
-  //         margin: EdgeInsets.all(context.w(20)),
-  //         elevation: 0,
-  //       ),
-  //     );
-  //   } else if (success) {
-  //     _log('Step 4: login accepted; app navigation is handled by auth state.');
-  //   }
-  // }
-
   Future<void> _submit() async {
     _log('Step 1: login form submitted.');
     FocusScope.of(context).unfocus();
@@ -174,15 +146,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (!mounted) return;
 
     if (!success) {
-      _log('Step 4: displaying login failure message.');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(auth.errorMessage ?? 'Unable to continue.'),
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.all(context.w(20)),
-          elevation: 0,
-        ),
-      );
+      _log('Step 4: sign-in failed.');
       return;
     }
 
@@ -217,14 +181,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
 
     _log('Password reset dialog completed (sent: ${sent == true}).');
-    if (sent == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password reset link sent.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
   }
 
   @override
@@ -400,8 +356,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               'assets/images/logo/rdx_logo.png',
               height: context.h(isMobile ? 150 : 210),
               fit: BoxFit.contain,
-              alignment:
-                  isMobile ? Alignment.center : Alignment.centerLeft,
+              alignment: isMobile ? Alignment.center : Alignment.centerLeft,
               errorBuilder: (context, error, stack) => Text(
                 'RDX',
                 style: TextStyle(
@@ -619,26 +574,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           // Sign In button
           SizedBox(
             width: double.infinity,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(context.w(24)),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withOpacity(0.35),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(context.w(24)),
-                child: RdxActionButton(
-                  label: 'Sign In',
-                  onPressed: _submit,
-                  isPrimary: true,
-                  isLoading: auth.isLoading,
-                ),
-              ),
+            child: RdxActionButton(
+              label: 'Sign In',
+              onPressed: _submit,
+              isPrimary: true,
+              isLoading: auth.isLoading,
             ),
           ),
 

@@ -99,8 +99,6 @@ class _NotificationActivityScreenState
             .toList(),
       ),
     ];
-    final width = MediaQuery.sizeOf(context).width;
-
     return Scaffold(
       backgroundColor: colors.background,
       body: Column(
@@ -110,24 +108,36 @@ class _NotificationActivityScreenState
             subtitle: 'A live timeline of customer orders and requests',
             showBackButton: true,
             actions: [
-              if (provider.activity.isNotEmpty)
-                IconButton(
-                  key: const ValueKey('activity-delete-all'),
-                  tooltip: 'Delete all notifications',
-                  onPressed: _confirmDeleteAll,
-                  icon: const Icon(Icons.delete_sweep_outlined),
-                ),
-              if (unreadCount > 0 && uid != null)
-                TextButton.icon(
-                  onPressed: () =>
-                      ref.read(notificationProvider).markAllActivityRead(uid),
-                  icon: const Icon(Icons.done_all),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    textStyle: AppTextStyles.bodySemi(context),
+              IconButton(
+                key: const ValueKey('activity-delete-all'),
+                tooltip: 'Delete all notifications',
+                onPressed:
+                    provider.activity.isNotEmpty ? _confirmDeleteAll : null,
+                style: ButtonStyle(
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.disabled)
+                        ? colors.textMuted
+                        : colors.primary,
                   ),
-                  label: Text(width < 420 ? 'Read all' : 'Mark all read'),
                 ),
+                icon: const Icon(Icons.delete_sweep_outlined),
+              ),
+              IconButton(
+                key: const ValueKey('activity-mark-all-read'),
+                tooltip: 'Mark all notifications as read',
+                onPressed: unreadCount > 0 && uid != null
+                    ? () =>
+                        ref.read(notificationProvider).markAllActivityRead(uid)
+                    : null,
+                style: ButtonStyle(
+                  foregroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.disabled)
+                        ? colors.textMuted
+                        : colors.primary,
+                  ),
+                ),
+                icon: const Icon(Icons.done_all),
+              ),
             ],
           ),
           Expanded(
@@ -181,7 +191,6 @@ class _NotificationActivityScreenState
                       0,
                     ),
                     child: _ActivityError(
-                      message: provider.activityErrorMessage!,
                       onRetry: () =>
                           ref.read(notificationProvider).refreshAdminActivity(),
                     ),
@@ -1027,11 +1036,9 @@ class NotificationActivityCard extends StatelessWidget {
 
 class _ActivityError extends StatelessWidget {
   const _ActivityError({
-    required this.message,
     required this.onRetry,
   });
 
-  final String message;
   final VoidCallback onRetry;
 
   @override
@@ -1049,14 +1056,7 @@ class _ActivityError extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.error_outline, color: colors.danger, size: context.h(17)),
-          SizedBox(width: context.w(8)),
-          Expanded(
-            child: Text(
-              message,
-              style: AppTextStyles.body(context).copyWith(color: colors.danger),
-            ),
-          ),
+          const Spacer(),
           TextButton(
             onPressed: onRetry,
             child: const Text('Retry'),

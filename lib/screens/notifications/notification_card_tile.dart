@@ -77,39 +77,51 @@ class NotificationCardTile extends StatelessWidget {
                     .copyWith(color: colors.textSecondary),
               ),
               SizedBox(height: context.h(14)),
-              _timestampRow(
-                context,
-                key: '$keyPrefix-scheduled-at-${notification.id}',
-                label: isSent ? 'Sent at' : 'Scheduled for',
-                date: date,
-                icon: isSent
-                    ? Icons.check_circle_outline
-                    : Icons.schedule_outlined,
-                iconColor: isSent ? AppColors.success : AppColors.secondary,
-                showLabel: showScheduleAudit,
-              ),
-              if (showScheduleAudit) ...[
-                SizedBox(height: context.h(6)),
+              if (showScheduleAudit)
+                Row(
+                  children: [
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: _timestampInline(
+                        context,
+                        key: '$keyPrefix-scheduled-at-${notification.id}',
+                        label: 'Scheduled for:',
+                        date: date,
+                        icon: Icons.schedule_outlined,
+                        iconColor: AppColors.secondary,
+                      ),
+                    ),
+                    SizedBox(width: context.w(10)),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: _timestampInline(
+                        context,
+                        key: notification.updatedAt == null
+                            ? '$keyPrefix-created-at-${notification.id}'
+                            : '$keyPrefix-updated-at-${notification.id}',
+                        label: notification.updatedAt == null
+                            ? 'Created at:'
+                            : 'Last updated at:',
+                        date: notification.updatedAt ?? notification.createdAt,
+                        icon: notification.updatedAt == null
+                            ? Icons.add_circle_outline
+                            : Icons.update_outlined,
+                        iconColor: colors.textMuted,
+                      ),
+                    ),
+                  ],
+                )
+              else
                 _timestampRow(
                   context,
-                  key: '$keyPrefix-created-at-${notification.id}',
-                  label: 'Created at',
-                  date: notification.createdAt,
-                  icon: Icons.add_circle_outline,
-                  iconColor: colors.textMuted,
+                  key: '$keyPrefix-scheduled-at-${notification.id}',
+                  label: isSent ? 'Sent at' : 'Scheduled for',
+                  date: date,
+                  icon: isSent
+                      ? Icons.check_circle_outline
+                      : Icons.schedule_outlined,
+                  iconColor: isSent ? AppColors.success : AppColors.secondary,
                 ),
-                if (notification.updatedAt != null) ...[
-                  SizedBox(height: context.h(6)),
-                  _timestampRow(
-                    context,
-                    key: '$keyPrefix-updated-at-${notification.id}',
-                    label: 'Last updated / rescheduled at',
-                    date: notification.updatedAt!,
-                    icon: Icons.update_outlined,
-                    iconColor: colors.textMuted,
-                  ),
-                ],
-              ],
             ],
           ),
         ),
@@ -124,7 +136,6 @@ class NotificationCardTile extends StatelessWidget {
     required DateTime date,
     required IconData icon,
     required Color iconColor,
-    bool showLabel = true,
   }) {
     final localizations = MaterialLocalizations.of(context);
     final timestamp = '${localizations.formatFullDate(date)} · '
@@ -137,10 +148,42 @@ class NotificationCardTile extends StatelessWidget {
         SizedBox(width: context.w(6)),
         Expanded(
           child: Text(
-            showLabel ? '$label: $timestamp' : timestamp,
+            '$label: $timestamp',
             style: AppTextStyles.bodySmall(context)
                 .copyWith(color: AppColors.of(context).textMuted),
             maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _timestampInline(
+    BuildContext context, {
+    required String key,
+    required String label,
+    required DateTime date,
+    required IconData icon,
+    required Color iconColor,
+  }) {
+    final localizations = MaterialLocalizations.of(context);
+    final timestamp = '${localizations.formatShortDate(date)} · '
+        '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
+
+    return Row(
+      key: ValueKey(key),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: context.h(14), color: iconColor),
+        SizedBox(width: context.w(4)),
+        Flexible(
+          fit: FlexFit.loose,
+          child: Text(
+            '$label $timestamp',
+            style: AppTextStyles.bodySmall(context)
+                .copyWith(color: AppColors.of(context).textMuted),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),

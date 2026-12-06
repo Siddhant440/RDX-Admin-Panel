@@ -382,8 +382,6 @@ class _OrderFeesSettings extends StatelessWidget {
     if (!context.mounted) return;
     if (provider.errorMessage != null) {
       _log('Fee editor opening stopped; settings refresh failed.');
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(provider.errorMessage!)));
       return;
     }
     await Navigator.of(context)

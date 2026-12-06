@@ -4,7 +4,7 @@
  *
  * Policy (server-enforced):
  * - 1 point = ₹1 discount
- * - Max redeemable per order = 100 points (hard cap)
+ * - Max redeemable per order is configured by the rewards administrator.
  * - Also limited by wallet balance and cart subtotal
  */
 
@@ -14,6 +14,10 @@ const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const config = require("./config");
 const { readStoredRewardConfiguration } = require("./configuration");
+const {
+  resolveMaxPointsPerOrder,
+  resolveRupeesPerPoint,
+} = require("./redemptionPolicy");
 
 const db = admin.firestore();
 
@@ -35,15 +39,20 @@ exports.getRewardWallet = functions
     ]);
     const wallet = snap.exists ? snap.data() || {} : {};
 
-    // Fixed redemption policy; stored config may only disable rewards.
+    // The rewards configuration controls availability and the order cap.
     const enabled =
       storedConfiguration == null
         ? config.enabled !== false
         : storedConfiguration.enabled === true;
-    const pointsToRupee = Number(config.redeem?.pointsToRupee) || 1;
+    const pointsToRupee = resolveRupeesPerPoint(
+      storedConfiguration,
+      config.redeem?.pointsToRupee
+    );
     const minPoints = Number(config.redeem?.minPoints) || 1;
-    const maxPointsPerOrder =
-      Number(config.redeem?.maxPointsPerOrder) || 100;
+    const maxPointsPerOrder = resolveMaxPointsPerOrder(
+      storedConfiguration,
+      config.redeem?.maxPointsPerOrder
+    );
 
     const balance = Math.max(0, Number(wallet.balance) || 0);
     const orderTotal = Math.max(0, Number(data && data.order_total) || 0);

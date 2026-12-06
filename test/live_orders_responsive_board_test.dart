@@ -379,6 +379,62 @@ void main() {
     expect(find.byKey(const ValueKey('POS-LIVE')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('cancelled section menu clears its cancelled orders',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = _FakeOrderService([
+      _order(
+        id: 'POS-CANCELLED',
+        customerName: 'Cancelled POS Customer',
+        customerPhone: '',
+        status: OrderStatus.cancelled,
+      ),
+      _order(
+        id: 'POS-LIVE',
+        customerName: 'Live POS Customer',
+        customerPhone: '',
+        status: OrderStatus.pending,
+      ),
+    ]);
+    final provider = LiveOrdersProvider(service);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          liveOrdersProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: LiveOrdersScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final moreButton =
+        find.byKey(const ValueKey('cancelled-orders-section-more'));
+    await tester.ensureVisible(moreButton);
+    await tester.tap(moreButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+          'Do you want to delete all cancelled orders from this section?'),
+      findsOneWidget,
+    );
+    expect(service.orders, hasLength(2));
+    await tester.tap(find.text('Delete all'));
+    await tester.pumpAndSettle();
+
+    expect(service.orders.map((order) => order.id), ['POS-LIVE']);
+    expect(provider.orderById('POS-CANCELLED'), isNull);
+    expect(provider.orderById('POS-LIVE'), isNotNull);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _pumpLiveOrders(
@@ -438,6 +494,22 @@ class _FakeOrderService implements OrderService {
   _FakeOrderService(this.orders);
 
   final List<OrderModel> orders;
+
+  @override
+  Future<Set<String>> deleteCancelledOrders({
+    required OrderSource source,
+  }) async {
+    final deletedIds = orders
+        .where(
+          (order) =>
+              order.status == OrderStatus.cancelled &&
+              order.orderSource == source,
+        )
+        .map((order) => order.id)
+        .toSet();
+    orders.removeWhere((order) => deletedIds.contains(order.id));
+    return deletedIds;
+  }
 
   @override
   Stream<List<OrderModel>> watchLiveOrders({OrderSource? source}) {

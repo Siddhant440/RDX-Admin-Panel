@@ -56,7 +56,8 @@ class RewardPriceBand {
   Map<String, dynamic> toMap() => {
         'minTotal': minTotal,
         'maxTotal': maxTotal,
-        'pointsMode': pointsMode == RewardBandPointsMode.fixed ? 'fixed' : 'range',
+        'pointsMode':
+            pointsMode == RewardBandPointsMode.fixed ? 'fixed' : 'range',
         'minPts': minPts,
         'maxPts': maxPts,
         'fixedPts': fixedPts,
@@ -105,8 +106,10 @@ class RewardConfiguration {
     required this.minimumOrderValuePaise,
     required this.earningBands,
     required this.redemptionPointsPerRupee,
+    this.rupeesPerPoint = 1,
     required this.minimumRedemptionPoints,
     required this.maximumRedemptionPercentage,
+    this.maximumPointsPerOrder = 100,
     required this.pointsValidityDays,
     required this.referralsEnabled,
     required this.referrerRewardPoints,
@@ -124,8 +127,10 @@ class RewardConfiguration {
   final int minimumOrderValuePaise;
   final List<RewardPriceBand> earningBands;
   final int redemptionPointsPerRupee;
+  final double rupeesPerPoint;
   final int minimumRedemptionPoints;
   final int maximumRedemptionPercentage;
+  final int maximumPointsPerOrder;
   final int? pointsValidityDays;
   final bool referralsEnabled;
   final int referrerRewardPoints;
@@ -142,6 +147,7 @@ class RewardConfiguration {
     final redemption = _requiredMap(config, 'redemption');
     final referrals = _requiredMap(config, 'referrals');
     final bands = _parseEarningBands(earning['bands']);
+    final legacyPointsPerRupee = _requiredInt(redemption, 'pointsPerRupee');
 
     return RewardConfiguration(
       version: _requiredInt(response, 'version'),
@@ -152,10 +158,13 @@ class RewardConfiguration {
       minimumOrderValuePaise:
           _optionalInt(earning, 'minimumOrderValuePaise') ?? 0,
       earningBands: bands,
-      redemptionPointsPerRupee: _requiredInt(redemption, 'pointsPerRupee'),
+      redemptionPointsPerRupee: legacyPointsPerRupee,
+      rupeesPerPoint: _optionalDouble(redemption, 'rupeesPerPoint') ?? 1,
       minimumRedemptionPoints: _requiredInt(redemption, 'minimumPoints'),
       maximumRedemptionPercentage:
           _requiredInt(redemption, 'maximumOrderPercentage'),
+      maximumPointsPerOrder:
+          _optionalInt(redemption, 'maxPointsPerOrder') ?? 100,
       pointsValidityDays: _optionalInt(config, 'pointsValidityDays'),
       referralsEnabled: _requiredBool(referrals, 'enabled'),
       referrerRewardPoints: _requiredInt(referrals, 'referrerRewardPoints'),
@@ -181,8 +190,10 @@ class RewardConfiguration {
         },
         'redemption': {
           'pointsPerRupee': redemptionPointsPerRupee,
+          'rupeesPerPoint': rupeesPerPoint,
           'minimumPoints': minimumRedemptionPoints,
           'maximumOrderPercentage': maximumRedemptionPercentage,
+          'maxPointsPerOrder': maximumPointsPerOrder,
         },
         'pointsValidityDays': pointsValidityDays,
         'referrals': {
@@ -528,6 +539,7 @@ RewardTransactionType _transactionType(String value) => switch (value) {
       'redeemed' => RewardTransactionType.redeemed,
       'referral_bonus' => RewardTransactionType.referralBonus,
       'reversal' => RewardTransactionType.reversal,
+      'reversed' => RewardTransactionType.reversal,
       'adjustment' => RewardTransactionType.adjustment,
       _ => throw FormatException('Unknown reward transaction type: $value'),
     };

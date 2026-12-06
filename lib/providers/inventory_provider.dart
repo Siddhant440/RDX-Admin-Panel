@@ -66,7 +66,7 @@ class InventoryProvider extends ChangeNotifier {
   InventoryProvider(
     this._service, {
     InventoryCache? cache,
-    this.pageSize = 10,
+    this.pageSize = 5,
     this.maxCacheAge = const Duration(minutes: 10),
   }) : _cache = cache ?? InventoryCache();
 

@@ -231,9 +231,11 @@ class RewardsAdminProvider extends ChangeNotifier {
     try {
       canRead = await _service.hasReadPermission();
       canConfigure = canRead && await _service.hasConfigurationPermission();
-      await _cache.write('permissions', {'read': canRead, 'config': canConfigure});
+      await _cache
+          .write('permissions', {'read': canRead, 'config': canConfigure});
     } catch (error) {
-      _log('Permission check failed (${error.runtimeType}); using saved result.');
+      _log(
+          'Permission check failed (${error.runtimeType}); using saved result.');
       final saved = await _cache.read('permissions');
       canRead = saved?['read'] == true;
       canConfigure = canRead && saved?['config'] == true;
@@ -324,16 +326,27 @@ class RewardsAdminProvider extends ChangeNotifier {
 
   Future<void> _syncConfigAndAnalytics({bool force = false}) async {
     Object? firstError;
+    String? failedSection;
     await Future.wait<void>([
       _syncConfiguration(force: force).catchError((Object e) {
-        firstError ??= e;
+        if (firstError == null) {
+          firstError = e;
+          failedSection = 'configuration';
+        }
       }),
       _syncAnalytics(force: force).catchError((Object e) {
-        firstError ??= e;
+        if (firstError == null) {
+          firstError = e;
+          failedSection = 'analytics';
+        }
       }),
     ]);
     final error = firstError;
-    if (error != null) errorMessage = _displayError(error);
+    if (error != null) {
+      errorMessage = _displayError(error, section: failedSection);
+    } else {
+      errorMessage = null;
+    }
     _notify();
   }
 
@@ -431,7 +444,8 @@ class RewardsAdminProvider extends ChangeNotifier {
     String? search,
     bool nextPage = false,
   }) =>
-      _loadList(_transactions, filter: type, search: search, nextPage: nextPage);
+      _loadList(_transactions,
+          filter: type, search: search, nextPage: nextPage);
 
   Future<void> loadReferrals({
     String? status,
@@ -445,7 +459,8 @@ class RewardsAdminProvider extends ChangeNotifier {
     String? search,
     bool nextPage = false,
   }) =>
-      _loadList(_redemptions, filter: status, search: search, nextPage: nextPage);
+      _loadList(_redemptions,
+          filter: status, search: search, nextPage: nextPage);
 
   Future<void> _loadList<T>(
     _Section<T> s, {
@@ -541,9 +556,8 @@ class RewardsAdminProvider extends ChangeNotifier {
     final id = ++s.requestId;
     final key = s.key;
     final versionAtStart = _versionFor(s);
-    final depth = keepDepth
-        ? math.min(math.max(s.pages.length, 1), _maxDepthPages)
-        : 1;
+    final depth =
+        keepDepth ? math.min(math.max(s.pages.length, 1), _maxDepthPages) : 1;
 
     if (!silent) {
       errorMessage = null;
@@ -620,8 +634,7 @@ class RewardsAdminProvider extends ChangeNotifier {
         !_catalogLoaded ||
         current == null ||
         _catalogVersion != current;
-    final needMenu =
-        force || _menuSyncedAt == null || _isStale(_menuSyncedAt);
+    final needMenu = force || _menuSyncedAt == null || _isStale(_menuSyncedAt);
     if (!needCatalog && !needMenu) return;
 
     await _runLoad('catalog', () async {
@@ -735,9 +748,11 @@ class RewardsAdminProvider extends ChangeNotifier {
     }
   }
 
-  String _displayError(Object error) {
+  String _displayError(Object error, {String? section}) {
     if (error is FormatException) {
-      return 'Rewards API returned data in an unsupported format.';
+      final source = section == null ? 'API' : '$section API';
+      return 'Rewards $source returned an unsupported response: '
+          '${error.message}';
     }
     return error.toString();
   }

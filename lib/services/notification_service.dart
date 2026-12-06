@@ -1,6 +1,47 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+
 import '../models/notification_model.dart';
+import 'admin_success_notification_service.dart';
+
+class NotificationHistoryCursor {
+  const NotificationHistoryCursor({
+    required this.createdAt,
+    required this.documentId,
+  });
+
+  final DateTime createdAt;
+  final String documentId;
+
+  Map<String, dynamic> toJson() => {
+        'created_at': createdAt.toIso8601String(),
+        'document_id': documentId,
+      };
+
+  factory NotificationHistoryCursor.fromJson(Map<String, dynamic> json) {
+    final createdAt = DateTime.tryParse('${json['created_at']}');
+    final documentId = json['document_id'];
+    if (createdAt == null || documentId is! String || documentId.isEmpty) {
+      throw const FormatException('Invalid notification history cursor.');
+    }
+    return NotificationHistoryCursor(
+      createdAt: createdAt,
+      documentId: documentId,
+    );
+  }
+}
+
+class NotificationHistoryPage {
+  const NotificationHistoryPage({
+    required this.notifications,
+    required this.nextCursor,
+    required this.hasMore,
+  });
+
+  final List<NotificationModel> notifications;
+  final NotificationHistoryCursor? nextCursor;
+  final bool hasMore;
+}
 
 class NotificationService {
   NotificationService({
@@ -26,6 +67,75 @@ class NotificationService {
 
     return notifications;
   }
+
+  Future<NotificationHistoryPage> fetchHistoryPage({
+    required NotificationHistoryCursor? cursor,
+    int limit = 5,
+  }) async {
+    if (limit <= 0) {
+      throw ArgumentError.value(limit, 'limit', 'Must be greater than zero.');
+    }
+
+    final notifications = <NotificationModel>[];
+    var nextCursor = cursor;
+    var hasMore = true;
+    final scanLimit = limit + 1;
+
+    while (notifications.length < limit && hasMore) {
+      Query<Map<String, dynamic>> query = _col
+          .where('source', isEqualTo: 'admin')
+          .where('audience', isEqualTo: NotificationAudience.allApp.name)
+          .where('category', isEqualTo: 'broadcast')
+          .orderBy('created_at', descending: true)
+          .orderBy(FieldPath.documentId, descending: true);
+      if (nextCursor != null) {
+        query = query.startAfter([
+          Timestamp.fromDate(nextCursor.createdAt),
+          nextCursor.documentId,
+        ]);
+      }
+
+      final snapshot = await query.limit(scanLimit).get();
+      if (snapshot.docs.isEmpty) {
+        hasMore = false;
+        break;
+      }
+
+      for (var index = 0; index < snapshot.docs.length; index++) {
+        final document = snapshot.docs[index];
+        final notification = NotificationModel.fromFirestore(document);
+        nextCursor = NotificationHistoryCursor(
+          createdAt: notification.createdAt,
+          documentId: document.id,
+        );
+        if (notification.shouldShowInAdminHistory &&
+            _isSentHistoryNotification(notification)) {
+          notifications.add(notification);
+          if (notifications.length == limit) {
+            hasMore = index < snapshot.docs.length - 1 ||
+                snapshot.docs.length == scanLimit;
+            break;
+          }
+        }
+      }
+
+      if (notifications.length == limit) break;
+      hasMore = snapshot.docs.length == scanLimit;
+    }
+
+    return NotificationHistoryPage(
+      notifications: notifications,
+      nextCursor: nextCursor,
+      hasMore: hasMore,
+    );
+  }
+
+  bool _isSentHistoryNotification(NotificationModel notification) =>
+      notification.sentAt != null ||
+      notification.deliveryStatus == 'sent' ||
+      (!notification.scheduled &&
+          notification.deliveryStatus != 'failed' &&
+          notification.deliveryStatus != 'sending');
 
   Stream<List<NotificationModel>> watchAdminActivity() {
     return _adminActivityQuery().snapshots().map(_latestActivity);
@@ -55,6 +165,9 @@ class NotificationService {
     await _col.doc(notificationId).update({
       'read_by': FieldValue.arrayUnion([uid]),
     });
+    AdminSuccessNotificationService.show(
+      'Notification marked as read successfully.',
+    );
   }
 
   Future<void> markAllActivityRead(
@@ -68,6 +181,9 @@ class NotificationService {
       });
     }
     await batch.commit();
+    AdminSuccessNotificationService.show(
+      'Notifications marked as read successfully.',
+    );
   }
 
   Future<void> deleteAdminActivity({
@@ -92,6 +208,11 @@ class NotificationService {
         }
         await batch.commit();
       }
+      if (refs.isNotEmpty) {
+        AdminSuccessNotificationService.show(
+          'Notifications deleted successfully.',
+        );
+      }
       return;
     }
 
@@ -104,18 +225,32 @@ class NotificationService {
         }
         await batch.commit();
       }
+      if (refs.isNotEmpty) {
+        AdminSuccessNotificationService.show(
+          'Notifications deleted successfully.',
+        );
+      }
       return;
     }
 
+    var deletedAny = false;
     while (true) {
       final snapshot = await _adminActivityQuery().limit(450).get();
-      if (snapshot.docs.isEmpty) return;
+      if (snapshot.docs.isEmpty) {
+        if (deletedAny) {
+          AdminSuccessNotificationService.show(
+            'Notifications deleted successfully.',
+          );
+        }
+        return;
+      }
 
       final batch = _db.batch();
       for (final doc in snapshot.docs) {
         batch.delete(doc.reference);
       }
       await batch.commit();
+      deletedAny = true;
     }
   }
 
@@ -155,6 +290,7 @@ class NotificationService {
       'title': notification.title,
       'message': notification.message,
     });
+    AdminSuccessNotificationService.show('Notification sent successfully.');
   }
 
   Future<void> scheduleBroadcast(
@@ -171,6 +307,9 @@ class NotificationService {
     data['source'] = 'admin';
 
     await _col.add(data);
+    AdminSuccessNotificationService.show(
+      'Notification scheduled successfully.',
+    );
   }
 
   Future<void> updateScheduledBroadcast({
@@ -204,6 +343,9 @@ class NotificationService {
         'delivery_error': FieldValue.delete(),
       });
     });
+    AdminSuccessNotificationService.show(
+      'Scheduled notification updated successfully.',
+    );
   }
 
   Future<void> deleteScheduledBroadcast(String notificationId) async {
@@ -221,6 +363,9 @@ class NotificationService {
 
       transaction.delete(ref);
     });
+    AdminSuccessNotificationService.show(
+      'Scheduled notification deleted successfully.',
+    );
   }
 
   Future<void> sendScheduledBroadcastNow({
@@ -233,6 +378,7 @@ class NotificationService {
       'title': title.trim(),
       'message': message.trim(),
     });
+    AdminSuccessNotificationService.show('Notification sent successfully.');
   }
 
   bool _isEditableScheduledBroadcast(Map<String, dynamic> data) {

@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../models/category_model.dart';
+import 'admin_success_notification_service.dart';
 
 /// Handles reading and writing menu categories (and their nested
 /// subcategories) to Firestore. Mirrors the style of [MenuService].
@@ -91,6 +91,7 @@ class CategoryService {
       'updated_at': FieldValue.serverTimestamp(),
     });
 
+    AdminSuccessNotificationService.show('Menu category created successfully.');
     return categorySlug;
   }
 
@@ -105,6 +106,7 @@ class CategoryService {
       'subcategories': category.subcategories.map((s) => s.toMap()).toList(),
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Menu category updated successfully.');
   }
 
   Future<void> deleteCategory(String id) async {
@@ -113,6 +115,7 @@ class CategoryService {
     }
 
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show('Menu category deleted successfully.');
   }
 
   /// Converts a name into a URL/document-id-safe slug, e.g.

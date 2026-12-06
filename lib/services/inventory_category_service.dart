@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../models/inventory_category_model.dart';
+import 'admin_success_notification_service.dart';
 
 class InventoryCategoryService {
   InventoryCategoryService({FirebaseFirestore? firestore})
@@ -43,6 +43,9 @@ class InventoryCategoryService {
       'updated_at': FieldValue.serverTimestamp(),
     });
 
+    AdminSuccessNotificationService.show(
+      'Inventory category created successfully.',
+    );
     return InventoryCategoryModel(id: slug, name: trimmed);
   }
 
@@ -54,6 +57,9 @@ class InventoryCategoryService {
       'name': category.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show(
+      'Inventory category updated successfully.',
+    );
   }
 
   Future<void> deleteCategory(String id) async {
@@ -61,6 +67,9 @@ class InventoryCategoryService {
       throw ArgumentError('Cannot delete a category without an ID.');
     }
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show(
+      'Inventory category deleted successfully.',
+    );
   }
 
   String _slugify(String value) {

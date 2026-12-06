@@ -2,6 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/managed_user_model.dart';
+import 'admin_success_notification_service.dart';
 
 /// Client facade for admin user management.
 ///
@@ -58,6 +59,7 @@ class UserManagementService {
         'displayName': displayName.trim(),
     });
     final data = Map<String, dynamic>.from(result.data as Map? ?? {});
+    AdminSuccessNotificationService.show('User created successfully.');
     return ManagedUserModel(
       uid: (data['uid'] ?? '').toString(),
       email: (data['email'] ?? email).toString(),
@@ -72,6 +74,7 @@ class UserManagementService {
       'uid': uid,
       'role': role.trim().toLowerCase(),
     });
+    AdminSuccessNotificationService.show('User role updated successfully.');
   }
 
   Future<void> updateUser({
@@ -87,6 +90,7 @@ class UserManagementService {
       'displayName': displayName.trim(),
       'role': role.trim().toLowerCase(),
     });
+    AdminSuccessNotificationService.show('User updated successfully.');
   }
 
   Future<void> disableUser({required String uid}) async {
@@ -94,5 +98,6 @@ class UserManagementService {
     await _callable('disableManagedUser').call(<String, dynamic>{
       'uid': uid,
     });
+    AdminSuccessNotificationService.show('User disabled successfully.');
   }
 }

@@ -259,10 +259,9 @@ class _ScheduledNotificationEditorScreenState
     );
     if (!mounted) return;
     if (success) {
-      _returnToQueue('Notification deleted.');
+      _returnToQueue();
     } else {
       setState(() => _workingAction = null);
-      _showError(provider.errorMessage ?? 'Failed to delete notification.');
     }
   }
 
@@ -280,10 +279,9 @@ class _ScheduledNotificationEditorScreenState
     );
     if (!mounted) return;
     if (success) {
-      _returnToQueue('Notification rescheduled.');
+      _returnToQueue();
     } else {
       setState(() => _workingAction = null);
-      _showError(provider.errorMessage ?? 'Failed to reschedule notification.');
     }
   }
 
@@ -297,10 +295,9 @@ class _ScheduledNotificationEditorScreenState
     );
     if (!mounted) return;
     if (success) {
-      _returnToQueue('Notification sent.');
+      _returnToQueue();
     } else {
       setState(() => _workingAction = null);
-      _showError(provider.errorMessage ?? 'Failed to send notification.');
     }
   }
 
@@ -342,29 +339,12 @@ class _ScheduledNotificationEditorScreenState
       pickedTime.minute,
     );
     if (!scheduledAt.isAfter(DateTime.now())) {
-      _showError('Please choose a future date and time.');
       return null;
     }
     return scheduledAt;
   }
 
-  void _returnToQueue(String message) {
-    final messenger = ScaffoldMessenger.of(context);
+  void _returnToQueue() {
     Navigator.of(context).pop();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 }

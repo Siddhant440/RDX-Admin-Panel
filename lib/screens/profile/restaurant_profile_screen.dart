@@ -61,17 +61,6 @@ class _RestaurantProfileScreenState
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok ? 'Settings saved' : 'Failed to save settings',
-          style: AppTextStyles.bodySecondary(context).copyWith(
-            color: Colors.white,
-          ),
-        ),
-      ),
-    );
-
     if (ok) {
       Navigator.of(context).maybePop();
     }

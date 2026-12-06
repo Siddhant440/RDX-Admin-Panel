@@ -18,6 +18,7 @@ class DashboardSection extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final String? periodLabel;
+  final int? count;
   final List<Widget> children;
 
   const DashboardSection({
@@ -29,6 +30,7 @@ class DashboardSection extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.periodLabel,
+    this.count,
     required this.children,
   });
 
@@ -85,6 +87,25 @@ class DashboardSection extends StatelessWidget {
                   ],
                 ),
               ),
+              if (count != null) ...[
+                SizedBox(width: context.w(8)),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.w(8),
+                    vertical: context.h(3),
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: AppTextStyles.bodySemi(context).copyWith(
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
               if (periodLabel != null ||
                   (actionLabel != null && onAction != null))
                 Row(

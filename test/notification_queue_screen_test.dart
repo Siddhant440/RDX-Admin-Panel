@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/screens/notifications/notification_queue_screen.dart';
-import 'package:rdx_admin/screens/notifications/notification_screen.dart';
 import 'package:rdx_admin/services/notification_service.dart';
 
 void main() {
-  testWidgets('queue count opens full-message cards and scheduled editor',
+  testWidgets('queue shows full-message cards and scheduled editor',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -24,31 +22,46 @@ void main() {
         overrides: [
           notificationProvider.overrideWith((ref) => provider),
         ],
-        child: const MaterialApp(home: NotificationScreen()),
+        child: const MaterialApp(home: NotificationQueueScreen()),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-
-    final queueButton = find.text('Queue (1)');
-    expect(
-      tester
-          .widget<TextButton>(
-            find.byKey(const ValueKey('notification-queue-button')),
-          )
-          .style!
-          .foregroundColor!
-          .resolve({}),
-      AppColors.primary,
-    );
-    await tester.ensureVisible(queueButton);
-    await tester.tap(queueButton);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
     const message =
         'The full scheduled message appears on this queue card for editing.';
     expect(find.text(message), findsOneWidget);
+    final scheduledAt = tester.getRect(
+      find.byKey(
+        const ValueKey('queued-notification-scheduled-at-queued-1'),
+      ),
+    );
+    final createdAt = tester.getRect(
+      find.byKey(
+        const ValueKey('queued-notification-created-at-queued-1'),
+      ),
+    );
+    expect(scheduledAt.top, createdAt.top);
+    expect(createdAt.left - scheduledAt.right, lessThan(24));
+    expect(
+      find.descendant(
+        of: find.byKey(
+          const ValueKey('queued-notification-scheduled-at-queued-1'),
+        ),
+        matching: find.byIcon(Icons.schedule_outlined),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(
+          const ValueKey('queued-notification-created-at-queued-1'),
+        ),
+        matching: find.byIcon(Icons.add_circle_outline),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Created at:'), findsOneWidget);
     await tester.tap(find.text(message));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -203,6 +216,34 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(
+      find.byKey(
+        const ValueKey('queued-notification-created-at-queued-1'),
+      ),
+      findsNothing,
+    );
+    expect(find.textContaining('Last updated at:'), findsOneWidget);
+    final scheduledRect = tester.getRect(
+      find.byKey(
+        const ValueKey('queued-notification-scheduled-at-queued-1'),
+      ),
+    );
+    final updatedRect = tester.getRect(
+      find.byKey(
+        const ValueKey('queued-notification-updated-at-queued-1'),
+      ),
+    );
+    expect(scheduledRect.top, updatedRect.top);
+    expect(updatedRect.left - scheduledRect.right, lessThan(24));
+    expect(
+      find.descendant(
+        of: find.byKey(
+          const ValueKey('queued-notification-updated-at-queued-1'),
+        ),
+        matching: find.byIcon(Icons.update_outlined),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -272,6 +313,17 @@ class _QueueNotificationService implements NotificationService {
 
   @override
   Future<List<NotificationModel>> fetchHistory() async => notifications;
+
+  @override
+  Future<NotificationHistoryPage> fetchHistoryPage({
+    required NotificationHistoryCursor? cursor,
+    int limit = 5,
+  }) async =>
+      const NotificationHistoryPage(
+        notifications: [],
+        nextCursor: null,
+        hasMore: false,
+      );
 
   @override
   Future<List<NotificationModel>> fetchAdminActivity() async => const [];

@@ -317,6 +317,7 @@ async function fetchCouponStats() {
   const now = new Date();
   const inThreeDays = addDays(now, 3);
   let active = 0;
+  let expiringCount = 0;
   const expiring = [];
 
   for (const doc of snap.docs) {
@@ -334,13 +335,14 @@ async function fetchCouponStats() {
     if (effective === "active") {
       active += 1;
       if (end && end >= now && end <= inThreeDays) {
+        expiringCount += 1;
         const code = String(d.code || doc.id).toUpperCase();
         if (expiring.length < 5) expiring.push(code);
       }
     }
   }
 
-  return { active, expiring };
+  return { active, expiring, expiringCount };
 }
 
 async function fetchLiveOperational() {
@@ -459,6 +461,16 @@ function topSelling(orders, limit = 5) {
     }));
 }
 
+function summarizeNames(names, totalCount, fallback) {
+  const visibleNames = names.slice(0, 3);
+  if (visibleNames.length === 0) return fallback;
+
+  const remainingCount = Math.max(0, totalCount - visibleNames.length);
+  return `${visibleNames.join(", ")}${
+    remainingCount > 0 ? `, ${remainingCount} more` : ""
+  }`;
+}
+
 function buildAttention({
   criticalStockCount,
   lowStockCount,
@@ -466,6 +478,7 @@ function buildAttention({
   criticalItemNames,
   lowStockItemNames,
   expiringCouponCodes,
+  expiringCouponCount,
 }) {
   const items = [];
   if (criticalStockCount > 0) {
@@ -473,7 +486,11 @@ function buildAttention({
       kind: "criticalStock",
       severity: "critical",
       title: `${criticalStockCount} item${criticalStockCount === 1 ? "" : "s"} critical`,
-      subtitle: criticalItemNames.slice(0, 3).join(", ") || "Below safe stock level",
+      subtitle: summarizeNames(
+        criticalItemNames,
+        criticalStockCount,
+        "Below safe stock level"
+      ),
       route: "/inventory",
       filter_hint: "Critical",
     });
@@ -483,7 +500,11 @@ function buildAttention({
       kind: "lowStock",
       severity: "warning",
       title: `${lowStockCount} item${lowStockCount === 1 ? "" : "s"} low stock`,
-      subtitle: lowStockItemNames.slice(0, 3).join(", ") || "Below minimum threshold",
+      subtitle: summarizeNames(
+        lowStockItemNames,
+        lowStockCount,
+        "Below minimum threshold"
+      ),
       route: "/inventory",
       filter_hint: "Low Stock",
     });
@@ -498,12 +519,16 @@ function buildAttention({
       filter_hint: "Unpaid",
     });
   }
-  if (expiringCouponCodes.length > 0) {
+  if (expiringCouponCount > 0) {
     items.push({
       kind: "expiringCoupon",
       severity: "info",
-      title: `${expiringCouponCodes.length} coupon${expiringCouponCodes.length === 1 ? "" : "s"} expiring soon`,
-      subtitle: expiringCouponCodes.slice(0, 3).join(", "),
+      title: `${expiringCouponCount} coupon${expiringCouponCount === 1 ? "" : "s"} expiring soon`,
+      subtitle: summarizeNames(
+        expiringCouponCodes,
+        expiringCouponCount,
+        "Expiring soon"
+      ),
       route: "/coupons",
       filter_hint: "Active",
     });
@@ -783,6 +808,7 @@ exports.getDashboardStats = functions
         criticalItemNames: inventory.criticalNames,
         lowStockItemNames: inventory.lowNames,
         expiringCouponCodes: coupons.expiring,
+        expiringCouponCount: coupons.expiringCount,
       });
       const couponUsagesCount = periodOrders.filter(
         (order) => order.couponCode.length > 0 || order.offerId.length > 0
@@ -895,6 +921,7 @@ exports.getDashboardStats = functions
 
 exports.resolveCustomWindows = resolveCustomWindows;
 exports.resolveWindows = resolveWindows;
+exports.buildAttention = buildAttention;
 
 // APP: CUSTOMER APP — exposes only ranked menu item names, not dashboard data.
 exports.getTopSellingProducts = functions

@@ -145,18 +145,12 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         route != '/support' &&
         route != '/rewards' &&
         route != '/user-management') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('You do not have access to this section.')));
       return;
     }
     if (route == '/rewards' && !perms.canViewRewards) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Rewards are admin-only.')));
       return;
     }
     if (route == '/user-management' && !perms.canManageUsers) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('User management is admin-only.')));
       return;
     }
 
@@ -175,13 +169,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         confirmButtonLabel: 'Log out');
     if (confirmed != true || !mounted) return;
 
-    try {
-      await ref.read(authProvider).signOut();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Failed to log out. $e')));
-    }
+    await ref.read(authProvider).signOut();
   }
 
   Widget _content() {

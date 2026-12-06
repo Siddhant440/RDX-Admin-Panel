@@ -34,7 +34,6 @@ class _InventoryItemDetailScreenState
   final List<InventoryStockHistoryEntry> _stockHistory = [];
   String? _historyCursor;
   String? _historyError;
-  String? _historyNotice;
   bool _historyLoading = true;
   bool _historyLoadingMore = false;
 
@@ -72,7 +71,6 @@ class _InventoryItemDetailScreenState
         if (!loadMore) _stockHistory.clear();
         _stockHistory.addAll(page.entries);
         _historyCursor = page.nextCursor;
-        _historyNotice = null;
         _historyLoading = false;
         _historyLoadingMore = false;
       });
@@ -88,9 +86,6 @@ class _InventoryItemDetailScreenState
             ..addAll(_legacyHistory(item));
           _historyCursor = null;
           _historyError = null;
-          _historyNotice =
-              'Showing available legacy history. Deploy the updated '
-              'manageInventory Cloud Function to load all stock movements.';
           _historyLoading = false;
           _historyLoadingMore = false;
         });
@@ -191,15 +186,8 @@ class _InventoryItemDetailScreenState
     );
     if (confirmed != true || !mounted) return;
 
-    try {
-      await ref.read(inventoryProvider).deleteItem(item.id);
-      if (mounted) Navigator.of(context).pop();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to delete material. $error')),
-      );
-    }
+    await ref.read(inventoryProvider).deleteItem(item.id);
+    if (mounted) Navigator.of(context).pop();
   }
 
   Widget _buildStockHistory(
@@ -220,7 +208,6 @@ class _InventoryItemDetailScreenState
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Could not load stock history: $_historyError'),
             TextButton(
               onPressed: () => _loadStockHistory(),
               child: const Text('Retry'),
@@ -237,14 +224,6 @@ class _InventoryItemDetailScreenState
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_historyNotice != null) ...[
-              Text(
-                _historyNotice!,
-                style: AppTextStyles.body(context).copyWith(color: AppColors.of(context).textSecondary,
-                ),
-              ),
-              SizedBox(height: context.h(8)),
-            ],
             Text(
               'No stock history is available.',
               style: AppTextStyles.body(context),
@@ -285,14 +264,6 @@ class _InventoryItemDetailScreenState
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_historyNotice != null) ...[
-            Text(
-              _historyNotice!,
-              style: AppTextStyles.body(context).copyWith(color: AppColors.of(context).textSecondary,
-              ),
-            ),
-            SizedBox(height: context.h(12)),
-          ],
           Expanded(
             child: Scrollbar(
               controller: _historyScrollController,
@@ -308,7 +279,8 @@ class _InventoryItemDetailScreenState
                   for (final dateKey in sortedDateKeys) ...[
                     Text(
                       _historyDateLabel(grouped[dateKey]!.first.occurredAt),
-                      style: AppTextStyles.bodySemi(context).copyWith(color: AppColors.of(context).textMuted,
+                      style: AppTextStyles.bodySemi(context).copyWith(
+                        color: AppColors.of(context).textMuted,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -317,13 +289,6 @@ class _InventoryItemDetailScreenState
                       _StockHistoryTile(item: item, entry: entry),
                       SizedBox(height: context.h(8)),
                     ],
-                  ],
-                  if (_historyError != null) ...[
-                    SizedBox(height: context.h(4)),
-                    Text(
-                      'Could not load more history: $_historyError',
-                      style: AppTextStyles.body(context).copyWith(color: AppColors.danger),
-                    ),
                   ],
                   if (_historyCursor != null)
                     Align(
@@ -354,7 +319,8 @@ class _InventoryItemDetailScreenState
               child: Text(
                 'End of stock history',
                 textAlign: TextAlign.center,
-                style: AppTextStyles.bodySemi(context).copyWith(color: AppColors.of(context).textMuted,
+                style: AppTextStyles.bodySemi(context).copyWith(
+                  color: AppColors.of(context).textMuted,
                 ),
               ),
             ),
@@ -425,7 +391,8 @@ class _InventoryItemDetailScreenState
             ),
             Expanded(
               child: Padding(
-                padding: Responsive.pagePadding(context, top: context.h(12), bottom: context.h(12)),
+                padding: Responsive.pagePadding(context,
+                    top: context.h(12), bottom: context.h(12)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -580,12 +547,14 @@ class _StockHistoryTile extends StatelessWidget {
       children: [
         Text(
           label,
-          style: AppTextStyles.bodySemi(context).copyWith(color: colors.textMuted),
+          style:
+              AppTextStyles.bodySemi(context).copyWith(color: colors.textMuted),
         ),
         SizedBox(width: context.w(6)),
         Text(
           value,
-          style: AppTextStyles.body(context).copyWith(color: colors.textPrimary),
+          style:
+              AppTextStyles.body(context).copyWith(color: colors.textPrimary),
         ),
       ],
     );
@@ -642,7 +611,8 @@ class _SectionCard extends StatelessWidget {
                 SizedBox(width: context.w(8)),
                 Text(
                   title,
-                  style: AppTextStyles.bodyLargeSemi(context).copyWith(color: colors.textPrimary),
+                  style: AppTextStyles.bodyLargeSemi(context)
+                      .copyWith(color: colors.textPrimary),
                 ),
               ],
             ),

@@ -88,46 +88,39 @@ class _FeesEditorState extends ConsumerState<FeesEditor> {
 
     if (gst == null || gst < 0 || gst > 100) {
       _log('Fee save stopped: GST validation failed.');
-      _snack('GST % must be between 0 and 100.');
       return;
     }
     if (lateFee == null || lateFee < 0) {
       _log('Fee save stopped: late-night fee validation failed.');
-      _snack('Late night fee must be a non-negative number.');
       return;
     }
     if (longDist == null || longDist < 0) {
       _log('Fee save stopped: long-distance fee validation failed.');
-      _snack('Long distance fee must be a non-negative number.');
       return;
     }
     if (delivery == null || delivery < 0) {
       _log('Fee save stopped: delivery fee validation failed.');
-      _snack('Delivery fee must be a non-negative number.');
       return;
     }
     if (freeAbove == null || freeAbove < 0) {
       _log('Fee save stopped: free-delivery threshold validation failed.');
-      _snack('Free delivery threshold must be a non-negative number.');
       return;
     }
     if (!_isHhMm(start) || !_isHhMm(end)) {
       _log('Fee save stopped: late-night time validation failed.');
-      _snack('Late night times must be HH:MM (24h), e.g. 22:00.');
       return;
     }
 
     _log('Fee form validated; sending save request to SettingsProvider.');
     setState(() => _saving = true);
     final ok = await ref.read(settingsProvider).saveFees(
-          gstPercent: gst,
-          lateNightFee: lateFee,
-          lateNightStart: start,
-          lateNightEnd: end,
-          longDistanceFee: longDist,
-          deliveryFee: delivery,
-          freeDeliveryAbove: freeAbove
-        );
+        gstPercent: gst,
+        lateNightFee: lateFee,
+        lateNightStart: start,
+        lateNightEnd: end,
+        longDistanceFee: longDist,
+        deliveryFee: delivery,
+        freeDeliveryAbove: freeAbove);
     if (!mounted) {
       _log('Fee save response received after the editor was disposed.');
       return;
@@ -137,12 +130,7 @@ class _FeesEditorState extends ConsumerState<FeesEditor> {
         ? 'Fee save completed successfully.'
         : 'Fee save failed; SettingsProvider reported an error.');
     if (ok) {
-      _snack('Fees saved. Orders will use these amounts from the server.');
       Navigator.of(context).pop();
-    } else {
-      _snack(
-        ref.read(settingsProvider).errorMessage ?? 'Failed to save fees.'
-      );
     }
   }
 
@@ -151,175 +139,146 @@ class _FeesEditorState extends ConsumerState<FeesEditor> {
     return m != null;
   }
 
-  void _snack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message))
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (!ref.watch(authProvider).permissions.canEditSettings) {
       return const Scaffold(
-        body: Center(child: Text('Only admins can edit order fees.'))
-      );
+          body: Center(child: Text('Only admins can edit order fees.')));
     }
     final colors = AppColors.of(context);
 
     return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        children: [
-          const RdxHeader(
-            title: 'Order Fees',
-            showBackButton: true
-          ),
+        backgroundColor: colors.background,
+        body: Column(children: [
+          const RdxHeader(title: 'Order Fees', showBackButton: true),
           Expanded(
-            child: SingleChildScrollView(
-              padding: Responsive.pagePadding(context, top: context.h(12)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _sectionCard(
-                    context,
-                    colors: colors,
-                    icon: Icons.receipt_long_outlined,
-                    title: 'Tax',
-                    children: [
-                      RdxTextField(
-                        controller: _gstCtrl,
-                        label: 'GST %',
-                        hint: 'e.g. 5',
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ]
-                      ),
-                    ]
-                  ),
-                  SizedBox(height: context.h(16)),
-                  _sectionCard(
-                    context,
-                    colors: colors,
-                    icon: Icons.local_shipping_outlined,
-                    title: 'Delivery Fees',
-                    children: [
-                      RdxTextField(
-                        controller: _deliveryCtrl,
-                        label: 'Delivery fee (₹)',
-                        hint: 'e.g. 0',
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ]
-                      ),
-                      SizedBox(height: context.h(16)),
-                      RdxTextField(
-                        controller: _freeAboveCtrl,
-                        label: 'Free delivery above (₹)',
-                        hint: 'e.g. 500',
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ]
-                      ),
-                    ]
-                  ),
-                  SizedBox(height: context.h(16)),
-                  _sectionCard(
-                    context,
-                    colors: colors,
-                    icon: Icons.route_outlined,
-                    title: 'Long Distance Fee',
-                    children: [
-                      RdxTextField(
-                        controller: _longDistanceCtrl,
-                        label: 'Long distance fee (₹)',
-                        hint: 'e.g. 29',
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ]
-                      ),
-                    ]
-                  ),
-                  SizedBox(height: context.h(16)),
-                  _sectionCard(
-                    context,
-                    colors: colors,
-                    icon: Icons.access_time_outlined,
-                    title: 'Late Night Delivery',
-                    children: [
-                      RdxTextField(
-                        controller: _lateFeeCtrl,
-                        label: 'Late night fee (₹)',
-                        hint: 'e.g. 5',
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                        ]
-                      ),
-                      SizedBox(height: context.h(16)),
-                      LayoutBuilder(
-                        builder: (context, c) {
-                          final stack = c.maxWidth < 420;
-                          final start = _LateNightTimeField(
-                            label: 'Late night start',
-                            value: _lateStartCtrl.text,
-                            onChanged: (value) => setState(
-                              () => _lateStartCtrl.text = value
-                            )
-                          );
-                          final end = _LateNightTimeField(
-                            label: 'Late night end',
-                            value: _lateEndCtrl.text,
-                            onChanged: (value) => setState(
-                              () => _lateEndCtrl.text = value
-                            )
-                          );
-                          if (stack) {
-                            return Column(
-                              children: [
-                                start,
-                                SizedBox(height: context.h(16)),
-                                end,
-                              ]
-                            );
-                          }
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+              child: SingleChildScrollView(
+                  padding: Responsive.pagePadding(context, top: context.h(12)),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _sectionCard(context,
+                            colors: colors,
+                            icon: Icons.receipt_long_outlined,
+                            title: 'Tax',
                             children: [
-                              Expanded(child: start),
-                              SizedBox(width: context.w(16)),
-                              Expanded(child: end),
-                            ]
-                          );
-                        }
-                      ),
-                    ]
-                  ),
-                  SizedBox(height: context.h(16)),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: RdxActionButton.save(
-                      label: 'Save fees',
-                      minWidth: context.w(140),
-                      isLoading: _saving,
-                      onPressed: _save
-                    )
-                  ),
-                ]
-              )
-            )
-          ),
-        ]
-      )
-    );
+                              RdxTextField(
+                                  controller: _gstCtrl,
+                                  label: 'GST %',
+                                  hint: 'e.g. 5',
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9.]')),
+                                  ]),
+                            ]),
+                        SizedBox(height: context.h(16)),
+                        _sectionCard(context,
+                            colors: colors,
+                            icon: Icons.local_shipping_outlined,
+                            title: 'Delivery Fees',
+                            children: [
+                              RdxTextField(
+                                  controller: _deliveryCtrl,
+                                  label: 'Delivery fee (₹)',
+                                  hint: 'e.g. 0',
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9.]')),
+                                  ]),
+                              SizedBox(height: context.h(16)),
+                              RdxTextField(
+                                  controller: _freeAboveCtrl,
+                                  label: 'Free delivery above (₹)',
+                                  hint: 'e.g. 500',
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9.]')),
+                                  ]),
+                            ]),
+                        SizedBox(height: context.h(16)),
+                        _sectionCard(context,
+                            colors: colors,
+                            icon: Icons.route_outlined,
+                            title: 'Long Distance Fee',
+                            children: [
+                              RdxTextField(
+                                  controller: _longDistanceCtrl,
+                                  label: 'Long distance fee (₹)',
+                                  hint: 'e.g. 29',
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9.]')),
+                                  ]),
+                            ]),
+                        SizedBox(height: context.h(16)),
+                        _sectionCard(context,
+                            colors: colors,
+                            icon: Icons.access_time_outlined,
+                            title: 'Late Night Delivery',
+                            children: [
+                              RdxTextField(
+                                  controller: _lateFeeCtrl,
+                                  label: 'Late night fee (₹)',
+                                  hint: 'e.g. 5',
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'[0-9.]')),
+                                  ]),
+                              SizedBox(height: context.h(16)),
+                              LayoutBuilder(builder: (context, c) {
+                                final stack = c.maxWidth < 420;
+                                final start = _LateNightTimeField(
+                                    label: 'Late night start',
+                                    value: _lateStartCtrl.text,
+                                    onChanged: (value) => setState(
+                                        () => _lateStartCtrl.text = value));
+                                final end = _LateNightTimeField(
+                                    label: 'Late night end',
+                                    value: _lateEndCtrl.text,
+                                    onChanged: (value) => setState(
+                                        () => _lateEndCtrl.text = value));
+                                if (stack) {
+                                  return Column(children: [
+                                    start,
+                                    SizedBox(height: context.h(16)),
+                                    end,
+                                  ]);
+                                }
+                                return Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: start),
+                                      SizedBox(width: context.w(16)),
+                                      Expanded(child: end),
+                                    ]);
+                              }),
+                            ]),
+                        SizedBox(height: context.h(16)),
+                        Align(
+                            alignment: Alignment.centerRight,
+                            child: RdxActionButton.save(
+                                label: 'Save fees',
+                                minWidth: context.w(140),
+                                isLoading: _saving,
+                                onPressed: _save)),
+                      ]))),
+        ]));
   }
 
   Widget _sectionCard(
@@ -330,28 +289,21 @@ class _FeesEditorState extends ConsumerState<FeesEditor> {
     required List<Widget> children,
   }) {
     return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(context.h(20)),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(context.h(14)),
-        border: Border.all(color: colors.border)
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: context.h(18), color: AppColors.primary),
-              SizedBox(width: context.w(8)),
-              Text(title, style: AppTextStyles.bodyLargeSemi(context)),
-            ]
-          ),
+        width: double.infinity,
+        padding: EdgeInsets.all(context.h(20)),
+        decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(context.h(14)),
+            border: Border.all(color: colors.border)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: context.h(18), color: AppColors.primary),
+            SizedBox(width: context.w(8)),
+            Text(title, style: AppTextStyles.bodyLargeSemi(context)),
+          ]),
           SizedBox(height: context.h(16)),
           ...children,
-        ]
-      )
-    );
+        ]));
   }
 }
 
@@ -368,10 +320,7 @@ class _LateNightTimeField extends StatelessWidget {
 
   TimeOfDay _parseTime(String value) {
     final parts = value.split(':');
-    return TimeOfDay(
-      hour: int.parse(parts[0]),
-      minute: int.parse(parts[1])
-    );
+    return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
   }
 
   String _formatTime(TimeOfDay time) {
@@ -388,65 +337,45 @@ class _LateNightTimeField extends StatelessWidget {
     final displayValue =
         parsed == null ? value : _formatTime(_parseTime(value));
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label,
           style: AppTextStyles.body(context)
-              .copyWith(color: colors.textSecondary)
-        ),
-        SizedBox(height: context.h(6)),
-        InkWell(
+              .copyWith(color: colors.textSecondary)),
+      SizedBox(height: context.h(6)),
+      InkWell(
           borderRadius: BorderRadius.circular(context.h(5)),
           onTap: () async {
             final initialTime = parsed == null
                 ? const TimeOfDay(hour: 22, minute: 0)
                 : _parseTime(value);
             if (kDebugMode) {
-              debugPrint(
-                '[FeesEditor] $label time picker opened.'
-              );
+              debugPrint('[FeesEditor] $label time picker opened.');
             }
             final selected = await showTimePicker(
-              context: context,
-              initialTime: initialTime
-            );
+                context: context, initialTime: initialTime);
             if (selected == null) {
               if (kDebugMode) {
-                debugPrint(
-                  '[FeesEditor] $label time selection cancelled.'
-                );
+                debugPrint('[FeesEditor] $label time selection cancelled.');
               }
               return;
             }
             if (kDebugMode) {
-              debugPrint(
-                '[FeesEditor] $label time selected.'
-              );
+              debugPrint('[FeesEditor] $label time selected.');
             }
-            onChanged(
-              '${selected.hour.toString().padLeft(2, '0')}:'
-              '${selected.minute.toString().padLeft(2, '0')}'
-            );
+            onChanged('${selected.hour.toString().padLeft(2, '0')}:'
+                '${selected.minute.toString().padLeft(2, '0')}');
           },
           child: Container(
-            height: context.h(38),
-            width: double.infinity,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.background,
-              borderRadius: BorderRadius.circular(context.h(5)),
-              border: Border.all(color: colors.border)
-            ),
-            child: Text(
-              displayValue,
-              style: AppTextStyles.bodyLargeSemi(context)
-                  .copyWith(color: colors.textSecondary)
-            )
-          )
-        ),
-      ]
-    );
+              height: context.h(38),
+              width: double.infinity,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: colors.background,
+                  borderRadius: BorderRadius.circular(context.h(5)),
+                  border: Border.all(color: colors.border)),
+              child: Text(displayValue,
+                  style: AppTextStyles.bodyLargeSemi(context)
+                      .copyWith(color: colors.textSecondary)))),
+    ]);
   }
 }

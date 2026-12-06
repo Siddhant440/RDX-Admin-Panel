@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'admin_success_notification_service.dart';
 
 /// Persists the restaurant's total table count independently of any
 /// order / checkout form submission.
@@ -40,5 +41,6 @@ class TableConfigService {
       },
       SetOptions(merge: true),
     );
+    AdminSuccessNotificationService.show('Table count updated successfully.');
   }
 }

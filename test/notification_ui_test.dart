@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/core/router/app_router.dart';
-import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/screens/notifications/notification_activity_screen.dart';
@@ -101,6 +100,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('header can show a subtitle below title with back button',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: RdxHeader(
+            title: 'Rewards',
+            subtitle: 'Points by order total · referrals · activity',
+            showBackButton: true,
+            showSubtitleWithBackButton: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.text('Points by order total · referrals · activity'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('View all action text style scales with screen height',
       (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -172,7 +193,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('schedule dialog uses standard app dialog and picker controls',
+  testWidgets('compose hides schedule and queue entry points while disabled',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -190,83 +211,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Scheduled title');
-    await tester.enterText(fields.at(1), 'Scheduled message');
-    await tester.pump();
-    await tester.ensureVisible(find.text('Schedule'));
+    expect(find.text('Schedule'), findsNothing);
+    expect(find.textContaining('Queue ('), findsNothing);
     expect(
-      tester
-          .widget<OutlinedButton>(
-            find.ancestor(
-              of: find.text('Schedule'),
-              matching: find.byType(OutlinedButton),
-            ),
-          )
-          .onPressed,
-      isNotNull,
-    );
-    await tester.tap(find.text('Schedule'));
-    await tester.pumpAndSettle();
-
-    final scheduleDialog = find.ancestor(
-      of: find.text('Schedule Notification'),
-      matching: find.byType(Dialog),
-    );
-    expect(scheduleDialog, findsOneWidget);
-    expect(
-      find.ancestor(
-        of: find.text('Cancel'),
-        matching: find.byType(TextButton),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: scheduleDialog,
-        matching: find.byType(OutlinedButton),
-      ),
+      find.byKey(const ValueKey('notification-queue-button')),
       findsNothing,
     );
-
-    await tester.tap(find.text('MM/DD/YYYY'));
-    await tester.pumpAndSettle();
-    final datePicker = find.byType(DatePickerDialog);
-    expect(datePicker, findsOneWidget);
-    expect(
-      Theme.of(tester.element(datePicker)).colorScheme.primary,
-      AppColors.primary,
-    );
-    expect(
-      Theme.of(tester.element(datePicker))
-          .datePickerTheme
-          .headerBackgroundColor,
-      AppColors.primary,
-    );
-    await tester.tap(
-      find.descendant(of: datePicker, matching: find.text('Cancel')),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('02:30 PM'));
-    await tester.pumpAndSettle();
-    final timePicker = find.byType(TimePickerDialog);
-    expect(timePicker, findsOneWidget);
-    expect(
-      Theme.of(tester.element(timePicker)).colorScheme.primary,
-      AppColors.primary,
-    );
-    expect(
-      Theme.of(tester.element(timePicker)).timePickerTheme.dialHandColor,
-      AppColors.primary,
-    );
-    await tester.tap(
-      find.descendant(of: timePicker, matching: find.text('Cancel')),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
     expect(find.text('Schedule Notification'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -290,23 +240,16 @@ void main() {
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextFormField);
-    final scheduleButton = find.ancestor(
-      of: find.text('Schedule'),
-      matching: find.byType(OutlinedButton),
-    );
     final sendButton = find.ancestor(
       of: find.text('Send Now'),
       matching: find.byType(ElevatedButton),
     );
 
     void expectActionsDisabled() {
-      expect(tester.widget<OutlinedButton>(scheduleButton).onPressed, isNull);
       expect(tester.widget<ElevatedButton>(sendButton).onPressed, isNull);
     }
 
     void expectActionsEnabled() {
-      expect(
-          tester.widget<OutlinedButton>(scheduleButton).onPressed, isNotNull);
       expect(tester.widget<ElevatedButton>(sendButton).onPressed, isNotNull);
     }
 
@@ -617,6 +560,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('activity header always shows disabled action icons when empty',
+      (tester) async {
+    final provider = NotificationProvider(_ActivityNotificationService());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationActivityScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final deleteAll = tester.widget<IconButton>(
+      find.byKey(const ValueKey('activity-delete-all')),
+    );
+    final markAllRead = tester.widget<IconButton>(
+      find.byKey(const ValueKey('activity-mark-all-read')),
+    );
+
+    expect(deleteAll.onPressed, isNull);
+    expect(markAllRead.onPressed, isNull);
+    expect(deleteAll.icon, isA<Icon>());
+    expect(markAllRead.icon, isA<Icon>());
+    expect(find.text('Delete all'), findsNothing);
+    expect(find.text('Mark all read'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('business activity card menu deletes without confirmation',
       (tester) async {
     tester.view.physicalSize = const Size(1366, 900);
@@ -730,9 +703,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final deleteAllButton = tester.widget<IconButton>(
+      find.byKey(const ValueKey('activity-delete-all')),
+    );
+    final markAllReadButton = tester.widget<IconButton>(
+      find.byKey(const ValueKey('activity-mark-all-read')),
+    );
+    final deleteColors = deleteAllButton.style!.foregroundColor!;
+    final markColors = markAllReadButton.style!.foregroundColor!;
+    expect(deleteColors.resolve({}), markColors.resolve({}));
+    expect(
+      deleteColors.resolve({WidgetState.disabled}),
+      markColors.resolve({WidgetState.disabled}),
+    );
+
     await tester.tap(find.byKey(const ValueKey('activity-delete-all')));
     await tester.pumpAndSettle();
 
+    expect(deleteAllButton.onPressed, isNotNull);
     expect(find.text('Do you want to delete all the notifications?'),
         findsOneWidget);
     expect(service.deletedActivityCalls, isEmpty);
@@ -986,6 +974,17 @@ class _ActivityNotificationService implements NotificationService {
 
   @override
   Future<List<NotificationModel>> fetchHistory() async => const [];
+
+  @override
+  Future<NotificationHistoryPage> fetchHistoryPage({
+    required NotificationHistoryCursor? cursor,
+    int limit = 5,
+  }) async =>
+      const NotificationHistoryPage(
+        notifications: [],
+        nextCursor: null,
+        hasMore: false,
+      );
 
   @override
   Future<List<NotificationModel>> fetchAdminActivity() async => const [];

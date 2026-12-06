@@ -12,6 +12,7 @@ const {
   isAdminInitiatedOrderStatusChange,
   isAdminInitiatedPaymentChange,
   isLivePosPromotion,
+  customerNotificationTarget,
 } = require("./notificationPolicy");
 const { ADMIN_TOPIC } = require("./notificationPolicy");
 const {
@@ -34,6 +35,7 @@ function publishEvent(
   sourceId,
   {
     customer = true,
+    userId = null,
     admin = false,
     orderTotal = null,
     adminTitle = title,
@@ -42,6 +44,7 @@ function publishEvent(
 ) {
   const deliveries = [];
   if (customer) {
+    const target = customerNotificationTarget(userId);
     deliveries.push(createAndDeliverNotification({
       eventId: eventDocumentId(category, eventId),
       title,
@@ -49,7 +52,7 @@ function publishEvent(
       category,
       sourceId,
       orderTotal,
-      audience: "allApp",
+      ...target,
     }));
   }
   if (admin) {
@@ -175,8 +178,8 @@ exports.notifyAppOrderStatusChanged = functions
   .onUpdate(async (change, context) => {
     const before = change.before.data() || {};
     const after = change.after.data() || {};
+    const userId = String(after.customer_id || after.user_id || "").trim();
     if (
-      !String(after.customer_id || "").trim() ||
       String(before.status || "").toLowerCase() ===
         String(after.status || "").toLowerCase()
     ) {
@@ -197,7 +200,8 @@ exports.notifyAppOrderStatusChanged = functions
       copy.customer.message,
       orderId,
       {
-        customer: true,
+        customer: Boolean(userId),
+        userId,
         admin: !isAdminInitiatedOrderStatusChange(after),
         orderTotal: after.total,
         adminTitle: copy.admin.title,
@@ -265,7 +269,8 @@ exports.notifyOrderRefundChanged = functions
     const isCancelled =
       String(after.status || "").toLowerCase() === "cancelled";
     if (wasCancelled || !isCancelled) return null;
-    if (String(after.customer_id || "").trim()) return null;
+    const userId = String(after.customer_id || after.user_id || "").trim();
+    if (userId) return null;
 
     const refundedPoints =
       Math.max(0, Math.floor(Number(after.reward_points_refunded) || 0));
@@ -273,16 +278,6 @@ exports.notifyOrderRefundChanged = functions
     if (!paid && refundedPoints <= 0) return null;
 
     const orderId = context.params.orderId;
-    const customerCopy = paid
-      ? {
-        title: "Refund information",
-        message:
-          "Your cancelled order is eligible for a refund. Processing time depends on your payment provider.",
-      }
-      : {
-        title: "Reward points returned",
-        message: `${refundedPoints} reward points have been returned to your account.`,
-      };
     const adminCopy = paid
       ? {
         title: "Refund eligibility update",
@@ -296,15 +291,13 @@ exports.notifyOrderRefundChanged = functions
     return publishEvent(
       "refund",
       context.eventId,
-      customerCopy.title,
-      customerCopy.message,
+      adminCopy.title,
+      adminCopy.message,
       orderId,
       {
-        customer: true,
+        customer: false,
         admin: true,
         orderTotal: after.total,
-        adminTitle: adminCopy.title,
-        adminMessage: adminCopy.message,
       }
     );
   });

@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../models/regionality_model.dart';
+import 'admin_success_notification_service.dart';
 
 /// Handles reading and writing regionalities to Firestore.
 ///
@@ -60,6 +60,7 @@ class RegionalityService {
       'updated_at': FieldValue.serverTimestamp(),
     });
 
+    AdminSuccessNotificationService.show('Regionality created successfully.');
     return RegionalityModel(id: slug, name: trimmedName);
   }
 
@@ -74,6 +75,7 @@ class RegionalityService {
       'name': regionality.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    AdminSuccessNotificationService.show('Regionality updated successfully.');
   }
 
   Future<void> deleteRegionality(String id) async {
@@ -82,6 +84,7 @@ class RegionalityService {
     }
 
     await _col.doc(id).delete();
+    AdminSuccessNotificationService.show('Regionality deleted successfully.');
   }
 
   String _slugify(String value) {

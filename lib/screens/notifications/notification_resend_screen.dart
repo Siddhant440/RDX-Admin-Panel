@@ -205,10 +205,9 @@ class _NotificationResendScreenState
     );
     if (!mounted) return;
     if (success) {
-      _returnToHistory('A new notification was sent.');
+      _returnToHistory();
     } else {
       setState(() => _workingAction = null);
-      _showError(provider.errorMessage ?? 'Failed to resend notification.');
     }
   }
 
@@ -225,10 +224,9 @@ class _NotificationResendScreenState
     );
     if (!mounted) return;
     if (success) {
-      _returnToHistory('A new scheduled notification was created.');
+      _returnToHistory();
     } else {
       setState(() => _workingAction = null);
-      _showError(provider.errorMessage ?? 'Failed to schedule notification.');
     }
   }
 
@@ -279,29 +277,12 @@ class _NotificationResendScreenState
       pickedTime.minute,
     );
     if (!scheduledAt.isAfter(DateTime.now())) {
-      _showError('Please choose a future date and time.');
       return null;
     }
     return scheduledAt;
   }
 
-  void _returnToHistory(String message) {
-    final messenger = ScaffoldMessenger.of(context);
+  void _returnToHistory() {
     Navigator.of(context).pop();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 }
