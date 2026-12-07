@@ -1059,7 +1059,9 @@ class _ActivityError extends StatelessWidget {
           const Spacer(),
           TextButton(
             onPressed: onRetry,
-            child: const Text('Retry'),
+            child: Text(
+              'Retry',
+            ),
           ),
         ],
       ),

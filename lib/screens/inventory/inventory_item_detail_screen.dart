@@ -210,7 +210,9 @@ class _InventoryItemDetailScreenState
           children: [
             TextButton(
               onPressed: () => _loadStockHistory(),
-              child: const Text('Retry'),
+              child: Text(
+                'Retry',
+              ),
             ),
           ],
         ),

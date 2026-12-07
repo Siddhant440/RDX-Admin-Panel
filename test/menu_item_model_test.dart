@@ -79,6 +79,32 @@ void main() {
     expect(restoredData['available'], isTrue);
   });
 
+  test('round trips up to three menu item photos with the first as cover', () {
+    final item = MenuItemModel.fromJson({
+      'id': 'loaded-fries',
+      'name': 'Loaded Fries',
+      'description': '',
+      'image': 'legacy-cover.jpg',
+      'images': ['cover.jpg', 'detail-1.jpg', 'detail-2.jpg', 'extra.jpg'],
+    });
+
+    expect(item.imageUrl, 'cover.jpg');
+    expect(item.galleryImages, ['cover.jpg', 'detail-1.jpg', 'detail-2.jpg']);
+    expect(item.toFirestore()['images'], item.galleryImages);
+  });
+
+  test('keeps URL-only menu items as a single-image gallery', () {
+    final item = MenuItemModel.fromJson({
+      'id': 'coffee',
+      'name': 'Coffee',
+      'description': '',
+      'image': 'https://example.com/coffee.jpg',
+    });
+
+    expect(item.galleryImages, ['https://example.com/coffee.jpg']);
+    expect(item.toFirestore()['images'], isEmpty);
+  });
+
   test('round trips a side item with multiple served-with targets', () {
     final item = MenuItemModel(
       id: 'fries',

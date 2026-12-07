@@ -737,7 +737,9 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
                             children: [
                               TextButton(
                                 onPressed: _loadAll,
-                                child: const Text('Retry'),
+                                child: Text(
+                                  'Retry',
+                                ),
                               ),
                             ],
                           ),
@@ -758,7 +760,9 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
                                 alignment: Alignment.centerRight,
                                 child: TextButton(
                                   onPressed: _loadAll,
-                                  child: const Text('Retry'),
+                                  child: Text(
+                                    'Retry',
+                                  ),
                                 ),
                               ),
                             Expanded(child: _sectionContent(context, colors)),

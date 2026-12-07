@@ -97,6 +97,7 @@ class MenuItemModel {
   final String name;
   final String description;
   final String image;
+  final List<String> images;
   final bool isAvailable;
   final bool showOnMobileApp;
   final bool isFeatured;
@@ -135,6 +136,7 @@ class MenuItemModel {
     required this.name,
     required this.description,
     String? image,
+    List<String>? images,
     bool? isAvailable,
     bool? isFeatured,
     this.sortOrder = 0,
@@ -166,7 +168,8 @@ class MenuItemModel {
     bool? featuredItem,
     bool? isVeg,
     bool? showOnMobileApp,
-  })  : image = image ?? imageUrl ?? '',
+  })  : images = _resolveImages(images),
+        image = _resolveImage(images, image ?? imageUrl ?? ''),
         isAvailable = isAvailable ?? available ?? true,
         showOnMobileApp = showOnMobileApp ?? true,
         isFeatured = isFeatured ?? featuredItem ?? false,
@@ -181,6 +184,8 @@ class MenuItemModel {
         servedWithItem = servedWithItem ?? '';
 
   String get imageUrl => image;
+  List<String> get galleryImages =>
+      images.isNotEmpty ? images : (image.isEmpty ? const [] : [image]);
   bool get available => isAvailable;
   bool get featuredItem => isFeatured;
   bool get isVeg => dietaryType == DietaryType.veg;
@@ -201,6 +206,7 @@ class MenuItemModel {
         name: name,
         description: description,
         image: image,
+        images: images,
         isAvailable: isAvailable ?? available ?? this.isAvailable,
         showOnMobileApp: showOnMobileApp ?? this.showOnMobileApp,
         isFeatured: isFeatured ?? featuredItem ?? this.isFeatured,
@@ -252,6 +258,7 @@ class MenuItemModel {
       name: json['name']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       image: json['image']?.toString() ?? json['image_url']?.toString() ?? '',
+      images: _strings(json['images']),
       isAvailable:
           _parseBool(json['is_available'] ?? json['available']) ?? true,
       showOnMobileApp: _parseBool(
@@ -293,6 +300,7 @@ class MenuItemModel {
         'name': name,
         'description': description,
         'image': image,
+        'images': images,
         'is_available': isAvailable,
         'available': isAvailable,
         'show_on_mobile_app': showOnMobileApp,
@@ -438,6 +446,19 @@ class MenuItemModel {
           .where((item) => item.isNotEmpty)
           .toList()
       : const [];
+
+  static List<String> _resolveImages(List<String>? values) => values == null
+      ? const []
+      : values
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .take(3)
+          .toList(growable: false);
+
+  static String _resolveImage(List<String>? values, String fallback) {
+    final gallery = _resolveImages(values);
+    return gallery.isNotEmpty ? gallery.first : fallback;
+  }
 
   static List<MenuItemSize> _sizes(dynamic value) {
     if (value is! List) return const [];

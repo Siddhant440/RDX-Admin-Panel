@@ -142,7 +142,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                 onPressed: _openActivity,
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.primary,
-                  textStyle: AppTextStyles.bodySemi(context),
+                  textStyle: AppTextStyles.buttonLabel(context),
                 ),
                 child: const Text('View all'),
               ),
@@ -405,7 +405,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                   onPressed: _openQueue,
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.primary,
-                    textStyle: AppTextStyles.bodySemi(context),
+                    textStyle: AppTextStyles.buttonLabel(context),
                     padding: EdgeInsets.symmetric(horizontal: context.w(8)),
                     minimumSize: Size(0, context.h(36)),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -666,7 +666,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                                 onPressed: () => Navigator.pop(dialogContext),
                                 style: TextButton.styleFrom(
                                   foregroundColor: colors.textSecondary,
-                                  textStyle: AppTextStyles.bodySemi(context),
+                                  textStyle: AppTextStyles.buttonLabel(context),
                                 ),
                                 child: const Text('Cancel'),
                               ),

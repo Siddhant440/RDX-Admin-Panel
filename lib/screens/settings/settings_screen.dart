@@ -214,7 +214,9 @@ class _IdentityCard extends ConsumerWidget {
         trailing: canEdit
             ? TextButton(
                 onPressed: () => _openProfile(context),
-                child: const Text('Edit Restaurant Profile'))
+                child: Text(
+                  'Edit Restaurant Profile',
+                ))
             : null,
         child: Column(children: [
           _LabeledInput(
@@ -355,7 +357,9 @@ class _OrderFeesSettings extends StatelessWidget {
       trailing: canEdit
           ? TextButton(
               onPressed: () => _editFees(context),
-              child: const Text('Edit fees charges'))
+              child: Text(
+                'Edit fees charges',
+              ))
           : null,
       child: Column(children: [
         _FeeValueTile(

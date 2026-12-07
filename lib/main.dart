@@ -8,6 +8,7 @@ import 'package:rdx_admin/screens/main/main_screen.dart';
 import 'firebase_options.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
+import 'core/theme/text_styles.dart';
 import 'core/utils/responsive_size.dart';
 import 'providers/auth_provider.dart';
 import 'widgets/dialogs/admin_success_notification_overlay.dart';
@@ -154,12 +155,19 @@ class RdxAdminApp extends ConsumerWidget {
         final bottomInset = Responsive.useBottomNav(context)
             ? Responsive.bottomNavHeight(context) + context.h(16)
             : context.h(24);
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (child != null) child,
-            AdminSuccessNotificationOverlay(bottomInset: bottomInset),
-          ],
+        return TextButtonTheme(
+          data: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              textStyle: AppTextStyles.buttonLabel(context),
+            ),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (child != null) child,
+              AdminSuccessNotificationOverlay(bottomInset: bottomInset),
+            ],
+          ),
         );
       },
       home: AnimatedSwitcher(

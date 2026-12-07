@@ -532,7 +532,9 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   onPressed: _itemsLoading ? null : _loadMenuItems,
-                  child: const Text('Retry'),
+                  child: Text(
+                    'Retry',
+                  ),
                 ),
               ),
               SizedBox(height: context.h(8)),

@@ -87,7 +87,7 @@ class RdxNoticeDialog extends StatelessWidget {
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.primary,
-                textStyle: AppTextStyles.bodySemi(context),
+                textStyle: AppTextStyles.buttonLabel(context),
               ),
             ),
           ),

@@ -429,10 +429,12 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                          TextButton(
-                              onPressed: () =>
-                                  ref.read(liveOrdersProvider).load(),
-                              child: const Text('Retry')),
+                            TextButton(
+                                onPressed: () =>
+                                    ref.read(liveOrdersProvider).load(),
+                                child: Text(
+                                  'Retry',
+                                )),
                           ],
                         )))),
 

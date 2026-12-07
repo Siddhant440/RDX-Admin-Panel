@@ -1,12 +1,18 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/screens/menu/menu_manage_category_screen.dart';
 import 'package:rdx_admin/screens/menu/widgets/menu_item_card.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../models/category_model.dart';
@@ -54,6 +60,208 @@ const String _kCreatePreparationValue = '__create_preparation__';
 /// same deferred-creation contract as [_kPendingRegionalityId].
 const String _kPendingPreparationId = '__pending_preparation__';
 
+class _MenuPhoto {
+  const _MenuPhoto({
+    required this.url,
+    this.storagePath,
+    this.pendingBytes,
+    this.contentType = 'image/jpeg',
+  });
+
+  final String url;
+  final String? storagePath;
+  final Uint8List? pendingBytes;
+  final String contentType;
+
+  bool get isPending => pendingBytes != null;
+}
+
+ImageProvider<Object> _menuPhotoImageProvider(_MenuPhoto photo) {
+  final bytes = photo.pendingBytes;
+  if (bytes != null) return MemoryImage(bytes);
+  return NetworkImage(photo.url);
+}
+
+String _photoUploadFailureMessage(Object error) {
+  if (error is! FirebaseException) {
+    return 'Photo upload failed: $error';
+  }
+
+  final code = error.code.replaceFirst('storage/', '');
+  switch (code) {
+    case 'unauthorized':
+      return 'Firebase Storage denied this upload. Check that the Storage '
+          'rules are deployed, your account has admin access, and the image '
+          'is under 10 MB.';
+    case 'unauthenticated':
+      return 'Your session has expired. Sign in again and retry.';
+    case 'quota-exceeded':
+      return 'Firebase Storage quota has been exceeded.';
+    case 'retry-limit-exceeded':
+      return 'The upload could not complete after retries. Check your '
+          'connection and try again.';
+    default:
+      final details = error.message?.trim();
+      return details == null || details.isEmpty
+          ? 'Photo upload failed (${error.code}). Please try again.'
+          : 'Photo upload failed (${error.code}): $details';
+  }
+}
+
+class _PhotoReviewDialog extends StatefulWidget {
+  const _PhotoReviewDialog({
+    required this.title,
+    required this.imageProvider,
+    this.message,
+    this.onUpload,
+  });
+
+  final String title;
+  final ImageProvider imageProvider;
+  final String? message;
+  final Future<_MenuPhoto> Function()? onUpload;
+
+  @override
+  State<_PhotoReviewDialog> createState() => _PhotoReviewDialogState();
+}
+
+class _PhotoReviewDialogState extends State<_PhotoReviewDialog> {
+  bool _isUploading = false;
+  String? _uploadError;
+
+  Future<void> _upload() async {
+    final upload = widget.onUpload;
+    if (upload == null || _isUploading) return;
+
+    setState(() {
+      _isUploading = true;
+      _uploadError = null;
+    });
+
+    try {
+      final photo = await upload();
+      if (mounted) Navigator.of(context).pop(photo);
+    } catch (error, stackTrace) {
+      debugPrint('Uploading menu item photo failed: $error\n$stackTrace');
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _uploadError = _photoUploadFailureMessage(error);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogWidth =
+        math.min(480.0, screenSize.width - context.w(32)).clamp(0.0, 480.0);
+    final dialogHeight =
+        math.min(620.0, screenSize.height - context.h(32)).clamp(0.0, 620.0);
+    final imageHeight = math.min(
+      280.0,
+      math.max(120.0, screenSize.height * 0.35),
+    );
+
+    return PopScope(
+      canPop: !_isUploading,
+      child: Dialog(
+        backgroundColor: colors.surface,
+        insetPadding: EdgeInsets.all(context.w(12).clamp(6.0, 12.0)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(context.h(12)),
+        ),
+        child: SizedBox(
+          width: dialogWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: dialogHeight),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(context.w(20)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    widget.title,
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary),
+                  ),
+                  SizedBox(height: context.h(14)),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(context.h(10)),
+                    child: Container(
+                      height: imageHeight,
+                      width: double.infinity,
+                      color: colors.surfaceVariant,
+                      child: Image(
+                        image: widget.imageProvider,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Center(
+                          child: Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (widget.message != null) ...[
+                    SizedBox(height: context.h(14)),
+                    Text(
+                      widget.message!,
+                      style: AppTextStyles.body(context)
+                          .copyWith(color: colors.textSecondary),
+                    ),
+                  ],
+                  if (_uploadError != null) ...[
+                    SizedBox(height: context.h(10)),
+                    Text(
+                      _uploadError!,
+                      style: AppTextStyles.bodySmall(context)
+                          .copyWith(color: colors.danger),
+                    ),
+                  ],
+                  SizedBox(height: context.h(18)),
+                  if (widget.onUpload == null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: RdxActionButton(
+                        label: 'Close',
+                        isPrimary: false,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: RdxActionButton(
+                            label: 'Discard',
+                            isPrimary: false,
+                            onPressed: _isUploading
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                          ),
+                        ),
+                        SizedBox(width: context.w(10)),
+                        Expanded(
+                          child: RdxActionButton(
+                            label: 'Upload',
+                            isLoading: _isUploading,
+                            onPressed: _isUploading ? null : _upload,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class CreateMenuScreen extends ConsumerStatefulWidget {
   final String? itemId;
   const CreateMenuScreen({super.key, this.itemId});
@@ -67,6 +275,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _image = TextEditingController();
+  final List<_MenuPhoto?> _photos = [null];
+  final Set<int> _photoLoadingSlots = {};
+  final List<_MenuPhoto> _photosToDeleteAfterSave = [];
   final _price = TextEditingController();
   final _sortOrder = TextEditingController(text: '0');
   final _ingredientInput = TextEditingController();
@@ -133,6 +344,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   ];
 
   bool get _editing => widget.itemId != null;
+
+  List<_MenuPhoto> get _uploadedPhotos =>
+      _photos.whereType<_MenuPhoto>().toList(growable: false);
 
   MenuCategoryType get _menuCategoryType => _itemType == MenuItemType.main
       ? MenuCategoryType.main
@@ -489,6 +703,407 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     await RdxNoticeDialog.show(context, message: message);
   }
 
+  Future<void> _pickAndUploadPhoto(int index) async {
+    if (!mounted || _photoLoadingSlots.contains(index)) return;
+    setState(() => _photoLoadingSlots.add(index));
+
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+        maxWidth: 2400,
+        maxHeight: 2400,
+      );
+      if (selected == null || !mounted) return;
+
+      _image.clear();
+      setState(() {});
+
+      final bytes = await selected.readAsBytes();
+      if (!mounted) return;
+
+      final uploadedPhoto = await showDialog<_MenuPhoto>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _PhotoReviewDialog(
+          title: 'Upload item photo',
+          imageProvider: MemoryImage(bytes),
+          message:
+              'Add this image to the item now? It will be uploaded when you '
+              'save the form.',
+          onUpload: () async => _MenuPhoto(
+            url: '',
+            pendingBytes: bytes,
+            contentType: selected.mimeType?.startsWith('image/') == true
+                ? selected.mimeType!
+                : 'image/jpeg',
+          ),
+        ),
+      );
+      if (uploadedPhoto == null || !mounted) return;
+
+      setState(() {
+        final previousPhoto = _photos[index];
+        if (previousPhoto != null && !previousPhoto.isPending) {
+          _photosToDeleteAfterSave.add(previousPhoto);
+        }
+        _photos[index] = uploadedPhoto;
+        _photoLoadingSlots.remove(index);
+      });
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Selecting menu item photo failed: $error\n$stackTrace',
+      );
+      final message = error is MissingPluginException
+          ? 'Photo selection is not available on this device.'
+          : error is PlatformException && error.code == 'photo_access_denied'
+              ? 'Allow photo access in device settings, then try again.'
+              : 'Unable to open this photo. Please try another image.';
+      await _showErrorDialog(message);
+    } finally {
+      if (mounted && _photoLoadingSlots.contains(index)) {
+        setState(() => _photoLoadingSlots.remove(index));
+      }
+    }
+  }
+
+  Future<_MenuPhoto> _uploadPhoto(
+    Uint8List bytes,
+    int index,
+    String? mimeType,
+  ) async {
+    final contentType =
+        mimeType?.startsWith('image/') == true ? mimeType! : 'image/jpeg';
+    final fileExtension = contentType
+        .substring('image/'.length)
+        .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+    final itemName = _name.text.trim().toLowerCase();
+    final safeItemName = itemName
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final fileName =
+        'img-${safeItemName.isEmpty ? 'item' : safeItemName}-${index + 1}-'
+        '${DateTime.now().microsecondsSinceEpoch}.'
+        '${fileExtension.isEmpty ? 'jpg' : fileExtension}';
+    final storageRef =
+        FirebaseStorage.instance.ref().child('menu_item_images/$fileName');
+    final uploaded = await storageRef.putData(
+      bytes,
+      SettableMetadata(contentType: contentType),
+    );
+
+    try {
+      return _MenuPhoto(
+        url: await uploaded.ref.getDownloadURL(),
+        storagePath: uploaded.ref.fullPath,
+      );
+    } catch (_) {
+      try {
+        await uploaded.ref.delete();
+      } catch (error, stackTrace) {
+        debugPrint(
+          'Cleaning up an incomplete menu photo upload failed: '
+          '$error\n$stackTrace',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<_MenuPhoto>> _uploadPendingPhotosForSave(
+    List<_MenuPhoto> uploadedDuringSave,
+  ) async {
+    final photosToSave = <_MenuPhoto>[];
+    for (var index = 0; index < _photos.length; index++) {
+      final photo = _photos[index];
+      if (photo == null) continue;
+
+      final bytes = photo.pendingBytes;
+      if (bytes == null) {
+        photosToSave.add(photo);
+        continue;
+      }
+
+      final uploaded = await _uploadPhoto(bytes, index, photo.contentType);
+      uploadedDuringSave.add(uploaded);
+      photosToSave.add(uploaded);
+    }
+    return photosToSave;
+  }
+
+  String _photoDialogTitle(int index) {
+    final itemName = _name.text.trim();
+    return 'img-${itemName.isEmpty ? 'item' : itemName}-${index + 1}';
+  }
+
+  Future<void> _showPhotoPreview(int index) async {
+    final photo = _photos[index];
+    if (photo == null) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _PhotoReviewDialog(
+        title: _photoDialogTitle(index),
+        imageProvider: _menuPhotoImageProvider(photo),
+      ),
+    );
+  }
+
+  void _showPhotoActions(BuildContext buttonContext, int index) {
+    final renderObject = buttonContext.findRenderObject();
+    if (renderObject is! RenderBox) return;
+
+    final buttonPosition = renderObject.localToGlobal(Offset.zero);
+    showGeneralDialog<void>(
+      context: buttonContext,
+      barrierDismissible: true,
+      barrierLabel: 'Photo actions',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return RdxActionMenuDialog(
+          position: buttonPosition,
+          gap: 6,
+          items: [
+            RdxActionMenuItem(
+              title: 'Reupload',
+              icon: Icons.refresh_rounded,
+              onTap: () => _pickAndUploadPhoto(index),
+            ),
+            RdxActionMenuItem(
+              title: 'Delete',
+              icon: Icons.delete_outline_rounded,
+              textColor: AppColors.danger,
+              onTap: () => _confirmDeletePhoto(index),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDeletePhoto(int index) async {
+    final photo = _photos[index];
+    if (photo == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => RdxDeleteDialog(
+        title: 'Delete Photo',
+        itemName: _photoDialogTitle(index),
+        warningMessage:
+            'This photo will be removed from the menu item when you save.',
+        deleteButtonLabel: 'Delete photo',
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      if (!photo.isPending) {
+        _photosToDeleteAfterSave.add(photo);
+      }
+      _photos.removeAt(index);
+      if (_photos.isEmpty) _photos.add(null);
+    });
+  }
+
+  Widget _photoPickerTile(BuildContext context, int index) {
+    final photo = _photos[index];
+    final colors = AppColors.of(context);
+    final width = context.w(260).clamp(160.0, 260.0);
+
+    return SizedBox(
+      width: width,
+      child: AspectRatio(
+        aspectRatio: MenuItemCard.imageAspectRatioFor(context),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: photo == null
+                    ? () => _pickAndUploadPhoto(index)
+                    : () => _showPhotoPreview(index),
+                borderRadius: BorderRadius.circular(context.h(10)),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(context.h(10)),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: photo == null
+                      ? Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_photoLoadingSlots.contains(index))
+                              SizedBox(
+                                width: context.h(26),
+                                height: context.h(26),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: colors.primary,
+                                ),
+                              )
+                            else
+                              Icon(
+                                Icons.add_photo_alternate_outlined,
+                                color: colors.primary,
+                                size: context.h(26),
+                              ),
+                            SizedBox(height: context.h(5)),
+                            Text(
+                              'Photo ${index + 1}',
+                              style: AppTextStyles.bodySmall(context),
+                            ),
+                          ],
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(context.h(9)),
+                          child: Image(
+                            image: _menuPhotoImageProvider(photo),
+                            fit: BoxFit.cover,
+                            loadingBuilder: (context, child, progress) {
+                              if (progress == null) return child;
+                              return Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: colors.primary,
+                                ),
+                              );
+                            },
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+            if (photo != null && _photoLoadingSlots.contains(index))
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black26,
+                    borderRadius: BorderRadius.circular(context.h(10)),
+                  ),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: AppColors.white,
+                    ),
+                  ),
+                ),
+              ),
+            if (photo == null &&
+                index > 0 &&
+                !_photoLoadingSlots.contains(index))
+              Positioned(
+                top: context.h(6),
+                right: context.w(6),
+                child: Material(
+                  color: AppColors.white,
+                  shape: const CircleBorder(),
+                  elevation: context.h(2),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => setState(() => _photos.removeAt(index)),
+                    child: SizedBox(
+                      width: context.w(34),
+                      height: context.h(34),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: context.h(18),
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (photo != null)
+              Positioned(
+                top: context.h(6),
+                right: context.w(6),
+                child: Builder(
+                  builder: (buttonContext) => Material(
+                    color: AppColors.white,
+                    shape: const CircleBorder(),
+                    elevation: context.h(2),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _showPhotoActions(buttonContext, index),
+                      child: SizedBox(
+                        width: context.w(34),
+                        height: context.h(34),
+                        child: Icon(
+                          Icons.more_vert_rounded,
+                          size: context.h(18),
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deletePhotoStorage(_MenuPhoto photo) async {
+    final storage = FirebaseStorage.instance;
+    if (photo.storagePath case final path?) {
+      await storage.ref(path).delete();
+      return;
+    }
+
+    final uri = Uri.tryParse(photo.url);
+    if (uri?.scheme == 'gs' ||
+        uri?.host == 'firebasestorage.googleapis.com' ||
+        uri?.host == 'storage.googleapis.com') {
+      await storage.refFromURL(photo.url).delete();
+    }
+  }
+
+  Future<bool> _cleanupPhotoUploads(List<_MenuPhoto> photos) async {
+    var cleanupFailed = false;
+    for (final photo in photos) {
+      final path = photo.storagePath;
+      if (path == null) continue;
+      try {
+        await FirebaseStorage.instance.ref(path).delete();
+      } catch (error, stackTrace) {
+        cleanupFailed = true;
+        debugPrint(
+            'Cleaning up an unsaved menu photo failed: $error\n$stackTrace');
+      }
+    }
+    return cleanupFailed;
+  }
+
+  Future<String?> _finalizePhotoChangesAfterSave() async {
+    var deletionFailed = false;
+    for (final photo in _photosToDeleteAfterSave.toList()) {
+      try {
+        await _deletePhotoStorage(photo);
+        _photosToDeleteAfterSave.remove(photo);
+      } catch (error, stackTrace) {
+        deletionFailed = true;
+        debugPrint(
+            'Deleting a replaced menu photo failed: $error\n$stackTrace');
+      }
+    }
+
+    if (deletionFailed) {
+      return 'The menu item was saved, but one or more old photos could not '
+          'be deleted from storage.';
+    }
+    return null;
+  }
+
   Future<void> _openCreateTagDialog() async {
     if (_customTags.length >= TagService.maxCustomTags) {
       await _showErrorDialog(
@@ -632,12 +1247,17 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     final sizes = _hasSizes ? _currentSizes : const <MenuItemSize>[];
     final price = _resolvedPrice;
     final served = _legacyServedWith();
+    final photoUrls = _uploadedPhotos
+        .where((photo) => !photo.isPending)
+        .map((photo) => photo.url)
+        .toList();
 
     return MenuItemModel(
       id: widget.itemId ?? 'preview',
       name: _name.text.trim().isEmpty ? 'Item Name' : _name.text.trim(),
       description: _description.text.trim(),
-      imageUrl: _image.text.trim(),
+      imageUrl: photoUrls.isNotEmpty ? photoUrls.first : _image.text.trim(),
+      images: photoUrls,
       available: _available,
       showOnMobileApp: _showOnMobileApp,
       featuredItem: _tags.contains('Featured'),
@@ -723,7 +1343,11 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       final item = await ref.read(menuProvider).getItemById(widget.itemId!);
       _name.text = item.name;
       _description.text = item.description;
-      _image.text = item.imageUrl;
+      _photos
+        ..clear()
+        ..addAll(item.images.map((url) => _MenuPhoto(url: url)));
+      if (_photos.isEmpty) _photos.add(null);
+      _image.text = item.images.isEmpty ? item.imageUrl : '';
       _price.text = item.price.toString();
       _sortOrder.text = item.sortOrder.toString();
       _primaryCategory = item.primaryCategoryId;
@@ -911,12 +1535,37 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       }
     }
 
+    final uploadedDuringSave = <_MenuPhoto>[];
+    late final List<_MenuPhoto> photosToSave;
+    try {
+      photosToSave = await _uploadPendingPhotosForSave(uploadedDuringSave);
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Uploading staged menu photos during save failed: $error\n$stackTrace',
+      );
+      final cleanupFailed = await _cleanupPhotoUploads(uploadedDuringSave);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      final message = _photoUploadFailureMessage(error);
+      await _showErrorDialog(
+        cleanupFailed
+            ? '$message Some temporary uploads could not be removed.'
+            : message,
+      );
+      return;
+    }
+
+    final uploadedImageUrls = photosToSave.map((photo) => photo.url).toList();
+
     final served = _legacyServedWith();
     final item = MenuItemModel(
       id: widget.itemId ?? '',
       name: _name.text.trim(),
       description: _description.text.trim(),
-      imageUrl: _image.text.trim(),
+      imageUrl: uploadedImageUrls.isNotEmpty
+          ? uploadedImageUrls.first
+          : _image.text.trim(),
+      images: uploadedImageUrls,
       available: _available,
       showOnMobileApp: _showOnMobileApp,
       featuredItem: _tags.contains('Featured'),
@@ -948,12 +1597,22 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     );
 
     final success = await ref.read(menuProvider).saveItem(item);
-    if (!mounted) return;
-
     if (success) {
+      final cleanupError = await _finalizePhotoChangesAfterSave();
+      if (!mounted) return;
+      if (cleanupError != null) await _showErrorDialog(cleanupError);
+      if (!mounted) return;
       Navigator.pop(context, true);
     } else {
-      if (mounted) setState(() => _loading = false);
+      final cleanupFailed = await _cleanupPhotoUploads(uploadedDuringSave);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      if (cleanupFailed) {
+        await _showErrorDialog(
+          'The menu item was not saved, and one or more uploaded photos '
+          'could not be cleaned up.',
+        );
+      }
     }
   }
 
@@ -1109,19 +1768,24 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     );
   }
 
-  Widget _previewCard(double width) => SizedBox(
-        width: width,
-        child: MenuItemCard(
-          item: _previewItem,
-          categorySelected: _primaryCategory != null,
-          dietarySelected: _dietaryType != null,
-          hasTags: _tags.any((t) => t != 'Featured') || _preparation != null,
-          onToggleAvailability: () {
-            setState(() => _available = !_available);
-          },
-          onActions: (_) {},
-        ),
-      );
+  Widget _previewCard(double width) {
+    final photos = _uploadedPhotos;
+    return SizedBox(
+      width: width,
+      child: MenuItemCard(
+        item: _previewItem,
+        imageProvider:
+            photos.isEmpty ? null : _menuPhotoImageProvider(photos.first),
+        categorySelected: _primaryCategory != null,
+        dietarySelected: _dietaryType != null,
+        hasTags: _tags.any((t) => t != 'Featured') || _preparation != null,
+        onToggleAvailability: () {
+          setState(() => _available = !_available);
+        },
+        onActions: (_) {},
+      ),
+    );
+  }
 
   Widget _actionButtons(BuildContext context, AppColorScheme colors) => Row(
         children: [
@@ -1367,11 +2031,63 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
               onChanged: (_) => setState(() {}),
             ),
             SizedBox(height: context.h(15)),
+            Text(
+              'Item photos',
+              style: AppTextStyles.body(context)
+                  .copyWith(color: AppColors.of(context).textMuted),
+            ),
+            SizedBox(height: context.h(6)),
+            Wrap(
+              spacing: context.w(10),
+              runSpacing: context.h(10),
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (var index = 0; index < _photos.length; index++)
+                  _photoPickerTile(context, index),
+                if (_photos.length < 3)
+                  SizedBox(
+                    width: context.w(40).clamp(32.0, 40.0),
+                    height: context.w(40).clamp(32.0, 40.0),
+                    child: IconButton(
+                      tooltip: 'Add another photo',
+                      onPressed: _uploadedPhotos.isEmpty ||
+                              _photos.any((photo) => photo == null)
+                          ? null
+                          : () => setState(() => _photos.add(null)),
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.white,
+                        disabledBackgroundColor: const Color(0xFFE0E0E0),
+                        disabledForegroundColor: const Color(0xFF757575),
+                        fixedSize: Size.square(
+                          context.w(40).clamp(32.0, 40.0),
+                        ),
+                        shape: const CircleBorder(),
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: Icon(
+                        Icons.add,
+                        size: context.h(20).clamp(16.0, 20.0),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: context.h(12)),
+            Center(
+              child: Text(
+                'Or',
+                style: AppTextStyles.bodySmall(context)
+                    .copyWith(color: colors.textMuted),
+              ),
+            ),
+            SizedBox(height: context.h(8)),
             RdxTextField(
               controller: _image,
               maxLength: 120,
-              label: 'Item Image',
+              label: 'Image URL',
               hint: 'Enter image URL',
+              enabled: _uploadedPhotos.isEmpty,
               textCapitalization: TextCapitalization.none,
               onChanged: (_) => setState(() {}),
             ),
@@ -1574,7 +2290,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   ),
                 );
               },
-              child: const Text('Create & Manage Category'),
+              child: Text(
+                'Create & Manage Category',
+              ),
             ),
           ),
           SizedBox(height: context.h(16)),

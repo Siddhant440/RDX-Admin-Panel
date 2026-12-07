@@ -12,6 +12,7 @@ import 'package:rdx_admin/widgets/buttons/rdx_toggle_button.dart';
 /// screen size. No forced external height is required.
 class MenuItemCard extends StatelessWidget {
   final MenuItemModel item;
+  final ImageProvider<Object>? imageProvider;
   final VoidCallback? onToggleAvailability;
   final void Function(BuildContext buttonContext)? onActions;
   final WidgetBuilder? footerBuilder;
@@ -25,6 +26,7 @@ class MenuItemCard extends StatelessWidget {
     required this.item,
     required this.onToggleAvailability,
     required this.onActions,
+    this.imageProvider,
     this.categorySelected = true,
     this.dietarySelected = true,
     this.hasTags = true,
@@ -37,6 +39,7 @@ class MenuItemCard extends StatelessWidget {
     super.key,
     required this.item,
     required this.footerBuilder,
+    this.imageProvider,
     this.categorySelected = true,
     this.dietarySelected = true,
     this.hasTags = true,
@@ -44,9 +47,14 @@ class MenuItemCard extends StatelessWidget {
   })  : onToggleAvailability = null,
         onActions = null;
 
+  static double imageAspectRatioFor(BuildContext context) =>
+      context.isNarrow ? 1.7 : 1.55;
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final cardImageProvider = imageProvider ??
+        (item.imageUrl.trim().isEmpty ? null : NetworkImage(item.imageUrl));
     final preparation = item.preparation;
     final isNarrow = context.isNarrow;
 
@@ -85,7 +93,7 @@ class MenuItemCard extends StatelessWidget {
         children: [
           // ── Image (aspect ratio keeps visual proportion stable) ──
           AspectRatio(
-            aspectRatio: isNarrow ? 1.7 : 1.55,
+            aspectRatio: imageAspectRatioFor(context),
             child: Padding(
               padding: EdgeInsets.all(imagePadding),
               child: ClipRRect(
@@ -93,7 +101,7 @@ class MenuItemCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    item.imageUrl.trim().isEmpty
+                    cardImageProvider == null
                         ? Container(
                             color: colors.surfaceVariant,
                             child: Icon(
@@ -102,8 +110,8 @@ class MenuItemCard extends StatelessWidget {
                               size: context.h(isNarrow ? 36 : 32),
                             ),
                           )
-                        : Image.network(
-                            item.imageUrl,
+                        : Image(
+                            image: cardImageProvider,
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => Container(
                               color: colors.surfaceVariant,
@@ -158,17 +166,19 @@ class MenuItemCard extends StatelessWidget {
                         categorySelected ? item.category : 'Category',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall(context).copyWith(color: AppColors.primary),
+                        style: AppTextStyles.bodySmall(context)
+                            .copyWith(color: AppColors.primary),
                       ),
                     ),
                     if (showPrice) ...[
-                    SizedBox(width: context.w(8)),
-                    Text(
-                      '₹${item.price.toStringAsFixed(2)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.bodyLargeSemi(context).copyWith(color: colors.primary),
-                    ),
+                      SizedBox(width: context.w(8)),
+                      Text(
+                        '₹${item.price.toStringAsFixed(2)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.bodyLargeSemi(context)
+                            .copyWith(color: colors.primary),
+                      ),
                     ],
                   ],
                 ),
@@ -177,7 +187,8 @@ class MenuItemCard extends StatelessWidget {
                   item.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyLargeSemi(context).copyWith(color: colors.textPrimary),
+                  style: AppTextStyles.bodyLargeSemi(context)
+                      .copyWith(color: colors.textPrimary),
                 ),
                 // Always reserve ingredients-line height for stable card size.
                 SizedBox(height: context.h(2)),
@@ -185,8 +196,10 @@ class MenuItemCard extends StatelessWidget {
                   item.ingredients.isNotEmpty
                       ? item.ingredients.join(', ')
                       : ' ',
-                  style: AppTextStyles.bodySmall(context).copyWith(color:
-                        item.ingredients.isNotEmpty ? null : Colors.transparent),
+                  style: AppTextStyles.bodySmall(context).copyWith(
+                      color: item.ingredients.isNotEmpty
+                          ? null
+                          : Colors.transparent),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -266,10 +279,10 @@ class MenuItemCard extends StatelessWidget {
                               item.available ? 'Available' : 'Sold Out',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style:
-                                  AppTextStyles.bodySmall(context).copyWith(color: item.available
-                                    ? AppColors.success
-                                    : colors.textMuted),
+                              style: AppTextStyles.bodySmall(context).copyWith(
+                                  color: item.available
+                                      ? AppColors.success
+                                      : colors.textMuted),
                             ),
                           ),
                           Builder(

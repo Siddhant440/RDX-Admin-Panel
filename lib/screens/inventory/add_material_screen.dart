@@ -490,7 +490,9 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
           ? null
           : TextButton(
               onPressed: _openManageCategory,
-              child: const Text('Create & Manage Category'),
+              child: Text(
+                'Create & Manage Category',
+              ),
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

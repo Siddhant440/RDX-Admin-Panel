@@ -162,7 +162,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       onPressed: provider.refreshError != null
                           ? provider.retryAutoRefresh
                           : provider.refresh,
-                      child: const Text('Retry'),
+                      child: Text(
+                        'Retry',
+                      ),
                     ),
                   ],
                 ),

@@ -121,6 +121,9 @@ class AppTextStyles {
         height: 1.35,
       );
 
+  /// Responsive label style used by every button.
+  static TextStyle buttonLabel(BuildContext context) => bodyLargeSemi(context);
+
   /// Chip / pill / status text
   static TextStyle caption(BuildContext context) => _base(
         context,

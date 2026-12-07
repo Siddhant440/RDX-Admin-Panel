@@ -93,12 +93,13 @@ class _NotificationQueueScreenState
               size: context.h(42),
               color: colors.textMuted,
             ),
-            if (hasLoadError)
-              SizedBox(height: context.h(12)),
+            if (hasLoadError) SizedBox(height: context.h(12)),
             if (hasLoadError)
               TextButton(
                 onPressed: () => ref.read(notificationProvider).load(),
-                child: const Text('Try again'),
+                child: Text(
+                  'Try again',
+                ),
               ),
             if (!hasLoadError) ...[
               SizedBox(height: context.h(12)),

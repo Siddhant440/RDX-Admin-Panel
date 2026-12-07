@@ -161,7 +161,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 alignment: Alignment.centerRight,
                                 child: TextButton(
                                   onPressed: () => _retryLoad(provider),
-                                  child: const Text('Retry'),
+                                  child: Text(
+                                    'Retry',
+                                  ),
                                 ),
                               ),
                             ),
@@ -295,7 +297,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         children: [
           TextButton(
             onPressed: () => _retryLoad(provider),
-            child: const Text('Retry'),
+            child: Text(
+              'Retry',
+            ),
           ),
         ],
       ),

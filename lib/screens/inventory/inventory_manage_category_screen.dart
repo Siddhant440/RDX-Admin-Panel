@@ -411,7 +411,9 @@ class _InventoryManageCategoryScreenState
                             children: [
                               TextButton(
                                 onPressed: _loadAll,
-                                child: const Text('Retry'),
+                                child: Text(
+                                  'Retry',
+                                ),
                               ),
                             ],
                           ),
@@ -437,7 +439,9 @@ class _InventoryManageCategoryScreenState
                                   children: [
                                     TextButton(
                                       onPressed: _loadAll,
-                                      child: const Text('Retry'),
+                                      child: Text(
+                                        'Retry',
+                                      ),
                                     ),
                                   ],
                                 ),

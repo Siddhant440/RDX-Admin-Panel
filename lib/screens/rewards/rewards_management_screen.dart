@@ -419,7 +419,9 @@ class _RewardsManagementScreenState
                       ? null
                       : _addBand,
                   icon: Icon(Icons.add, size: context.h(18)),
-                  label: const Text('Add band')),
+                  label: Text(
+                    'Add band',
+                  )),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(

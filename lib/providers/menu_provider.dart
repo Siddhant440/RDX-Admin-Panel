@@ -214,6 +214,7 @@ class MenuProvider extends ChangeNotifier {
         first.name != second.name ||
         first.description != second.description ||
         first.image != second.image ||
+        !listEquals(first.images, second.images) ||
         first.isAvailable != second.isAvailable ||
         first.showOnMobileApp != second.showOnMobileApp ||
         first.isFeatured != second.isFeatured ||

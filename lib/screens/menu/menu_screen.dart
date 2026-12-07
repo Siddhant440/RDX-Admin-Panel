@@ -384,7 +384,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                     children: [
                       TextButton(
                         onPressed: provider.load,
-                        child: const Text('Retry'),
+                        child: Text(
+                          'Retry',
+                        ),
                       ),
                     ],
                   ),
