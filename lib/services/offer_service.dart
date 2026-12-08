@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../core/utils/image_debug_logger.dart';
 import '../models/coupon_model.dart';
 import '../models/offer_model.dart';
 import 'admin_success_notification_service.dart';
@@ -11,6 +12,10 @@ class OfferService {
 
   Future<List<OfferModel>> fetchOffers() async {
     final snap = await _col.get();
+    debugLogImageResponse(
+      'offers.get',
+      snap.docs.map((doc) => MapEntry(doc.id, doc.data())),
+    );
     final offers = snap.docs.map(OfferModel.fromFirestore).toList()
       ..sort((a, b) => _compareStartDates(b.startDate, a.startDate));
     return offers;

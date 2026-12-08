@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/text_styles.dart';
+import '../../../core/utils/image_debug_logger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/responsive_size.dart';
 import '../../../models/coupon_model.dart';
@@ -271,8 +272,15 @@ class PromotionCard extends StatelessWidget {
                                 ? Image.network(
                                     imageUrl!,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        _imagePlaceholder(context, colors),
+                                    errorBuilder: (_, error, __) {
+                                      debugLogImageLoadFailure(
+                                        source: 'promotion_card',
+                                        recordId: code ?? title,
+                                        imageUrl: imageUrl!,
+                                        error: error,
+                                      );
+                                      return _imagePlaceholder(context, colors);
+                                    },
                                   )
                                 : _imagePlaceholder(context, colors),
                             // Bottom gradient

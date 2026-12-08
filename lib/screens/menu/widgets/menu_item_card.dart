@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
+import 'package:rdx_admin/core/utils/image_debug_logger.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/models/menu_item_model.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_toggle_button.dart';
@@ -113,14 +114,22 @@ class MenuItemCard extends StatelessWidget {
                         : Image(
                             image: cardImageProvider,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              color: colors.surfaceVariant,
-                              child: Icon(
-                                Icons.restaurant_outlined,
-                                color: colors.textMuted,
-                                size: context.h(isNarrow ? 36 : 32),
-                              ),
-                            ),
+                            errorBuilder: (_, error, __) {
+                              debugLogImageLoadFailure(
+                                source: 'menu_item_card',
+                                recordId: item.id.isEmpty ? item.name : item.id,
+                                imageUrl: item.imageUrl,
+                                error: error,
+                              );
+                              return Container(
+                                color: colors.surfaceVariant,
+                                child: Icon(
+                                  Icons.restaurant_outlined,
+                                  color: colors.textMuted,
+                                  size: context.h(isNarrow ? 36 : 32),
+                                ),
+                              );
+                            },
                           ),
                     if (item.featuredItem)
                       Positioned(

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../core/utils/image_debug_logger.dart';
 import '../models/menu_item_model.dart';
 import 'admin_success_notification_service.dart';
 
@@ -14,6 +15,10 @@ class MenuService {
 
   Future<List<MenuItemModel>> fetchMenuItems() async {
     final snapshot = await _col.get();
+    debugLogImageResponse(
+      'menu_items.get',
+      snapshot.docs.map((doc) => MapEntry(doc.id, doc.data())),
+    );
     final items = snapshot.docs.map(MenuItemModel.fromFirestore).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
     return items;
@@ -21,6 +26,10 @@ class MenuService {
 
   Stream<List<MenuItemModel>> streamMenuItems() {
     return _col.snapshots().map((snapshot) {
+      debugLogImageResponse(
+        'menu_items.snapshots',
+        snapshot.docs.map((doc) => MapEntry(doc.id, doc.data())),
+      );
       final items = snapshot.docs.map(MenuItemModel.fromFirestore).toList()
         ..sort((a, b) => a.name.compareTo(b.name));
       return items;
@@ -38,6 +47,10 @@ class MenuService {
       throw Exception('Menu item not found.');
     }
 
+    debugLogImageResponse(
+      'menu_items.getById',
+      [MapEntry(doc.id, doc.data() ?? <String, dynamic>{})],
+    );
     return MenuItemModel.fromFirestore(doc);
   }
 

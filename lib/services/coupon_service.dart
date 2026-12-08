@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/utils/image_debug_logger.dart';
 import '../models/coupon_model.dart';
 import 'admin_success_notification_service.dart';
 
@@ -12,6 +13,10 @@ class CouponService {
 
   Future<List<CouponModel>> fetchCoupons() async {
     final snap = await _col.get();
+    debugLogImageResponse(
+      'coupons.get',
+      snap.docs.map((doc) => MapEntry(doc.id, doc.data())),
+    );
     final coupons = snap.docs.map(CouponModel.fromFirestore).toList()
       ..sort((a, b) => _compareStartDates(b.startDate, a.startDate));
     return coupons;
@@ -19,6 +24,10 @@ class CouponService {
 
   Stream<List<CouponModel>> streamCoupons() {
     return _col.snapshots().map((snapshot) {
+      debugLogImageResponse(
+        'coupons.snapshots',
+        snapshot.docs.map((doc) => MapEntry(doc.id, doc.data())),
+      );
       final coupons = snapshot.docs.map(CouponModel.fromFirestore).toList()
         ..sort((a, b) => _compareStartDates(b.startDate, a.startDate));
       return coupons;
