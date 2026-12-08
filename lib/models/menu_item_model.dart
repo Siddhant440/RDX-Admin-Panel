@@ -257,7 +257,11 @@ class MenuItemModel {
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
-      image: json['image']?.toString() ?? json['image_url']?.toString() ?? '',
+      image: _firstNonEmptyString([
+        json['image'],
+        json['image_url'],
+        json['imageUrl'],
+      ]),
       images: _strings(json['images']),
       isAvailable:
           _parseBool(json['is_available'] ?? json['available']) ?? true,
@@ -446,6 +450,14 @@ class MenuItemModel {
           .where((item) => item.isNotEmpty)
           .toList()
       : const [];
+
+  static String _firstNonEmptyString(Iterable<dynamic> values) {
+    for (final value in values) {
+      final candidate = value?.toString().trim() ?? '';
+      if (candidate.isNotEmpty) return candidate;
+    }
+    return '';
+  }
 
   static List<String> _resolveImages(List<String>? values) => values == null
       ? const []

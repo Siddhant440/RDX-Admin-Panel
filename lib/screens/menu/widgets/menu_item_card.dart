@@ -113,14 +113,29 @@ class MenuItemCard extends StatelessWidget {
                         : Image(
                             image: cardImageProvider,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              color: colors.surfaceVariant,
-                              child: Icon(
-                                Icons.restaurant_outlined,
-                                color: colors.textMuted,
-                                size: context.h(isNarrow ? 36 : 32),
-                              ),
-                            ),
+                            loadingBuilder: (context, child, progress) {
+                              if (progress == null) return child;
+                              return Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: colors.primary,
+                                ),
+                              );
+                            },
+                            errorBuilder: (_, error, ___) {
+                              debugPrint(
+                                'Menu photo failed for item ${item.id} '
+                                '(${error.runtimeType}).',
+                              );
+                              return Container(
+                                color: colors.surfaceVariant,
+                                child: Icon(
+                                  Icons.restaurant_outlined,
+                                  color: colors.textMuted,
+                                  size: context.h(isNarrow ? 36 : 32),
+                                ),
+                              );
+                            },
                           ),
                     if (item.featuredItem)
                       Positioned(

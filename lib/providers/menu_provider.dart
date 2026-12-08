@@ -302,12 +302,15 @@ class MenuProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> saveItem(MenuItemModel item) async {
+  Future<bool> saveItem(
+    MenuItemModel item, {
+    bool createNew = false,
+  }) async {
     errorMessage = null;
     notifyListeners();
 
     try {
-      await _service.saveItem(item);
+      await _service.saveItem(item, createNew: createNew);
       return true;
     } catch (error, stackTrace) {
       _log('Saving menu item failed', error, stackTrace);

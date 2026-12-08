@@ -4,6 +4,7 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/theme/rdx_picker_theme.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/notification_target_section_picker.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -28,6 +29,7 @@ class _NotificationResendScreenState
     extends ConsumerState<NotificationResendScreen> {
   late final TextEditingController _titleController;
   late final TextEditingController _messageController;
+  late NotificationTargetSection _selectedTargetSection;
   String? _workingAction;
 
   bool get _canSubmit =>
@@ -42,6 +44,7 @@ class _NotificationResendScreenState
     _messageController =
         TextEditingController(text: widget.notification.message)
           ..addListener(_onInputChanged);
+    _selectedTargetSection = widget.notification.targetSection;
   }
 
   void _onInputChanged() {
@@ -132,6 +135,13 @@ class _NotificationResendScreenState
                         maxLength: 500,
                         counterText: '${_messageController.text.length}/500',
                       ),
+                      SizedBox(height: context.h(18)),
+                      NotificationTargetSectionPicker(
+                        selected: _selectedTargetSection,
+                        onSelected: (section) {
+                          setState(() => _selectedTargetSection = section);
+                        },
+                      ),
                       SizedBox(height: context.h(16)),
                       Text(
                         'Originally sent ${MaterialLocalizations.of(context).formatFullDate(originalSentAt)} at '
@@ -202,6 +212,7 @@ class _NotificationResendScreenState
     final success = await provider.sendBroadcast(
       title: _titleController.text,
       message: _messageController.text,
+      targetSection: _selectedTargetSection,
     );
     if (!mounted) return;
     if (success) {
@@ -220,6 +231,7 @@ class _NotificationResendScreenState
     final success = await provider.scheduleBroadcast(
       title: _titleController.text,
       message: _messageController.text,
+      targetSection: _selectedTargetSection,
       scheduledAt: scheduledAt,
     );
     if (!mounted) return;

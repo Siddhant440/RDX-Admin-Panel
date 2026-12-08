@@ -60,6 +60,8 @@ class OrderActionsNotifier extends StateNotifier<Set<String>> {
 
   OrderStatus? _nextStatus(OrderStatus status) {
     switch (status) {
+      case OrderStatus.paymentPending:
+        return null;
       case OrderStatus.pending:
         return OrderStatus.preparing;
       case OrderStatus.preparing:

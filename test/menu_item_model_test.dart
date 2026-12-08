@@ -105,6 +105,21 @@ void main() {
     expect(item.toFirestore()['images'], isEmpty);
   });
 
+  test('falls back to legacy image URL fields when the cover field is empty',
+      () {
+    final item = MenuItemModel.fromJson({
+      'id': 'coffee',
+      'name': 'Coffee',
+      'description': '',
+      'image': '',
+      'image_url': 'https://example.com/coffee.jpg',
+      'images': [],
+    });
+
+    expect(item.imageUrl, 'https://example.com/coffee.jpg');
+    expect(item.galleryImages, ['https://example.com/coffee.jpg']);
+  });
+
   test('round trips a side item with multiple served-with targets', () {
     final item = MenuItemModel(
       id: 'fries',

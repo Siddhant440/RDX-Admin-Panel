@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/coupons/widgets/offer_card.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
@@ -34,6 +37,7 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
   final ValueChanged<String>? onPromotionTypeChanged;
   final PromotionAudience? sharedAudience;
   final ValueChanged<PromotionAudience>? onAudienceChanged;
+  final ValueChanged<bool>? onDirtyChanged;
 
   const CreateOfferScreen({
     super.key,
@@ -44,6 +48,7 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
     this.onPromotionTypeChanged,
     this.sharedAudience,
     this.onAudienceChanged,
+    this.onDirtyChanged,
   });
 
   @override
@@ -72,6 +77,8 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
   bool showOnHome = false;
   bool isActive = true;
   PromotionAudience audience = PromotionAudience.app;
+  String? _baselineSnapshot;
+  bool? _lastReportedDirty;
 
   final _categoryService = CategoryService();
   final _menuService = MenuService();
@@ -148,6 +155,8 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     try {
       final categories = await _categoryService.fetchCategories();
       if (!mounted) return;
+      final baselineWasUnchanged =
+          _currentFormSnapshot() == _baselineSnapshot;
       setState(() {
         _categories = _sortedByName(categories, (c) => c.name);
         _categoriesLoading = false;
@@ -156,6 +165,9 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
           _selectedCategoryId = owner?.id ?? _kNoneCategoryValue;
         }
       });
+      if (baselineWasUnchanged) {
+        _baselineSnapshot = _currentFormSnapshot();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _categoriesLoading = false);
@@ -208,6 +220,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       audience = widget.sharedAudience!;
     }
 
+    _baselineSnapshot = _currentFormSnapshot();
     _loadCategories();
     _loadMenuItems();
 
@@ -226,6 +239,52 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     }
 
     discountValueController.addListener(_clampPercentage);
+  }
+
+  String _currentFormSnapshot() => jsonEncode({
+        'title': titleController.text,
+        'description': descriptionController.text,
+        'discountValue': discountValueController.text,
+        'minOrder': minOrderController.text,
+        'maxOrder': maxOrderValueController.text,
+        'maxDiscount': maxDiscountController.text,
+        'usageLimit': usageLimitController.text,
+        'image': imageController.text,
+        'homePriority': homePriorityController.text,
+        'discountType': discountType.name,
+        'startDate': startDate?.toIso8601String(),
+        'endDate': endDate?.toIso8601String(),
+        'active': isActive,
+        'audience': audience.name,
+        'autoApply': autoApply,
+        'showOnHome': showOnHome,
+        'category': _selectedCategoryId,
+        'subcategory': _selectedSubCategoryId,
+        'item': _selectedItemId,
+      });
+
+  bool get _hasUnsavedChanges =>
+      _baselineSnapshot != null &&
+      _currentFormSnapshot() != _baselineSnapshot;
+
+  void _reportDirtyChange() {
+    final callback = widget.onDirtyChanged;
+    if (callback == null) return;
+    final isDirty = _hasUnsavedChanges;
+    if (_lastReportedDirty == isDirty) return;
+    _lastReportedDirty = isDirty;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) callback(isDirty);
+    });
+  }
+
+  Future<void> _handleBack() async {
+    if (isLoading) return;
+    if (_hasUnsavedChanges &&
+        !await confirmDiscardUnsavedChanges(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -388,6 +447,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       setState(() => isLoading = false);
 
       if (success) {
+        _baselineSnapshot = _currentFormSnapshot();
         if (widget.onCreated != null) {
           widget.onCreated!.call();
         } else {
@@ -429,6 +489,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
         body: Center(child: Text('Coupons and offers are admin-only.')),
       );
     }
+    _reportDirtyChange();
     final colors = AppColors.of(context);
     final narrow = MediaQuery.sizeOf(context).width < 900;
     final parsedDiscount = double.tryParse(discountValueController.text.trim());
@@ -471,7 +532,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       onActions: (_) {},
     );
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: colors.background,
       body: Column(
         children: [
@@ -479,6 +540,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
             RdxHeader(
               title: isEdit ? 'Edit Offer' : 'Create Promotion',
               showBackButton: true,
+              onBack: _handleBack,
             ),
           Expanded(
             child: LayoutBuilder(
@@ -590,6 +652,14 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
           ),
         ],
       ),
+    );
+    if (widget.embedded) return scaffold;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: scaffold,
     );
   }
 
@@ -1038,7 +1108,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
         children: [
           Expanded(
             child: RdxActionButton.discard(
-              onPressed: isLoading ? null : () => Navigator.of(context).pop(),
+              onPressed: isLoading ? null : _handleBack,
             ),
           ),
           SizedBox(width: context.w(10)),

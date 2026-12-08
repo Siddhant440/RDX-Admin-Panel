@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 // =============================================================================
 
 enum OrderStatus {
+  paymentPending,
   pending,
   preparing,
   ready,
@@ -15,6 +16,9 @@ enum OrderStatus {
 extension OrderStatusX on OrderStatus {
   String get label {
     switch (this) {
+      case OrderStatus.paymentPending:
+        return 'Awaiting payment';
+
       case OrderStatus.pending:
         return 'Pending';
 
@@ -36,6 +40,9 @@ extension OrderStatusX on OrderStatus {
   /// Prefer [OrderModel.boardAdvanceLabel] on the live board.
   String? get advanceActionLabel {
     switch (this) {
+      case OrderStatus.paymentPending:
+        return null;
+
       case OrderStatus.pending:
         return 'Start Preparing';
 
@@ -53,6 +60,9 @@ extension OrderStatusX on OrderStatus {
 
   OrderStatus? get nextStatus {
     switch (this) {
+      case OrderStatus.paymentPending:
+        return null;
+
       case OrderStatus.pending:
         return OrderStatus.preparing;
 
@@ -76,6 +86,9 @@ extension OrderStatusX on OrderStatus {
     final normalized = value.trim().toLowerCase();
     if (normalized == 'served') {
       return OrderStatus.delivered;
+    }
+    if (normalized == 'payment_pending') {
+      return OrderStatus.paymentPending;
     }
 
     return OrderStatus.values.firstWhere(
@@ -566,6 +579,8 @@ class OrderModel {
   /// - **Walk-in** → "Served"
   String? get boardAdvanceLabel {
     switch (status) {
+      case OrderStatus.paymentPending:
+        return null;
       case OrderStatus.pending:
         return 'Start Preparing';
       case OrderStatus.preparing:

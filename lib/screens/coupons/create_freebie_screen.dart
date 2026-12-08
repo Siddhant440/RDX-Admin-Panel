@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/coupons/widgets/offer_card.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
@@ -28,6 +31,7 @@ class CreateFreebieScreen extends ConsumerStatefulWidget {
   final ValueChanged<String>? onPromotionTypeChanged;
   final PromotionAudience? sharedAudience;
   final ValueChanged<PromotionAudience>? onAudienceChanged;
+  final ValueChanged<bool>? onDirtyChanged;
 
   const CreateFreebieScreen({
     super.key,
@@ -38,6 +42,7 @@ class CreateFreebieScreen extends ConsumerStatefulWidget {
     this.onPromotionTypeChanged,
     this.sharedAudience,
     this.onAudienceChanged,
+    this.onDirtyChanged,
   });
 
   @override
@@ -65,6 +70,8 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
   bool _isActive = true;
   bool _itemsLoading = true;
   bool _isSaving = false;
+  String? _baselineSnapshot;
+  bool? _lastReportedDirty;
 
   bool get _isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
 
@@ -92,10 +99,46 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       _audience = widget.sharedAudience!;
     }
 
+    _baselineSnapshot = _currentFormSnapshot();
     _loadMenuItems();
     for (final controller in [_titleController, _descriptionController]) {
       controller.addListener(_refreshPreview);
     }
+  }
+
+  String _currentFormSnapshot() => jsonEncode({
+        'title': _titleController.text,
+        'description': _descriptionController.text,
+        'usageLimit': _usageLimitController.text,
+        'freeItems': _freeItemIds,
+        'requiredQuantity': _requiredQuantity,
+        'qualifyingItem': _qualifyingItemId,
+        'startDate': _startDate?.toIso8601String(),
+        'endDate': _endDate?.toIso8601String(),
+        'audience': _audience.name,
+        'active': _isActive,
+      });
+
+  bool get _hasUnsavedChanges =>
+      _baselineSnapshot != null && _currentFormSnapshot() != _baselineSnapshot;
+
+  void _reportDirtyChange() {
+    final callback = widget.onDirtyChanged;
+    if (callback == null) return;
+    final isDirty = _hasUnsavedChanges;
+    if (_lastReportedDirty == isDirty) return;
+    _lastReportedDirty = isDirty;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) callback(isDirty);
+    });
+  }
+
+  Future<void> _handleBack() async {
+    if (_isSaving) return;
+    if (_hasUnsavedChanges && !await confirmDiscardUnsavedChanges(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   void _refreshPreview() {
@@ -247,6 +290,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       if (!success) {
         return;
       }
+      _baselineSnapshot = _currentFormSnapshot();
       if (widget.onCreated != null) {
         widget.onCreated!.call();
       } else {
@@ -276,6 +320,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
         body: Center(child: Text('Coupons and offers are admin-only.')),
       );
     }
+    _reportDirtyChange();
 
     final colors = AppColors.of(context);
     final narrow = MediaQuery.sizeOf(context).width < 900;
@@ -306,7 +351,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       offer: previewOffer,
       onActions: (_) {},
     );
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: colors.background,
       body: Column(
         children: [
@@ -314,6 +359,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
             RdxHeader(
               title: _isEdit ? 'Edit Offer' : 'Create Promotion',
               showBackButton: true,
+              onBack: _handleBack,
             ),
           Expanded(
             child: LayoutBuilder(
@@ -425,6 +471,14 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
           ),
         ],
       ),
+    );
+    if (widget.embedded) return scaffold;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: scaffold,
     );
   }
 
@@ -842,7 +896,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
         children: [
           Expanded(
             child: RdxActionButton.discard(
-              onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+              onPressed: _isSaving ? null : _handleBack,
             ),
           ),
           SizedBox(width: context.w(10)),

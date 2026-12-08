@@ -569,13 +569,13 @@ class NotificationProvider extends ChangeNotifier {
   Future<bool> sendBroadcast({
     required String title,
     required String message,
+    required NotificationTargetSection targetSection,
   }) async {
     if (title.trim().isEmpty || message.trim().isEmpty) {
       errorMessage = 'Please fill in both notification title and message.';
       notifyListeners();
       return false;
     }
-
     isLoading = true;
     errorMessage = null;
     notifyListeners();
@@ -593,6 +593,7 @@ class NotificationProvider extends ChangeNotifier {
         sentAt: now,
         recipientCount: 0,
         scheduled: false,
+        targetSection: targetSection,
       );
 
       await _service.sendBroadcast(notification);
@@ -611,6 +612,7 @@ class NotificationProvider extends ChangeNotifier {
   Future<bool> scheduleBroadcast({
     required String title,
     required String message,
+    required NotificationTargetSection targetSection,
     required DateTime scheduledAt,
   }) async {
     if (title.trim().isEmpty || message.trim().isEmpty) {
@@ -618,7 +620,6 @@ class NotificationProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-
     if (!scheduledAt.isAfter(DateTime.now())) {
       errorMessage = 'Please select a future date and time.';
       notifyListeners();
@@ -642,6 +643,7 @@ class NotificationProvider extends ChangeNotifier {
         sentAt: null,
         recipientCount: 0,
         scheduled: true,
+        targetSection: targetSection,
       );
 
       await _service.scheduleBroadcast(

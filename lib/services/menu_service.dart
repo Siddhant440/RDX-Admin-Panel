@@ -45,14 +45,18 @@ class MenuService {
   ///
   /// Uses the item name as the document ID so the collection shows
   /// readable names instead of random auto-generated IDs.
-  Future<String> createItem(MenuItemModel item) async {
-    final docId = item.name.trim();
+  Future<String> createItem(
+    MenuItemModel item, {
+    bool useGeneratedId = false,
+  }) async {
+    final doc = useGeneratedId ? _col.doc() : _col.doc(item.name.trim());
+    final docId = doc.id;
     final data = item.toFirestore();
 
     data['created_at'] = FieldValue.serverTimestamp();
     data['updated_at'] = FieldValue.serverTimestamp();
 
-    await _col.doc(docId).set(data);
+    await doc.set(data);
 
     AdminSuccessNotificationService.show('Menu item created successfully.');
     return docId;
@@ -80,7 +84,13 @@ class MenuService {
   }
 
   /// Creates or updates depending on whether the item has an ID.
-  Future<String?> saveItem(MenuItemModel item) async {
+  Future<String?> saveItem(
+    MenuItemModel item, {
+    bool createNew = false,
+  }) async {
+    if (createNew) {
+      return createItem(item, useGeneratedId: true);
+    }
     if (item.id.trim().isEmpty) {
       return createItem(item);
     }

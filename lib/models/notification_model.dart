@@ -1,5 +1,24 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+enum NotificationTargetSection {
+  order('order', 'Order'),
+  couponsOffers('coupons_offers', 'Coupons/Offers'),
+  menuItems('menu_items', 'Menu Items'),
+  others('others', 'Others');
+
+  const NotificationTargetSection(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static NotificationTargetSection fromValue(String? value) {
+    return values.firstWhere(
+      (section) => section.value == value,
+      orElse: () => NotificationTargetSection.others,
+    );
+  }
+}
+
 enum NotificationAudience {
   allApp,
   restaurantSpecific,
@@ -32,6 +51,7 @@ class NotificationModel {
   /// True when this notification was created as a scheduled notification.
   final bool scheduled;
   final String category;
+  final NotificationTargetSection targetSection;
   final String? sourceId;
   final double? orderTotal;
   final String? deliveryStatus;
@@ -51,6 +71,7 @@ class NotificationModel {
     this.recipientCount = 0,
     this.scheduled = false,
     this.category = 'broadcast',
+    this.targetSection = NotificationTargetSection.others,
     this.sourceId,
     this.orderTotal,
     this.deliveryStatus,
@@ -97,6 +118,9 @@ class NotificationModel {
       recipientCount: _parseInt(json['recipient_count']),
       scheduled: json['scheduled'] as bool? ?? false,
       category: json['category'] as String? ?? 'broadcast',
+      targetSection: NotificationTargetSection.fromValue(
+        json['target_section'] as String?,
+      ),
       sourceId: json['source_id'] as String?,
       orderTotal: _parseDouble(json['order_total'] ?? json['orderTotal']),
       deliveryStatus: json['delivery_status'] as String?,
@@ -128,6 +152,7 @@ class NotificationModel {
       recipientCount: recipientCount,
       scheduled: scheduled,
       category: category,
+      targetSection: targetSection,
       sourceId: sourceId,
       orderTotal: orderTotal,
       deliveryStatus: deliveryStatus,
@@ -150,6 +175,7 @@ class NotificationModel {
       'recipient_count': recipientCount,
       'scheduled': scheduled,
       'category': category,
+      'target_section': targetSection.value,
       'source_id': sourceId,
       if (orderTotal != null) 'order_total': orderTotal,
       'delivery_status': deliveryStatus,
@@ -176,6 +202,7 @@ class NotificationModel {
       'recipient_count': recipientCount,
       'scheduled': scheduled,
       'category': category,
+      'target_section': targetSection.value,
       'source_id': sourceId,
       'order_total': orderTotal,
       'delivery_status': deliveryStatus,

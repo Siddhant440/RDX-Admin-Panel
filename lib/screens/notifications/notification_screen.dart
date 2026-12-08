@@ -4,6 +4,7 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/theme/rdx_picker_theme.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/dialogs/notification_details_dialog.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/notification_target_section_picker.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/stat_card.dart';
 import '../../core/theme/app_colors.dart';
@@ -29,6 +30,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _messageController = TextEditingController();
+  NotificationTargetSection? _selectedTargetSection;
   bool _initialHistoryLoadComplete = false;
 
   @override
@@ -433,6 +435,13 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
             maxLength: 500,
             counterText: '${_messageController.text.length}/500',
           ),
+          SizedBox(height: context.h(18)),
+          NotificationTargetSectionPicker(
+            selected: _selectedTargetSection,
+            onSelected: (section) {
+              setState(() => _selectedTargetSection = section);
+            },
+          ),
           SizedBox(height: context.h(21)),
           _buildActionButtons(provider, colors, vertical: false),
         ],
@@ -449,7 +458,8 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     required bool vertical,
   }) {
     final canSubmit = _titleController.text.trim().isNotEmpty &&
-        _messageController.text.trim().isNotEmpty;
+        _messageController.text.trim().isNotEmpty &&
+        _selectedTargetSection != null;
     final scheduleButton = RdxActionButton(
       label: 'Schedule',
       onPressed: provider.isLoading || !canSubmit
@@ -491,9 +501,10 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     AppColorScheme colors,
   ) async {
     if (_titleController.text.trim().isEmpty ||
-        _messageController.text.trim().isEmpty) {
+        _messageController.text.trim().isEmpty ||
+        _selectedTargetSection == null) {
       provider.setError(
-        'Please fill in both notification title and message.',
+        'Please fill in the title and message, and choose a related section.',
       );
       return;
     }
@@ -688,11 +699,14 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                                             await provider.scheduleBroadcast(
                                           title: _titleController.text,
                                           message: _messageController.text,
+                                          targetSection:
+                                              _selectedTargetSection!,
                                           scheduledAt: scheduledAt,
                                         );
                                         if (!screenContext.mounted) return;
                                         if (success) {
                                           Navigator.pop(dialogContext);
+                                          _selectedTargetSection = null;
                                           _titleController.clear();
                                           _messageController.clear();
                                         }
@@ -854,11 +868,15 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
   // SEND NOW
   // ============================================================
   Future<void> _sendNow(NotificationProvider provider) async {
+    final targetSection = _selectedTargetSection;
+    if (targetSection == null) return;
     final success = await provider.sendBroadcast(
       title: _titleController.text,
       message: _messageController.text,
+      targetSection: targetSection,
     );
     if (!mounted || !success) return;
+    setState(() => _selectedTargetSection = null);
     _titleController.clear();
     _messageController.clear();
   }

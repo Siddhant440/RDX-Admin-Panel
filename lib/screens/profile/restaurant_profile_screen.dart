@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/settings_provider.dart';
+import '../../widgets/dialogs/unsaved_changes_dialog.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
@@ -24,6 +25,7 @@ class _RestaurantProfileScreenState
   late final TextEditingController addressController;
   late final TextEditingController phoneController;
   late final TextEditingController emailController;
+  late String _baselineSnapshot;
 
   @override
   void initState() {
@@ -36,6 +38,27 @@ class _RestaurantProfileScreenState
     addressController = TextEditingController(text: settings.address);
     phoneController = TextEditingController(text: settings.phone);
     emailController = TextEditingController(text: settings.email);
+    _baselineSnapshot = _currentFormSnapshot();
+  }
+
+  String _currentFormSnapshot() => [
+        nameController.text,
+        descriptionController.text,
+        addressController.text,
+        phoneController.text,
+        emailController.text,
+      ].join('\u001f');
+
+  bool get _hasUnsavedChanges =>
+      _currentFormSnapshot() != _baselineSnapshot;
+
+  Future<void> _handleBack() async {
+    if (ref.read(settingsProvider).isLoading) return;
+    if (_hasUnsavedChanges &&
+        !await confirmDiscardUnsavedChanges(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -62,7 +85,8 @@ class _RestaurantProfileScreenState
     if (!mounted) return;
 
     if (ok) {
-      Navigator.of(context).maybePop();
+      _baselineSnapshot = _currentFormSnapshot();
+      Navigator.of(context).pop();
     }
   }
 
@@ -73,14 +97,20 @@ class _RestaurantProfileScreenState
     final canEdit = ref.watch(authProvider).permissions.canEditSettings;
     final buttonWidth = context.w(160);
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        children: [
-          const RdxHeader(
-            title: 'Restaurant Profile',
-            showBackButton: true,
-          ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: colors.background,
+        body: Column(
+          children: [
+            RdxHeader(
+              title: 'Restaurant Profile',
+              showBackButton: true,
+              onBack: _handleBack,
+            ),
           Expanded(
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
@@ -190,7 +220,8 @@ class _RestaurantProfileScreenState
               ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
+import 'package:rdx_admin/screens/menu/create_menu_screen.dart';
 import 'package:rdx_admin/screens/menu/widgets/menu_item_card.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
@@ -196,6 +197,19 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               textColor: AppColors.danger,
               onTap: () {
                 _confirmDeleteMenuItem(context, item);
+              },
+            ),
+            RdxActionMenuItem(
+              title: 'Copy',
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CreateMenuScreen(copyFrom: item),
+                  ),
+                );
+                if (context.mounted) {
+                  ref.read(menuProvider).load();
+                }
               },
             ),
           ],

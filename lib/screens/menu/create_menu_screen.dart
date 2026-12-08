@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:firebase_storage/firebase_storage.dart';
@@ -12,6 +13,7 @@ import 'package:rdx_admin/screens/menu/widgets/menu_item_card.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
@@ -66,12 +68,14 @@ class _MenuPhoto {
     this.storagePath,
     this.pendingBytes,
     this.contentType = 'image/jpeg',
+    this.isShared = false,
   });
 
   final String url;
   final String? storagePath;
   final Uint8List? pendingBytes;
   final String contentType;
+  final bool isShared;
 
   bool get isPending => pendingBytes != null;
 }
@@ -198,9 +202,15 @@ class _PhotoReviewDialogState extends State<_PhotoReviewDialog> {
                       child: Image(
                         image: widget.imageProvider,
                         fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Center(
-                          child: Icon(Icons.broken_image_outlined),
-                        ),
+                        errorBuilder: (_, error, ___) {
+                          debugPrint(
+                            'Menu photo confirmation image failed '
+                            '(${error.runtimeType}).',
+                          );
+                          return const Center(
+                            child: Icon(Icons.broken_image_outlined),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -245,7 +255,7 @@ class _PhotoReviewDialogState extends State<_PhotoReviewDialog> {
                         SizedBox(width: context.w(10)),
                         Expanded(
                           child: RdxActionButton(
-                            label: 'Upload',
+                            label: 'Save',
                             isLoading: _isUploading,
                             onPressed: _isUploading ? null : _upload,
                           ),
@@ -264,7 +274,9 @@ class _PhotoReviewDialogState extends State<_PhotoReviewDialog> {
 
 class CreateMenuScreen extends ConsumerStatefulWidget {
   final String? itemId;
-  const CreateMenuScreen({super.key, this.itemId});
+  final MenuItemModel? copyFrom;
+  const CreateMenuScreen({super.key, this.itemId, this.copyFrom})
+      : assert(itemId == null || copyFrom == null);
 
   @override
   ConsumerState<CreateMenuScreen> createState() => _CreateMenuScreenState();
@@ -300,6 +312,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   bool _available = true;
   bool _showOnMobileApp = true;
   bool _loading = false;
+  String? _baselineSnapshot;
 
   MenuItemType _itemType = MenuItemType.main;
   final Set<ServedWithTarget> _servedWithTargets = {};
@@ -747,7 +760,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
 
       setState(() {
         final previousPhoto = _photos[index];
-        if (previousPhoto != null && !previousPhoto.isPending) {
+        if (previousPhoto != null &&
+            !previousPhoto.isPending &&
+            !previousPhoto.isShared) {
           _photosToDeleteAfterSave.add(previousPhoto);
         }
         _photos[index] = uploadedPhoto;
@@ -870,12 +885,10 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
           items: [
             RdxActionMenuItem(
               title: 'Reupload',
-              icon: Icons.refresh_rounded,
               onTap: () => _pickAndUploadPhoto(index),
             ),
             RdxActionMenuItem(
               title: 'Delete',
-              icon: Icons.delete_outline_rounded,
               textColor: AppColors.danger,
               onTap: () => _confirmDeletePhoto(index),
             ),
@@ -902,7 +915,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     if (confirmed != true || !mounted) return;
 
     setState(() {
-      if (!photo.isPending) {
+      if (!photo.isPending && !photo.isShared) {
         _photosToDeleteAfterSave.add(photo);
       }
       _photos.removeAt(index);
@@ -975,9 +988,16 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                                 ),
                               );
                             },
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: Icon(Icons.broken_image_outlined),
-                            ),
+                            errorBuilder: (_, error, ___) {
+                              debugPrint(
+                                'Menu photo picker image failed for '
+                                '${widget.itemId ?? 'new item'} '
+                                'slot ${index + 1} (${error.runtimeType}).',
+                              );
+                              return const Center(
+                                child: Icon(Icons.broken_image_outlined),
+                              );
+                            },
                           ),
                         ),
                 ),
@@ -1334,69 +1354,22 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     _loadCustomTags();
     // Load menu items for the Served With item selector.
     ref.read(menuProvider).load();
-    if (_editing) _load();
+    if (_editing) {
+      _load();
+    } else if (widget.copyFrom != null) {
+      _applyItemToForm(widget.copyFrom!, copy: true);
+      _baselineSnapshot = _currentFormSnapshot();
+    } else {
+      _baselineSnapshot = _currentFormSnapshot();
+    }
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       final item = await ref.read(menuProvider).getItemById(widget.itemId!);
-      _name.text = item.name;
-      _description.text = item.description;
-      _photos
-        ..clear()
-        ..addAll(item.images.map((url) => _MenuPhoto(url: url)));
-      if (_photos.isEmpty) _photos.add(null);
-      _image.text = item.images.isEmpty ? item.imageUrl : '';
-      _price.text = item.price.toString();
-      _sortOrder.text = item.sortOrder.toString();
-      _primaryCategory = item.primaryCategoryId;
-      _subcategory = item.subCategoryId.isEmpty ? null : item.subCategoryId;
-      _regionality = item.regionalityId.isEmpty ? null : item.regionalityId;
-      _pendingRegionalityName = null;
-      _dietaryType = item.dietaryType;
-      _preparation = item.preparationId.isEmpty ? null : item.preparationId;
-      _pendingPreparationName = null;
-      final loadedTags = item.tags.map(_titleCase).toList();
-      if (item.featuredItem) loadedTags.insert(0, 'Featured');
-      _tags
-        ..clear()
-        ..addAll(loadedTags.take(4));
-      _ingredients
-        ..clear()
-        ..addAll(item.ingredients);
-      _available = item.available;
-      _showOnMobileApp = item.showOnMobileApp;
-
-      _itemType = item.itemType;
-      _servedWithTargets
-        ..clear()
-        ..addAll(item.servedWithTargets);
-
-      // Size-based pricing
-      for (final c in _sizeNameControllers) {
-        c.dispose();
-      }
-      for (final c in _sizePriceControllers) {
-        c.dispose();
-      }
-      _sizeNameControllers.clear();
-      _sizePriceControllers.clear();
-      if (item.sizes.isNotEmpty && item.itemType == MenuItemType.main) {
-        _hasSizes = true;
-        for (final s in item.sizes.take(_maxSizes)) {
-          _sizeNameControllers.add(TextEditingController(text: s.name));
-          _sizePriceControllers.add(
-            TextEditingController(
-              text: s.price == s.price.roundToDouble()
-                  ? s.price.toInt().toString()
-                  : s.price.toString(),
-            ),
-          );
-        }
-      } else {
-        _hasSizes = false;
-      }
+      _applyItemToForm(item);
+      _baselineSnapshot = _currentFormSnapshot();
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
@@ -1404,6 +1377,121 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       }
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  void _applyItemToForm(MenuItemModel item, {bool copy = false}) {
+    _name.text = item.name;
+    _description.text = item.description;
+    final galleryImages = item.galleryImages;
+    _photos
+      ..clear()
+      ..addAll(
+        galleryImages.map(
+          (url) => _MenuPhoto(url: url, isShared: copy),
+        ),
+      );
+    if (_photos.isEmpty) _photos.add(null);
+    _image.text = galleryImages.isEmpty ? item.imageUrl : '';
+    _price.text = item.price.toString();
+    _sortOrder.text = item.sortOrder.toString();
+    _primaryCategory = item.primaryCategoryId;
+    _subcategory = item.subCategoryId.isEmpty ? null : item.subCategoryId;
+    _regionality = item.regionalityId.isEmpty ? null : item.regionalityId;
+    _pendingRegionalityName = null;
+    _dietaryType = item.dietaryType;
+    _preparation = item.preparationId.isEmpty ? null : item.preparationId;
+    _pendingPreparationName = null;
+    final loadedTags = item.tags.map(_titleCase).toList();
+    if (item.featuredItem) loadedTags.insert(0, 'Featured');
+    _tags
+      ..clear()
+      ..addAll(loadedTags.take(4));
+    _ingredients
+      ..clear()
+      ..addAll(item.ingredients);
+    _available = item.available;
+    _showOnMobileApp = item.showOnMobileApp;
+    _itemType = item.itemType;
+    _servedWithTargets
+      ..clear()
+      ..addAll(item.servedWithTargets);
+
+    for (final controller in _sizeNameControllers) {
+      controller.dispose();
+    }
+    for (final controller in _sizePriceControllers) {
+      controller.dispose();
+    }
+    _sizeNameControllers.clear();
+    _sizePriceControllers.clear();
+    if (item.sizes.isNotEmpty && item.itemType == MenuItemType.main) {
+      _hasSizes = true;
+      for (final size in item.sizes.take(_maxSizes)) {
+        _sizeNameControllers.add(TextEditingController(text: size.name));
+        _sizePriceControllers.add(
+          TextEditingController(
+            text: size.price == size.price.roundToDouble()
+                ? size.price.toInt().toString()
+                : size.price.toString(),
+          ),
+        );
+      }
+    } else {
+      _hasSizes = false;
+    }
+  }
+
+  String _currentFormSnapshot() => jsonEncode({
+        'name': _name.text,
+        'description': _description.text,
+        'imageUrl': _image.text,
+        'photos': _photos.map(_photoSnapshot).toList(),
+        'price': _price.text,
+        'sortOrder': _sortOrder.text,
+        'hasSizes': _hasSizes,
+        'sizes': List.generate(
+          _sizeNameControllers.length,
+          (index) => [
+            _sizeNameControllers[index].text,
+            _sizePriceControllers[index].text,
+          ],
+        ),
+        'category': _primaryCategory,
+        'subcategory': _subcategory,
+        'regionality': _regionality,
+        'pendingRegionality': _pendingRegionalityName,
+        'dietaryType': _dietaryType?.name,
+        'preparation': _preparation,
+        'pendingPreparation': _pendingPreparationName,
+        'tags': _tags.toList()..sort(),
+        'ingredients': _ingredients,
+        'available': _available,
+        'showOnMobileApp': _showOnMobileApp,
+        'itemType': _itemType.name,
+        'servedWithTargets':
+            _servedWithTargets.map((target) => target.toJson()).toList(),
+      });
+
+  String? _photoSnapshot(_MenuPhoto? photo) {
+    if (photo == null) return null;
+    final bytes = photo.pendingBytes;
+    if (bytes != null) {
+      return 'pending:${bytes.length}:${bytes.hashCode}:${photo.contentType}';
+    }
+    return photo.url;
+  }
+
+  bool get _hasUnsavedChanges {
+    final baseline = _baselineSnapshot;
+    return baseline != null && _currentFormSnapshot() != baseline;
+  }
+
+  Future<void> _handleBack() async {
+    if (_loading && _baselineSnapshot != null) return;
+    if (_hasUnsavedChanges && !await confirmDiscardUnsavedChanges(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   void _addIngredient() {
@@ -1596,8 +1684,12 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       ingredients: List<String>.from(_ingredients),
     );
 
-    final success = await ref.read(menuProvider).saveItem(item);
+    final success = await ref.read(menuProvider).saveItem(
+          item,
+          createNew: widget.copyFrom != null,
+        );
     if (success) {
+      _baselineSnapshot = _currentFormSnapshot();
       final cleanupError = await _finalizePhotoChangesAfterSave();
       if (!mounted) return;
       if (cleanupError != null) await _showErrorDialog(cleanupError);
@@ -1655,115 +1747,123 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     final colors = AppColors.of(context);
     final narrow = MediaQuery.sizeOf(context).width < 900;
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        children: [
-          RdxHeader(
-            title: _editing ? 'Edit Menu Item' : 'Add Menu Item',
-            showBackButton: true,
-          ),
-          Expanded(
-            child: _loading && _editing
-                ? const LoadingIndicator()
-                : Form(
-                    key: _formKey,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final pagePadding = Responsive.pagePadding(context);
-                        final columns = Responsive.gridColumns(context);
-                        final spacing = context.w(16);
-                        final previewCardWidth = (constraints.maxWidth -
-                                pagePadding.horizontal -
-                                ((columns - 1) * spacing)) /
-                            columns;
-                        final preview = _previewCard(previewCardWidth);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: colors.background,
+        body: Column(
+          children: [
+            RdxHeader(
+              title: _editing ? 'Edit Menu Item' : 'Add Menu Item',
+              showBackButton: true,
+              onBack: _handleBack,
+            ),
+            Expanded(
+              child: _loading && _editing
+                  ? const LoadingIndicator()
+                  : Form(
+                      key: _formKey,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final pagePadding = Responsive.pagePadding(context);
+                          final columns = Responsive.gridColumns(context);
+                          final spacing = context.w(16);
+                          final previewCardWidth = (constraints.maxWidth -
+                                  pagePadding.horizontal -
+                                  ((columns - 1) * spacing)) /
+                              columns;
+                          final preview = _previewCard(previewCardWidth);
 
-                        return narrow
-                            ? SingleChildScrollView(
-                                padding: EdgeInsets.fromLTRB(
-                                  Responsive.pageHorizontal(context),
-                                  context.h(16),
-                                  Responsive.pageHorizontal(context),
-                                  context.h(28),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _mainColumn(context, colors),
-                                    SizedBox(height: context.h(16)),
-                                    Center(
-                                      child: Text(
-                                        'Preview',
-                                        style:
-                                            AppTextStyles.bodyLargeSemi(context)
-                                                .copyWith(
-                                                    color: colors.textPrimary),
-                                      ),
-                                    ),
-                                    SizedBox(height: context.h(10)),
-                                    Center(child: preview),
-                                    SizedBox(height: context.h(14)),
-                                    _actionButtons(context, colors),
-                                  ],
-                                ),
-                              )
-                            : Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  Responsive.pageHorizontal(context),
-                                  context.h(16),
-                                  Responsive.pageHorizontal(context),
-                                  context.h(24),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      child: SingleChildScrollView(
-                                        padding: EdgeInsets.only(
-                                            right: context.w(22)),
-                                        child: _mainColumn(context, colors),
-                                      ),
-                                    ),
-                                    VerticalDivider(
-                                      width: context.w(1),
-                                      thickness: context.h(1),
-                                      color: colors.border,
-                                    ),
-                                    SizedBox(
-                                      width: previewCardWidth + context.w(22),
-                                      child: Padding(
-                                        padding: EdgeInsets.only(
-                                            left: context.w(22)),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            Text(
-                                              'Preview',
-                                              style: AppTextStyles
-                                                      .bodyLargeSemi(context)
-                                                  .copyWith(
-                                                      color:
-                                                          colors.textPrimary),
-                                            ),
-                                            SizedBox(height: context.h(10)),
-                                            preview,
-                                            const Spacer(),
-                                            _actionButtons(context, colors),
-                                          ],
+                          return narrow
+                              ? SingleChildScrollView(
+                                  padding: EdgeInsets.fromLTRB(
+                                    Responsive.pageHorizontal(context),
+                                    context.h(16),
+                                    Responsive.pageHorizontal(context),
+                                    context.h(28),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      _mainColumn(context, colors),
+                                      SizedBox(height: context.h(16)),
+                                      Center(
+                                        child: Text(
+                                          'Preview',
+                                          style: AppTextStyles.bodyLargeSemi(
+                                                  context)
+                                              .copyWith(
+                                                  color: colors.textPrimary),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                      },
+                                      SizedBox(height: context.h(10)),
+                                      Center(child: preview),
+                                      SizedBox(height: context.h(14)),
+                                      _actionButtons(context, colors),
+                                    ],
+                                  ),
+                                )
+                              : Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    Responsive.pageHorizontal(context),
+                                    context.h(16),
+                                    Responsive.pageHorizontal(context),
+                                    context.h(24),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: SingleChildScrollView(
+                                          padding: EdgeInsets.only(
+                                              right: context.w(22)),
+                                          child: _mainColumn(context, colors),
+                                        ),
+                                      ),
+                                      VerticalDivider(
+                                        width: context.w(1),
+                                        thickness: context.h(1),
+                                        color: colors.border,
+                                      ),
+                                      SizedBox(
+                                        width: previewCardWidth + context.w(22),
+                                        child: Padding(
+                                          padding: EdgeInsets.only(
+                                              left: context.w(22)),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Text(
+                                                'Preview',
+                                                style: AppTextStyles
+                                                        .bodyLargeSemi(context)
+                                                    .copyWith(
+                                                        color:
+                                                            colors.textPrimary),
+                                              ),
+                                              SizedBox(height: context.h(10)),
+                                              preview,
+                                              const Spacer(),
+                                              _actionButtons(context, colors),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                        },
+                      ),
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1791,14 +1891,15 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
         children: [
           Expanded(
             child: RdxActionButton.discard(
-              onPressed: _loading ? null : () => Navigator.pop(context),
+              onPressed: _loading ? null : _handleBack,
             ),
           ),
           SizedBox(width: context.w(10)),
           Expanded(
             child: RdxActionButton.save(
               isLoading: _loading,
-              onPressed: _save,
+              onPressed:
+                  _loading || _photoLoadingSlots.isNotEmpty ? null : _save,
             ),
           ),
         ],
@@ -1824,7 +1925,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
               final stack = c.maxWidth < 400;
               final nameField = RdxTextField(
                 controller: _name,
-                maxLength: 25,
+                maxLength: 50,
                 label: 'Item Name *',
                 hint: 'Enter item name',
                 textCapitalization: TextCapitalization.sentences,
@@ -2267,16 +2368,20 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                           _customTagsLoading ? null : _openCreateTagDialog,
                       padding: EdgeInsets.zero,
                       constraints: BoxConstraints.tightFor(
-                        width: context.h(34),
-                        height: context.h(34),
+                        width: context.w(26).clamp(22.0, 28.0),
+                        height: context.w(26).clamp(22.0, 28.0),
                       ),
                       visualDensity: VisualDensity.compact,
                       style: IconButton.styleFrom(
-                        backgroundColor: colors.surfaceVariant,
-                        foregroundColor: AppColors.primary,
-                        side: BorderSide(color: colors.border),
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.white,
+                        shape: const CircleBorder(),
+                        padding: EdgeInsets.zero,
                       ),
-                      icon: const Icon(Icons.add_rounded),
+                      icon: Icon(
+                        Icons.add_rounded,
+                        size: context.h(14).clamp(12.0, 14.0),
+                      ),
                     ),
                   ),
                 ],

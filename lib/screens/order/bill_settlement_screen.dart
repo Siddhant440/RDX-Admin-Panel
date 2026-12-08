@@ -573,6 +573,7 @@ class _OrderFlowPanel extends StatelessWidget {
           label: isAdvancing
               ? 'Updating…'
               : switch (order.status) {
+                  OrderStatus.paymentPending => 'Awaiting payment',
                   OrderStatus.pending => 'Move to preparing',
                   OrderStatus.preparing => 'Mark ready',
                   OrderStatus.ready => order.orderSource == OrderSource.app
@@ -757,6 +758,7 @@ class _OrderStatusSteps extends StatelessWidget {
   String _statusLabel(OrderStatus status, OrderSource source) {
     if (source == OrderSource.app) {
       return switch (status) {
+        OrderStatus.paymentPending => 'Awaiting payment',
         OrderStatus.pending => 'Live',
         OrderStatus.preparing => 'Preparing',
         OrderStatus.ready => 'Out for delivery',
@@ -766,6 +768,7 @@ class _OrderStatusSteps extends StatelessWidget {
     }
 
     return switch (status) {
+      OrderStatus.paymentPending => 'Awaiting payment',
       OrderStatus.pending => 'Live',
       OrderStatus.preparing => 'Preparing',
       OrderStatus.ready => 'Ready',

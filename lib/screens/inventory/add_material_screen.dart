@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
@@ -52,6 +53,7 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
   /// How the cost field is interpreted: unit price or total price.
   /// Only one mode is active; the other value is derived on save.
   bool _costAsUnitPrice = false;
+  late String _baselineSnapshot;
 
   final _categoryService = InventoryCategoryService();
   final _unitService = UnitService();
@@ -105,8 +107,33 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       _portionUnit = e.portionUnit;
     }
 
+    _baselineSnapshot = _currentFormSnapshot();
     _loadCategories();
     _loadUnits();
+  }
+
+  String _currentFormSnapshot() => [
+        _nameCtrl.text,
+        _qtyCtrl.text,
+        _minCtrl.text,
+        _portionSizeCtrl.text,
+        _costCtrl.text,
+        _categoryDisplayName,
+        _unitDisplayName,
+        _portionUnitDisplayName,
+        _costAsUnitPrice,
+      ].join('\u001f');
+
+  bool get _hasUnsavedChanges =>
+      _currentFormSnapshot() != _baselineSnapshot;
+
+  Future<void> _handleBack() async {
+    if (_saving) return;
+    if (_hasUnsavedChanges &&
+        !await confirmDiscardUnsavedChanges(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _loadCategories() async {
@@ -373,6 +400,7 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
     try {
       await ref.read(inventoryProvider).saveItem(item);
       if (mounted) {
+        _baselineSnapshot = _currentFormSnapshot();
         Navigator.of(context).pop();
       }
     } catch (error) {
@@ -387,15 +415,21 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
     final colors = AppColors.of(context);
     final isNarrow = MediaQuery.sizeOf(context).width < 900;
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          RdxHeader(
-            title: isEdit ? 'Edit Material' : 'Add New Material',
-            showBackButton: true,
-          ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: colors.background,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RdxHeader(
+              title: isEdit ? 'Edit Material' : 'Add New Material',
+              showBackButton: true,
+              onBack: _handleBack,
+            ),
           Expanded(
             child: Form(
               key: _formKey,
@@ -457,7 +491,8 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
                     ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -467,7 +502,7 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       children: [
         Expanded(
           child: RdxActionButton.discard(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            onPressed: _saving ? null : _handleBack,
           ),
         ),
         SizedBox(width: context.w(10)),

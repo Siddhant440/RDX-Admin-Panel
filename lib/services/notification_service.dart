@@ -289,6 +289,7 @@ class NotificationService {
     await _functions.httpsCallable('sendBroadcastNotification').call({
       'title': notification.title,
       'message': notification.message,
+      'targetSection': notification.targetSection.value,
     });
     AdminSuccessNotificationService.show('Notification sent successfully.');
   }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:rdx_admin/screens/coupons/widgets/coupon_card.dart';
 import 'package:rdx_admin/screens/coupons/create_offer_screen.dart';
 import 'package:rdx_admin/screens/coupons/create_freebie_screen.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/formatters.dart';
@@ -60,6 +63,9 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   bool isActive = true;
   PromotionAudience audience = PromotionAudience.app;
   bool isLoading = false;
+  late String _baselineSnapshot;
+  bool _embeddedOfferDirty = false;
+  bool _embeddedFreebieDirty = false;
   String? errorMessage;
   String _promotionType = 'Coupons';
 
@@ -136,6 +142,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     try {
       final categories = await _categoryService.fetchCategories();
       if (!mounted) return;
+      final baselineWasUnchanged = _currentFormSnapshot() == _baselineSnapshot;
       setState(() {
         _categories = _sortedByName(categories, (c) => c.name);
         _categoriesLoading = false;
@@ -151,6 +158,9 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
           _selectedCategoryId = _kNoneCategoryValue;
         }
       });
+      if (baselineWasUnchanged) {
+        _baselineSnapshot = _currentFormSnapshot();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _categoriesLoading = false);
@@ -216,6 +226,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       }
     }
 
+    _baselineSnapshot = _currentFormSnapshot();
     _loadCategories();
     _loadMenuItems();
 
@@ -232,6 +243,37 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
 
     // Clamp percentage value to max 100 while typing
     discountValueController.addListener(_clampPercentage);
+  }
+
+  String _currentFormSnapshot() => jsonEncode({
+        'code': codeController.text,
+        'description': descriptionController.text,
+        'discountValue': discountValueController.text,
+        'minOrder': minOrderController.text,
+        'usageLimit': usageLimitController.text,
+        'image': imageController.text,
+        'discountType': discountType.name,
+        'startDate': startDate?.toIso8601String(),
+        'endDate': endDate?.toIso8601String(),
+        'isActive': isActive,
+        'audience': audience.name,
+        'promotionType': _promotionType,
+        'category': _selectedCategoryId,
+        'subcategory': _selectedSubCategoryId,
+        'item': _selectedItemId,
+      });
+
+  bool get _hasUnsavedChanges =>
+      _currentFormSnapshot() != _baselineSnapshot ||
+      _embeddedOfferDirty ||
+      _embeddedFreebieDirty;
+
+  Future<void> _handleBack() async {
+    if (isLoading) return;
+    if (_hasUnsavedChanges && !await confirmDiscardUnsavedChanges(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
   }
 
   void _clampPercentage() {
@@ -361,6 +403,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       setState(() => isLoading = false);
 
       if (success) {
+        _baselineSnapshot = _currentFormSnapshot();
         Navigator.of(context).pop(true);
       } else {
         return;
@@ -396,196 +439,217 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
 
     final parsedDiscount = double.tryParse(discountValueController.text.trim());
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        children: [
-          RdxHeader(
-            title: isEdit ? 'Edit Coupon' : 'Create Promotion',
-            showBackButton: true,
-          ),
-          Expanded(
-            child: IndexedStack(
-              index: !isEdit
-                  ? switch (_promotionType) {
-                      'Offers' => 1,
-                      'Freebies' => 2,
-                      _ => 0,
-                    }
-                  : 0,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final form = _formContent(context, colors);
-                    final pagePadding = Responsive.pagePadding(context);
-                    final columns = Responsive.gridColumns(context);
-                    final spacing = context.w(16);
-                    final previewCardWidth = (constraints.maxWidth -
-                            pagePadding.horizontal -
-                            ((columns - 1) * spacing)) /
-                        columns;
-                    final previewCoupon = CouponModel(
-                      id: 'draft',
-                      code: codeController.text.trim().isEmpty
-                          ? 'ABC123'
-                          : codeController.text.trim().toUpperCase(),
-                      description: descriptionController.text.trim(),
-                      discountType: discountType,
-                      discountValue: parsedDiscount ?? 0,
-                      minOrderValue:
-                          double.tryParse(minOrderController.text.trim()),
-                      usageLimit:
-                          int.tryParse(usageLimitController.text.trim()),
-                      startDate: startDate,
-                      endDate: endDate,
-                      imageUrl: imageController.text.trim().isEmpty
-                          ? null
-                          : imageController.text.trim(),
-                      isActive: isActive,
-                      audience: audience,
-                      status: !isActive
-                          ? CouponStatus.inactive
-                          : startDate?.isAfter(DateTime.now()) == true
-                              ? CouponStatus.scheduled
-                              : CouponStatus.active,
-                    );
-                    final preview = CouponCard(
-                      coupon: previewCoupon,
-                      onActions: (_) {},
-                    );
-
-                    // ── Narrow (mobile / tablet) ───────────────────────────────
-                    if (narrow) {
-                      return Scrollbar(
-                        controller: _formScrollController,
-                        thumbVisibility: true,
-                        child: SingleChildScrollView(
-                          controller: _formScrollController,
-                          padding: EdgeInsets.fromLTRB(
-                            Responsive.pageHorizontal(context),
-                            context.h(16),
-                            Responsive.pageHorizontal(context),
-                            context.h(28),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              form,
-                              SizedBox(height: context.h(20)),
-                              Center(
-                                child: Text(
-                                  'Preview',
-                                  style: AppTextStyles.bodyLargeSemi(context)
-                                      .copyWith(color: colors.textPrimary),
-                                ),
-                              ),
-                              SizedBox(height: context.h(10)),
-                              SizedBox(
-                                width: double.infinity,
-                                child: Center(
-                                  child: SizedBox(
-                                    width: previewCardWidth,
-                                    child: preview,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: context.h(20)),
-                              _actionButtons(context),
-                            ],
-                          ),
-                        ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: colors.background,
+        body: Column(
+          children: [
+            RdxHeader(
+              title: isEdit ? 'Edit Coupon' : 'Create Promotion',
+              showBackButton: true,
+              onBack: _handleBack,
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: !isEdit
+                    ? switch (_promotionType) {
+                        'Offers' => 1,
+                        'Freebies' => 2,
+                        _ => 0,
+                      }
+                    : 0,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final form = _formContent(context, colors);
+                      final pagePadding = Responsive.pagePadding(context);
+                      final columns = Responsive.gridColumns(context);
+                      final spacing = context.w(16);
+                      final previewCardWidth = (constraints.maxWidth -
+                              pagePadding.horizontal -
+                              ((columns - 1) * spacing)) /
+                          columns;
+                      final previewCoupon = CouponModel(
+                        id: 'draft',
+                        code: codeController.text.trim().isEmpty
+                            ? 'ABC123'
+                            : codeController.text.trim().toUpperCase(),
+                        description: descriptionController.text.trim(),
+                        discountType: discountType,
+                        discountValue: parsedDiscount ?? 0,
+                        minOrderValue:
+                            double.tryParse(minOrderController.text.trim()),
+                        usageLimit:
+                            int.tryParse(usageLimitController.text.trim()),
+                        startDate: startDate,
+                        endDate: endDate,
+                        imageUrl: imageController.text.trim().isEmpty
+                            ? null
+                            : imageController.text.trim(),
+                        isActive: isActive,
+                        audience: audience,
+                        status: !isActive
+                            ? CouponStatus.inactive
+                            : startDate?.isAfter(DateTime.now()) == true
+                                ? CouponStatus.scheduled
+                                : CouponStatus.active,
                       );
-                    }
+                      final preview = CouponCard(
+                        coupon: previewCoupon,
+                        onActions: (_) {},
+                      );
 
-                    // ── Wide (desktop) ─────────────────────────────────────────
-                    return Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        Responsive.pageHorizontal(context),
-                        context.h(16),
-                        Responsive.pageHorizontal(context),
-                        context.h(24),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: Scrollbar(
-                              controller: _formScrollController,
-                              thumbVisibility: true,
-                              child: SingleChildScrollView(
-                                controller: _formScrollController,
-                                padding: EdgeInsets.only(right: context.w(22)),
-                                child: form,
-                              ),
+                      // ── Narrow (mobile / tablet) ───────────────────────────────
+                      if (narrow) {
+                        return Scrollbar(
+                          controller: _formScrollController,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _formScrollController,
+                            padding: EdgeInsets.fromLTRB(
+                              Responsive.pageHorizontal(context),
+                              context.h(16),
+                              Responsive.pageHorizontal(context),
+                              context.h(28),
                             ),
-                          ),
-                          VerticalDivider(
-                            width: context.w(1),
-                            thickness: context.h(1),
-                            color: colors.border,
-                          ),
-                          SizedBox(
-                            width: previewCardWidth + context.w(22),
-                            child: Padding(
-                              padding: EdgeInsets.only(left: context.w(22)),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                form,
+                                SizedBox(height: context.h(20)),
+                                Center(
+                                  child: Text(
                                     'Preview',
                                     style: AppTextStyles.bodyLargeSemi(context)
                                         .copyWith(color: colors.textPrimary),
                                   ),
-                                  SizedBox(height: context.h(10)),
-                                  SizedBox(
-                                    width: previewCardWidth,
-                                    child: preview,
+                                ),
+                                SizedBox(height: context.h(10)),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: previewCardWidth,
+                                      child: preview,
+                                    ),
                                   ),
-                                  const Spacer(),
-                                  _actionButtons(context),
-                                ],
-                              ),
+                                ),
+                                SizedBox(height: context.h(20)),
+                                _actionButtons(context),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                if (!isEdit)
-                  CreateOfferScreen(
-                    embedded: true,
-                    promotionType: _promotionType,
-                    sharedAudience: audience,
-                    onAudienceChanged: (value) {
-                      setState(() => audience = value);
-                    },
-                    onPromotionTypeChanged: (value) {
-                      setState(() => _promotionType = value);
-                    },
-                    onCreated: () {
-                      if (mounted) Navigator.of(context).pop();
+                        );
+                      }
+
+                      // ── Wide (desktop) ─────────────────────────────────────────
+                      return Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          Responsive.pageHorizontal(context),
+                          context.h(16),
+                          Responsive.pageHorizontal(context),
+                          context.h(24),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: Scrollbar(
+                                controller: _formScrollController,
+                                thumbVisibility: true,
+                                child: SingleChildScrollView(
+                                  controller: _formScrollController,
+                                  padding:
+                                      EdgeInsets.only(right: context.w(22)),
+                                  child: form,
+                                ),
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: context.w(1),
+                              thickness: context.h(1),
+                              color: colors.border,
+                            ),
+                            SizedBox(
+                              width: previewCardWidth + context.w(22),
+                              child: Padding(
+                                padding: EdgeInsets.only(left: context.w(22)),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      'Preview',
+                                      style:
+                                          AppTextStyles.bodyLargeSemi(context)
+                                              .copyWith(
+                                                  color: colors.textPrimary),
+                                    ),
+                                    SizedBox(height: context.h(10)),
+                                    SizedBox(
+                                      width: previewCardWidth,
+                                      child: preview,
+                                    ),
+                                    const Spacer(),
+                                    _actionButtons(context),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
                     },
                   ),
-                if (!isEdit)
-                  CreateFreebieScreen(
-                    embedded: true,
-                    promotionType: _promotionType,
-                    sharedAudience: audience,
-                    onAudienceChanged: (value) {
-                      setState(() => audience = value);
-                    },
-                    onPromotionTypeChanged: (value) {
-                      setState(() => _promotionType = value);
-                    },
-                    onCreated: () {
-                      if (mounted) Navigator.of(context).pop();
-                    },
-                  ),
-              ],
+                  if (!isEdit)
+                    CreateOfferScreen(
+                      embedded: true,
+                      promotionType: _promotionType,
+                      sharedAudience: audience,
+                      onAudienceChanged: (value) {
+                        setState(() => audience = value);
+                      },
+                      onPromotionTypeChanged: (value) {
+                        setState(() => _promotionType = value);
+                      },
+                      onDirtyChanged: (dirty) {
+                        if (_embeddedOfferDirty != dirty) {
+                          setState(() => _embeddedOfferDirty = dirty);
+                        }
+                      },
+                      onCreated: () {
+                        if (mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                  if (!isEdit)
+                    CreateFreebieScreen(
+                      embedded: true,
+                      promotionType: _promotionType,
+                      sharedAudience: audience,
+                      onAudienceChanged: (value) {
+                        setState(() => audience = value);
+                      },
+                      onPromotionTypeChanged: (value) {
+                        setState(() => _promotionType = value);
+                      },
+                      onDirtyChanged: (dirty) {
+                        if (_embeddedFreebieDirty != dirty) {
+                          setState(() => _embeddedFreebieDirty = dirty);
+                        }
+                      },
+                      onCreated: () {
+                        if (mounted) Navigator.of(context).pop();
+                      },
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -911,7 +975,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         children: [
           Expanded(
             child: RdxActionButton.discard(
-              onPressed: isLoading ? null : () => Navigator.of(context).pop(),
+              onPressed: isLoading ? null : _handleBack,
             ),
           ),
           SizedBox(width: context.w(10)),
