@@ -1,9 +1,11 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/user_role.dart';
-import 'admin_success_notification_service.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -16,35 +18,97 @@ class AuthService {
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  Future<UserCredential> signIn(String email, String password) async {
-    _log('Firebase email/password sign-in started.');
-    try {
-      final cred = await _auth.signInWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
-      _log('Firebase sign-in succeeded; refreshing ID token claims.');
-      await cred.user?.getIdTokenResult(true);
-      _log('ID token claims refresh completed.');
-      return cred;
-    } on FirebaseAuthException catch (error) {
-      _log('Firebase sign-in failed (code: ${error.code}).');
-      rethrow;
-    } catch (error) {
-      _log('Sign-in failed unexpectedly (${error.runtimeType}).');
-      rethrow;
-    }
+  Stream<bool> watchManagedAccountDisabled(String uid) {
+    return FirebaseFirestore.instance
+        .collection('staff_profiles')
+        .doc(uid)
+        .snapshots()
+        .map((snapshot) => snapshot.data()?['disabled'] == true);
   }
 
-  /// Public self-registration is disabled for the admin app.
-  /// Staff accounts must be created by an admin (Console or setUserRole CF).
-  @Deprecated('Use admin-provisioned accounts only')
-  Future<UserCredential> register(String email, String password) async {
-    throw FirebaseAuthException(
-      code: 'operation-not-allowed',
-      message:
-          'Self-registration is disabled. Ask an admin to create your account.',
+  Future<void> sendPhoneOtp({
+    required String phoneNumber,
+    required void Function(String verificationId) onCodeSent,
+    required void Function(FirebaseAuthException error) onError,
+    required Future<void> Function(PhoneAuthCredential credential)
+        onAutoVerified,
+  }) async {
+    final result = Completer<void>();
+
+    void completeSuccessfully() {
+      if (!result.isCompleted) result.complete();
+    }
+
+    void completeWithError(FirebaseAuthException error) {
+      onError(error);
+      if (!result.isCompleted) result.completeError(error);
+    }
+
+    await _auth.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      timeout: const Duration(seconds: 60),
+      verificationCompleted: (credential) async {
+        try {
+          await onAutoVerified(credential);
+          completeSuccessfully();
+        } catch (error, stackTrace) {
+          if (!result.isCompleted) result.completeError(error, stackTrace);
+        }
+      },
+      verificationFailed: completeWithError,
+      codeSent: (verificationId, _) {
+        onCodeSent(verificationId);
+        completeSuccessfully();
+      },
+      codeAutoRetrievalTimeout: (_) {},
     );
+
+    await result.future;
+  }
+
+  Future<UserCredential> signInWithPhoneCredential(
+    PhoneAuthCredential credential,
+  ) {
+    return _auth.signInWithCredential(credential);
+  }
+
+  Future<UserCredential> verifyPhoneOtp({
+    required String verificationId,
+    required String smsCode,
+  }) {
+    return signInWithPhoneCredential(
+      PhoneAuthProvider.credential(
+        verificationId: verificationId,
+        smsCode: smsCode,
+      ),
+    );
+  }
+
+  Future<void> reauthenticateCurrentUserWithCredential(
+    PhoneAuthCredential credential,
+  ) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw FirebaseAuthException(
+        code: 'invalid-user-token',
+        message: 'A signed-in account is required.',
+      );
+    }
+
+    _log('Current user reauthentication started.');
+    try {
+      await user.reauthenticateWithCredential(credential);
+      await user.getIdToken(true);
+      _log('Current user reauthentication completed.');
+    } on FirebaseAuthException catch (error) {
+      _log('Current user reauthentication failed (code: ${error.code}).');
+      rethrow;
+    } catch (error) {
+      _log(
+        'Current user reauthentication failed unexpectedly (${error.runtimeType}).',
+      );
+      rethrow;
+    }
   }
 
   Future<void> signOut() async {
@@ -85,23 +149,6 @@ class AuthService {
       rethrow;
     } catch (error) {
       _log('bootstrapAdmin flow failed unexpectedly (${error.runtimeType}).');
-      rethrow;
-    }
-  }
-
-  Future<void> sendPasswordReset(String email) async {
-    _log('Firebase password reset email request started.');
-    try {
-      await _auth.sendPasswordResetEmail(email: email.trim());
-      _log('Firebase password reset email request completed.');
-      AdminSuccessNotificationService.show(
-        'Password reset email sent successfully.',
-      );
-    } on FirebaseAuthException catch (error) {
-      _log('Firebase password reset failed (code: ${error.code}).');
-      rethrow;
-    } catch (error) {
-      _log('Firebase password reset failed (${error.runtimeType}).');
       rethrow;
     }
   }

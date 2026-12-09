@@ -433,7 +433,7 @@ class _RewardsManagementScreenState
               Padding(
                   padding: EdgeInsets.symmetric(vertical: context.h(16)),
                   child: Text(
-                      'No bands yet. Add at least one so orders can earn points.',
+                      'No bands configured. You can save other reward changes now and add bands later to enable order points.',
                       style: AppTextStyles.body(context)))
             else
               for (var i = 0; i < _earningBands.length; i++) ...[
@@ -616,11 +616,6 @@ class _RewardsManagementScreenState
 
   Future<void> _saveEarningRules(
       RewardConfiguration previous, RewardsAdminProvider provider) async {
-    if (_earningBands.isEmpty) {
-      RdxNoticeDialog.show(context,
-          title: 'Invalid input', message: 'Add at least one price band.');
-      return;
-    }
     final maximumPointsPerOrder =
         int.tryParse(_maximumPointsPerOrderController.text.trim());
     final rupeesPerPointText = _rupeesPerPointController.text.trim();

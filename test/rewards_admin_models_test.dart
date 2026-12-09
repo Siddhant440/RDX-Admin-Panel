@@ -101,6 +101,34 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('serializes configurations with no earning bands', () {
+      final configuration = RewardConfiguration(
+        version: 1,
+        enabled: true,
+        eligibleSubtotalBasis: 'afterDiscountBeforeTax',
+        minimumOrderValuePaise: 0,
+        earningBands: const [],
+        redemptionPointsPerRupee: 10,
+        minimumRedemptionPoints: 100,
+        maximumRedemptionPercentage: 20,
+        maximumPointsPerOrder: 100,
+        pointsValidityDays: null,
+        referralsEnabled: false,
+        referrerRewardPoints: 0,
+        newUserRewardPoints: 0,
+        referralMinimumOrderValuePaise: 0,
+        referralMaximumRewards: null,
+        referralValidFrom: null,
+        referralValidUntil: null,
+        referralQualificationConditions: const [],
+      );
+
+      expect(
+        (configuration.toCallableMap()['earning'] as Map)['bands'],
+        isEmpty,
+      );
+    });
   });
 
   test(

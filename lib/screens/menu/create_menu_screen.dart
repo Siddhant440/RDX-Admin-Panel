@@ -2123,7 +2123,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   for (final ing in _ingredients)
                     _IngredientChip(
                       label: ing,
-                      colors: colors,
                       onDeleted: () => setState(() => _ingredients.remove(ing)),
                     ),
                 ],
@@ -2365,6 +2364,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
               ),
               SizedBox(height: context.h(7)),
               Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: context.w(8),
                 runSpacing: context.h(8),
                 children: [
@@ -2714,27 +2714,26 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
 
 class _IngredientChip extends ConsumerWidget {
   final String label;
-  final AppColorScheme colors;
   final VoidCallback onDeleted;
 
   const _IngredientChip({
     required this.label,
-    required this.colors,
     required this.onDeleted,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = AppColors.of(context);
     return Container(
       padding: EdgeInsets.only(
-        left: context.w(9),
+        left: context.w(14),
         right: context.w(4),
-        top: context.h(5),
-        bottom: context.h(5),
+        top: context.h(8),
+        bottom: context.h(8),
       ),
       decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(context.h(8)),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(context.h(20)),
         border: Border.all(color: colors.border),
       ),
       child: Row(
@@ -2742,14 +2741,18 @@ class _IngredientChip extends ConsumerWidget {
         children: [
           Text(
             label,
-            style: AppTextStyles.bodySmall(context),
+            style: AppTextStyles.bodySemi(context)
+                .copyWith(color: colors.textSecondary),
           ),
           SizedBox(width: context.w(4)),
           InkWell(
             onTap: onDeleted,
-            borderRadius: BorderRadius.circular(context.h(10)),
+            borderRadius: BorderRadius.circular(context.h(20)),
             child: Padding(
-              padding: EdgeInsets.all(context.h(2)),
+              padding: EdgeInsets.symmetric(
+                horizontal: context.w(4),
+                vertical: context.h(2),
+              ),
               child: Icon(
                 Icons.close_rounded,
                 size: context.h(14),

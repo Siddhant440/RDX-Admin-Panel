@@ -45,15 +45,13 @@ class UserManagementService {
   }
 
   Future<ManagedUserModel> createUser({
-    required String email,
-    required String password,
+    required String phoneNumber,
     required String role,
     String? displayName,
   }) async {
     _log('createManagedUser');
     final result = await _callable('createManagedUser').call(<String, dynamic>{
-      'email': email.trim().toLowerCase(),
-      'password': password,
+      'phoneNumber': phoneNumber.trim(),
       'role': role.trim().toLowerCase(),
       if (displayName != null && displayName.trim().isNotEmpty)
         'displayName': displayName.trim(),
@@ -62,7 +60,8 @@ class UserManagementService {
     AdminSuccessNotificationService.show('User created successfully.');
     return ManagedUserModel(
       uid: (data['uid'] ?? '').toString(),
-      email: (data['email'] ?? email).toString(),
+      email: (data['email'] ?? '').toString(),
+      phoneNumber: (data['phoneNumber'] ?? phoneNumber).toString(),
       displayName: displayName,
       role: (data['role'] ?? role).toString().toLowerCase(),
     );
@@ -79,14 +78,14 @@ class UserManagementService {
 
   Future<void> updateUser({
     required String uid,
-    required String email,
+    required String phoneNumber,
     required String displayName,
     required String role,
   }) async {
     _log('updateManagedUser');
     await _callable('updateManagedUser').call(<String, dynamic>{
       'uid': uid,
-      'email': email.trim().toLowerCase(),
+      'phoneNumber': phoneNumber.trim(),
       'displayName': displayName.trim(),
       'role': role.trim().toLowerCase(),
     });
@@ -99,5 +98,21 @@ class UserManagementService {
       'uid': uid,
     });
     AdminSuccessNotificationService.show('User disabled successfully.');
+  }
+
+  Future<void> enableUser({required String uid}) async {
+    _log('enableManagedUser');
+    await _callable('enableManagedUser').call(<String, dynamic>{
+      'uid': uid,
+    });
+    AdminSuccessNotificationService.show('User enabled successfully.');
+  }
+
+  Future<void> deleteUser({required String uid}) async {
+    _log('deleteManagedUser');
+    await _callable('deleteManagedUser').call(<String, dynamic>{
+      'uid': uid,
+    });
+    AdminSuccessNotificationService.show('User deleted successfully.');
   }
 }

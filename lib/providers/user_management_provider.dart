@@ -23,6 +23,7 @@ class UserManagementProvider extends ChangeNotifier {
     return users
         .where(
           (u) =>
+              u.phoneNumber.toLowerCase().contains(q) ||
               u.email.toLowerCase().contains(q) ||
               (u.displayName ?? '').toLowerCase().contains(q) ||
               u.roleLabel.toLowerCase().contains(q),
@@ -37,7 +38,8 @@ class UserManagementProvider extends ChangeNotifier {
     try {
       users = await _service.listUsers();
       users.sort(
-        (a, b) => a.email.toLowerCase().compareTo(b.email.toLowerCase()),
+        (a, b) =>
+            a.phoneNumber.toLowerCase().compareTo(b.phoneNumber.toLowerCase()),
       );
     } catch (e) {
       errorMessage = 'Failed to load users. $e';
@@ -54,14 +56,12 @@ class UserManagementProvider extends ChangeNotifier {
   }
 
   Future<void> createUser({
-    required String email,
-    required String password,
+    required String phoneNumber,
     required String role,
     String? displayName,
   }) async {
     await _service.createUser(
-      email: email,
-      password: password,
+      phoneNumber: phoneNumber,
       role: role,
       displayName: displayName,
     );
@@ -75,13 +75,13 @@ class UserManagementProvider extends ChangeNotifier {
 
   Future<void> updateUser({
     required String uid,
-    required String email,
+    required String phoneNumber,
     required String displayName,
     required String role,
   }) async {
     await _service.updateUser(
       uid: uid,
-      email: email,
+      phoneNumber: phoneNumber,
       displayName: displayName,
       role: role,
     );
@@ -90,6 +90,16 @@ class UserManagementProvider extends ChangeNotifier {
 
   Future<void> disableUser({required String uid}) async {
     await _service.disableUser(uid: uid);
+    await load();
+  }
+
+  Future<void> enableUser({required String uid}) async {
+    await _service.enableUser(uid: uid);
+    await load();
+  }
+
+  Future<void> deleteUser({required String uid}) async {
+    await _service.deleteUser(uid: uid);
     await load();
   }
 }

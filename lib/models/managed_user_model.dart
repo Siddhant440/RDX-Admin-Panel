@@ -8,6 +8,7 @@
 class ManagedUserModel {
   final String uid;
   final String email;
+  final String phoneNumber;
   final String? displayName;
 
   /// Auth claim value: `"admin"` or `"staff"`.
@@ -18,6 +19,7 @@ class ManagedUserModel {
   const ManagedUserModel({
     required this.uid,
     required this.email,
+    this.phoneNumber = '',
     this.displayName,
     required this.role,
     this.disabled = false,
@@ -50,6 +52,7 @@ class ManagedUserModel {
     return ManagedUserModel(
       uid: (map['uid'] ?? map['id'] ?? '').toString(),
       email: (map['email'] ?? '').toString(),
+      phoneNumber: (map['phone_number'] ?? map['phoneNumber'] ?? '').toString(),
       displayName: map['display_name']?.toString() ??
           map['displayName']?.toString(),
       role: (map['role'] ?? 'staff').toString().toLowerCase(),
@@ -61,6 +64,7 @@ class ManagedUserModel {
   ManagedUserModel copyWith({
     String? uid,
     String? email,
+    String? phoneNumber,
     String? displayName,
     String? role,
     bool? disabled,
@@ -69,6 +73,7 @@ class ManagedUserModel {
     return ManagedUserModel(
       uid: uid ?? this.uid,
       email: email ?? this.email,
+      phoneNumber: phoneNumber ?? this.phoneNumber,
       displayName: displayName ?? this.displayName,
       role: role ?? this.role,
       disabled: disabled ?? this.disabled,

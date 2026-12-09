@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 
 Future<void> _openCategoryDialog(
@@ -81,5 +82,37 @@ void main() {
     await tester.tap(find.byTooltip('Add subcategory'));
     await tester.pump();
     expect(tester.widget<ElevatedButton>(doneButton).onPressed, isNotNull);
+  });
+
+  testWidgets(
+      'subcategory tags use inventory filter styling and can be removed',
+      (tester) async {
+    await _openCategoryDialog(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'Drinks');
+    await tester.enterText(fields.at(1), 'Tea');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add subcategory'));
+    await tester.pump();
+
+    final tagContext = tester.element(find.text('Tea'));
+    final colors = AppColors.of(tagContext);
+    final tagContainer = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.text('Tea'),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final decoration = tagContainer.decoration! as BoxDecoration;
+    expect(decoration.color, colors.surface);
+    expect(decoration.border!.top.color, colors.border);
+    expect(decoration.borderRadius, isA<BorderRadius>());
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+    expect(find.text('Tea'), findsNothing);
   });
 }

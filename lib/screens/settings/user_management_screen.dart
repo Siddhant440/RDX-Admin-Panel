@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
@@ -8,9 +9,11 @@ import 'package:rdx_admin/providers/auth_provider.dart';
 import 'package:rdx_admin/providers/user_management_provider.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_header_action_button.dart';
+import 'package:rdx_admin/widgets/dialogs/admin_otp_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/empty_state.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_search_bar.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_table.dart';
@@ -55,23 +58,72 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     if (mounted) await ref.read(userManagementProvider).load();
   }
 
-  Future<void> _disableUser(ManagedUserModel user) async {
+  Future<void> _toggleUserStatus(ManagedUserModel user) async {
     final auth = ref.read(authProvider);
     if (auth.user?.uid == user.uid) {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (_) => RdxDeleteDialog(
-            title: 'Disable user',
-            itemName: user.email,
-            deleteButtonLabel: 'Disable',
-            warningMessage:
-                'This disables sign-in for this account. Role history is kept.'));
+    final enabling = user.disabled;
+    final action = enabling ? 'Enable' : 'Disable';
+    final itemName = user.phoneNumber.isEmpty ? user.email : user.phoneNumber;
+    final confirmed = enabling
+        ? await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Enable user'),
+              content: Text('Allow $itemName to sign in again?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Enable'),
+                ),
+              ],
+            ),
+          )
+        : await showDialog<bool>(
+            context: context,
+            builder: (_) => RdxDeleteDialog(
+                title: 'Disable user',
+                itemName: itemName,
+                deleteButtonLabel: 'Disable',
+                warningMessage:
+                    'This disables sign-in for this account. Role history is kept.'));
     if (confirmed != true || !mounted) return;
 
-    await ref.read(userManagementProvider).disableUser(uid: user.uid);
+    final otpConfirmed = await AdminOtpDialog.show(
+      context,
+      title: 'Confirm account ${action.toLowerCase()}',
+      message:
+          'Verify your admin mobile number to ${action.toLowerCase()} this user.',
+    );
+    if (otpConfirmed != true || !mounted) return;
+
+    try {
+      final provider = ref.read(userManagementProvider);
+      if (enabling) {
+        await provider.enableUser(uid: user.uid);
+      } else {
+        await provider.disableUser(uid: user.uid);
+      }
+    } on FirebaseFunctionsException catch (error) {
+      if (!mounted) return;
+      await RdxNoticeDialog.show(
+        context,
+        message: error.message ?? 'Unable to $action this user.',
+      );
+    } catch (error) {
+      debugPrint('Unable to $action user (${error.runtimeType}).');
+      if (!mounted) return;
+      await RdxNoticeDialog.show(
+        context,
+        message: 'Unable to $action this user. Please try again.',
+      );
+    }
   }
 
   @override
@@ -112,7 +164,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       children: [
                           RdxSearchBar(
                               controller: _searchController,
-                              hintText: 'Search email or role',
+                              hintText: 'Search mobile number or role',
                               height: RdxSearchBar.standardHeight(context),
                               submitOnSearch: true,
                               onSubmitted: provider.setSearch,
@@ -128,7 +180,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       Expanded(
                           child: RdxSearchBar(
                               controller: _searchController,
-                              hintText: 'Search email or role',
+                              hintText: 'Search mobile number or role',
                               height: RdxSearchBar.standardHeight(context),
                               submitOnSearch: true,
                               onSubmitted: provider.setSearch,
@@ -153,13 +205,11 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       : Padding(
                           padding: EdgeInsets.fromLTRB(horizontal, context.h(0),
                               horizontal, context.h(20)),
-                          child: _buildBody(
-                              context, colors, provider.filteredUsers))),
+                          child: _buildBody(context, provider.filteredUsers))),
         ]));
   }
 
-  Widget _buildBody(BuildContext context, AppColorScheme colors,
-      List<ManagedUserModel> users) {
+  Widget _buildBody(BuildContext context, List<ManagedUserModel> users) {
     if (users.isEmpty) {
       return EmptyState(
           message: ref.read(userManagementProvider).search.trim().isEmpty
@@ -170,7 +220,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     return RdxTable(
         showFooter: false,
         columns: [
-          RdxTableColumn(title: 'EMAIL', minWidth: 220, flex: 2.2),
+          RdxTableColumn(title: 'MOBILE NUMBER', minWidth: 220, flex: 2.2),
           RdxTableColumn(title: 'ROLE', minWidth: 100, flex: 1),
           RdxTableColumn(title: 'STATUS', minWidth: 100, flex: 1),
           RdxTableColumn(
@@ -181,20 +231,41 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
         rows: [
           for (final u in users)
             [
-              Text(u.email,
+              Text(u.phoneNumber.isEmpty ? u.email : u.phoneNumber,
                   style: AppTextStyles.body(context)
                       .copyWith(fontWeight: FontWeight.w600),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis),
               Text(u.roleLabel, style: AppTextStyles.body(context)),
-              Text(u.disabled ? 'Disabled' : 'Active',
-                  style: AppTextStyles.body(context).copyWith(
-                      color: u.disabled ? colors.textMuted : AppColors.success,
-                      fontWeight: FontWeight.w600)),
+              _statusBadge(context, u),
               _actions(u),
             ],
         ],
         onRowTap: (index) => _openAdd(existing: users[index]));
+  }
+
+  Widget _statusBadge(BuildContext context, ManagedUserModel user) {
+    final color = user.disabled ? AppColors.danger : AppColors.success;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.w(8),
+          vertical: context.h(4),
+        ),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          user.disabled ? 'Inactive' : 'Active',
+          style: AppTextStyles.caption(context).copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _actions(ManagedUserModel user) {
@@ -204,9 +275,10 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
           tooltip: 'Edit role',
           onPressed: user.disabled ? null : () => _openAdd(existing: user)),
       RdxTableActionButton(
-          icon: Icons.person_off_outlined,
-          tooltip: 'Disable',
-          onPressed: user.disabled ? null : () => _disableUser(user)),
+          icon:
+              user.disabled ? Icons.person_off_outlined : Icons.person_outline,
+          tooltip: user.disabled ? 'Enable' : 'Disable',
+          onPressed: () => _toggleUserStatus(user)),
     ]);
   }
 }

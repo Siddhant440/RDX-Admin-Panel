@@ -1,11 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
-import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 
@@ -20,10 +21,13 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen>
     with TickerProviderStateMixin {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-
-  bool _obscurePassword = true;
+  final _phoneController = TextEditingController();
+  final _otpController = TextEditingController();
+  Timer? _resendTimer;
+  int _resendSeconds = 0;
+  String? _formError;
+  bool _otpFormVisible = false;
+  bool _verifyingOtp = false;
 
   // ── Animation Controllers ─────────────────────────────────────────────
   late final AnimationController _mainController;
@@ -41,12 +45,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   late final Animation<double> _cardFade;
   late final Animation<Offset> _cardSlide;
   late final Animation<double> _cardScale;
-
-  // Continuous
-
-  void _log(String message) {
-    if (kDebugMode) debugPrint('[LoginScreen] $message');
-  }
 
   @override
   void initState() {
@@ -124,63 +122,76 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    _resendTimer?.cancel();
+    _phoneController.dispose();
+    _otpController.dispose();
     _mainController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    _log('Step 1: login form submitted.');
-    FocusScope.of(context).unfocus();
+  void _startResendTimer() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 30);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
 
-    final auth = ref.read(authProvider);
-
-    _log('Step 2: forwarding sign-in to AuthProvider.');
-    final success = await auth.signIn(
-      _emailController.text.trim(),
-      _passwordController.text,
-    );
-    _log('Step 3: sign-in flow returned success=$success.');
-
-    if (!mounted) return;
-
-    if (!success) {
-      _log('Step 4: sign-in failed.');
+  Future<void> _sendOtp() async {
+    final mobileNumber = _phoneController.text.trim();
+    if (!RegExp(r'^\d{10}$').hasMatch(mobileNumber)) {
+      setState(() => _formError = 'Enter a valid 10-digit mobile number.');
       return;
     }
 
-    // Success: navigation is handled by the auth gate in main.dart,
-    // which swaps LoginScreen for MainScreen once access is granted.
-    _log('Step 4: login accepted; auth gate will open the app.');
+    FocusScope.of(context).unfocus();
+    _otpController.clear();
+    setState(() => _formError = null);
+    final phoneNumber = '+91$mobileNumber';
+    final requested = await ref.read(authProvider).sendLoginOtp(phoneNumber);
+    if (!mounted) return;
+    if (requested && ref.read(authProvider).loginOtpSent) {
+      _otpFormVisible = true;
+      _startResendTimer();
+    }
   }
 
-  Future<void> _showForgotPassword() async {
-    _log('Password reset flow opened.');
-    final sent = await CategoryEntryDialog.show<bool>(
-      context,
-      title: 'Reset password',
-      nameLabel: 'Email Address',
-      nameHint: 'Enter your email address',
-      nameMaxLength: 50,
-      description: 'Enter your email address to receive a reset link.',
-      initialName: _emailController.text,
-      saveButtonLabel: 'Send reset link',
-      onSave: (email, _) async {
-        _log('Password reset request submitted to AuthProvider.');
-        final success = await ref.read(authProvider).sendPasswordReset(email);
-        if (!success) {
-          _log('Password reset request failed.');
-          throw StateError(
-            ref.read(authProvider).errorMessage ?? 'Unable to send reset link.',
-          );
-        }
-        _log('Password reset request accepted.');
-        return true;
-      },
-    );
+  Future<void> _verifyOtp() async {
+    final code = _otpController.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() => _formError = 'Enter the 6-digit OTP.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _formError = null;
+      _verifyingOtp = true;
+    });
+    var authenticated = false;
+    try {
+      authenticated = await ref.read(authProvider).verifyLoginOtp(code);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _verifyingOtp = false;
+          if (authenticated) _otpFormVisible = false;
+        });
+      }
+    }
+  }
 
-    _log('Password reset dialog completed (sent: ${sent == true}).');
+  Future<void> _resendOtp() async {
+    final auth = ref.read(authProvider);
+    final phoneNumber = auth.loginPhoneNumber;
+    if (phoneNumber == null || _resendSeconds > 0) return;
+    _otpController.clear();
+    final requested = await auth.sendLoginOtp(phoneNumber);
+    if (mounted && requested && auth.loginOtpSent) _startResendTimer();
   }
 
   @override
@@ -457,6 +468,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   // ===========================================================================
 
   Widget _buildFormCard(BuildContext context, AuthProvider auth) {
+    final showOtpForm = auth.loginOtpSent || _otpFormVisible || _verifyingOtp;
+    final isVerifyingOtp = auth.isLoading || _verifyingOtp;
+    final canRequestOtp = _resendSeconds == 0 && auth.loginPhoneNumber != null;
+
     return Container(
       padding: EdgeInsets.fromLTRB(
         context.w(36),
@@ -486,107 +501,138 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
           SizedBox(height: context.h(8)),
           Text(
-            'Sign in with your admin or staff account',
+            'Sign in using the mobile number registered to your account.',
             style: AppTextStyles.body(context).copyWith(
               color: AppColors.textMuted,
               height: 1.4,
             ),
           ),
-          SizedBox(height: context.h(32)),
-
-          // Email
-          Text(
-            'Email Address',
-            style: AppTextStyles.bodySemi(context).copyWith(
-              color: AppColors.textSecondary,
-            ),
+          SizedBox(height: context.h(24)),
+          Row(
+            children: [
+              Text(
+                'Mobile number',
+                style: AppTextStyles.body(context)
+                    .copyWith(color: AppColors.textMuted),
+              ),
+              const Spacer(),
+              if (showOtpForm)
+                TextButton(
+                  onPressed: isVerifyingOtp
+                      ? null
+                      : () {
+                          _resendTimer?.cancel();
+                          _otpController.clear();
+                          ref.read(authProvider).clearLoginOtp();
+                          setState(() {
+                            _otpFormVisible = false;
+                            _resendSeconds = 0;
+                            _formError = null;
+                          });
+                        },
+                  child: const Text('Change'),
+                ),
+            ],
           ),
-          SizedBox(height: context.h(8)),
+          SizedBox(height: context.h(6)),
           RdxTextField(
-            controller: _emailController,
-            maxLength: 50,
-            keyboardType: TextInputType.emailAddress,
-            hint: 'Enter your email address',
-            prefixIcon: Icon(
-              Icons.mail_outline_rounded,
-              size: context.w(18),
+            controller: _phoneController,
+            maxLength: 10,
+            keyboardType: TextInputType.phone,
+            hint: 'Enter Mobile Number',
+            prefixIcon: SizedBox(
+              width: context.w(48),
+              child: Center(
+                child: Text(
+                  '+91',
+                  style: AppTextStyles.body(context).copyWith(
+                    fontSize: RdxTextField.textFontSize(context),
+                  ),
+                ),
+              ),
             ),
+            enabled: !showOtpForm && !auth.isLoading,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(10),
+            ],
+            onChanged: (_) => setState(() => _formError = null),
           ),
-
-          SizedBox(height: context.h(20)),
-
-          // Password
-          Text(
-            'Password',
-            style: AppTextStyles.bodySemi(context).copyWith(
-              color: AppColors.textSecondary,
-            ),
-          ),
-          SizedBox(height: context.h(8)),
-          RdxTextField(
-            controller: _passwordController,
-            maxLength: 50,
-            obscureText: _obscurePassword,
-            hint: 'Enter your password',
-            prefixIcon: Icon(
-              Icons.lock_outline_rounded,
-              size: context.w(18),
-            ),
-            suffixIcon: IconButton(
-              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-              onPressed: () {
-                setState(() => _obscurePassword = !_obscurePassword);
-              },
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
+          if (showOtpForm) ...[
+            SizedBox(height: context.h(12)),
+            RdxTextField(
+              controller: _otpController,
+              label: 'Verification code',
+              maxLength: 6,
+              keyboardType: TextInputType.number,
+              hint: 'Enter OTP',
+              prefixIcon: Icon(
+                Icons.sms_outlined,
                 size: context.w(18),
               ),
+              enabled: !isVerifyingOtp && auth.loginOtpSent,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              onChanged: (_) => setState(() => _formError = null),
             ),
-          ),
-
-          SizedBox(height: context.h(10)),
-
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: auth.isLoading ? null : _showForgotPassword,
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.w(2),
-                  vertical: context.h(4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Enter the 6-digit OTP',
+                    style: AppTextStyles.bodySmall(context)
+                        .copyWith(color: AppColors.textMuted),
+                  ),
                 ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(
-                'Forgot password?',
-                style: AppTextStyles.bodySemi(context).copyWith(
-                  color: AppColors.primary,
+                TextButton(
+                  onPressed:
+                      isVerifyingOtp || _resendSeconds > 0 ? null : _resendOtp,
+                  child: Text(
+                    _resendSeconds == 0
+                        ? 'Resend OTP'
+                        : 'Resend in 00:${_resendSeconds.toString().padLeft(2, '0')}',
+                  ),
                 ),
-              ),
+              ],
             ),
-          ),
-
-          SizedBox(height: context.h(24)),
-
-          // Sign In button
+          ],
+          if (_formError != null || auth.errorMessage != null) ...[
+            SizedBox(height: context.h(6)),
+            Text(
+              _formError ?? auth.errorMessage!,
+              style: AppTextStyles.bodySmall(context)
+                  .copyWith(color: AppColors.danger),
+            ),
+          ],
+          SizedBox(height: context.h(20)),
           SizedBox(
             width: double.infinity,
             child: RdxActionButton(
-              label: 'Sign In',
-              onPressed: _submit,
+              label: showOtpForm
+                  ? auth.loginOtpSent
+                      ? 'Verify OTP'
+                      : 'Request new OTP'
+                  : 'Send OTP',
+              onPressed: isVerifyingOtp
+                  ? null
+                  : showOtpForm
+                      ? auth.loginOtpSent
+                          ? _verifyOtp
+                          : canRequestOtp
+                              ? _resendOtp
+                              : null
+                      : _sendOtp,
               isPrimary: true,
-              isLoading: auth.isLoading,
+              isLoading: isVerifyingOtp,
             ),
           ),
-
           SizedBox(height: context.h(22)),
-
           Center(
             child: Text(
-              'Need access? Ask your restaurant admin\nto create an account.',
+              'Need access? Ask your admin to create account.',
               textAlign: TextAlign.center,
               style: AppTextStyles.body(context).copyWith(
                 color: AppColors.textMuted,

@@ -221,6 +221,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('compose places related section before title and message',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final provider = NotificationProvider(_ActivityNotificationService());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          notificationProvider.overrideWith((ref) => provider),
+        ],
+        child: const MaterialApp(home: NotificationScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final relatedSectionY =
+        tester.getTopLeft(find.text('Related section *')).dy;
+    final titleY = tester.getTopLeft(find.text('Notification Title')).dy;
+    final messageY = tester.getTopLeft(find.text('Message Content')).dy;
+
+    expect(relatedSectionY, lessThan(titleY));
+    expect(titleY, lessThan(messageY));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('broadcast actions require a non-blank title and message',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);

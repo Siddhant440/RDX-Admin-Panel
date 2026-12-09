@@ -24,7 +24,7 @@ class RolePermissions {
   bool get canViewRewards => isAdmin;
   bool get canViewNotifications => isAdmin;
 
-  /// User management (list / create / change role / disable) — admin only.
+  /// User management (list / create / change role / enable / disable / delete) — admin only.
   bool get canManageUsers => isAdmin;
 
   // ── Mutations (UI only; server re-checks) ─────────────────────────────

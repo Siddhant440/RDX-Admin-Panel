@@ -419,6 +419,13 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
             ],
           ),
           SizedBox(height: context.h(23)),
+          NotificationTargetSectionPicker(
+            selected: _selectedTargetSection,
+            onSelected: (section) {
+              setState(() => _selectedTargetSection = section);
+            },
+          ),
+          SizedBox(height: context.h(19)),
           RdxTextField(
             controller: _titleController,
             label: 'Notification Title',
@@ -436,13 +443,6 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
             counterText: '${_messageController.text.length}/500',
           ),
           SizedBox(height: context.h(18)),
-          NotificationTargetSectionPicker(
-            selected: _selectedTargetSection,
-            onSelected: (section) {
-              setState(() => _selectedTargetSection = section);
-            },
-          ),
-          SizedBox(height: context.h(21)),
           _buildActionButtons(provider, colors, vertical: false),
         ],
       ),
