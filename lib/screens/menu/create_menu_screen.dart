@@ -1075,16 +1075,26 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
 
   Future<void> _deletePhotoStorage(_MenuPhoto photo) async {
     final storage = FirebaseStorage.instance;
+    Reference? reference;
     if (photo.storagePath case final path?) {
-      await storage.ref(path).delete();
-      return;
+      reference = storage.ref(path);
+    } else {
+      final uri = Uri.tryParse(photo.url);
+      if (uri?.scheme == 'gs' ||
+          uri?.host == 'firebasestorage.googleapis.com' ||
+          uri?.host == 'storage.googleapis.com') {
+        reference = storage.refFromURL(photo.url);
+      }
     }
 
-    final uri = Uri.tryParse(photo.url);
-    if (uri?.scheme == 'gs' ||
-        uri?.host == 'firebasestorage.googleapis.com' ||
-        uri?.host == 'storage.googleapis.com') {
-      await storage.refFromURL(photo.url).delete();
+    if (reference == null) return;
+
+    try {
+      await reference.delete();
+    } on FirebaseException catch (error) {
+      if (error.code.replaceFirst('storage/', '') != 'object-not-found') {
+        rethrow;
+      }
     }
   }
 
