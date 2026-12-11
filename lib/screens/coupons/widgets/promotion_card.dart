@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/promotion_images.dart';
 import '../../../core/utils/responsive_size.dart';
 import '../../../models/coupon_model.dart';
 import '../../../models/offer_model.dart';
@@ -32,6 +33,7 @@ class PromotionCard extends StatelessWidget {
   final bool isActive;
   final PromotionAudience audience;
   final String? imageUrl;
+  final String defaultImageSeed;
   final bool autoApply;
   final bool showOnHome;
   final bool isFreebie;
@@ -58,6 +60,7 @@ class PromotionCard extends StatelessWidget {
     this.isActive = true,
     this.audience = PromotionAudience.app,
     this.imageUrl,
+    this.defaultImageSeed = '',
     this.autoApply = false,
     this.showOnHome = false,
     this.isFreebie = false,
@@ -89,6 +92,7 @@ class PromotionCard extends StatelessWidget {
       isActive: coupon.isActive,
       audience: coupon.audience,
       imageUrl: coupon.imageUrl,
+      defaultImageSeed: coupon.id.isEmpty ? coupon.code : coupon.id,
       isCoupon: true,
       onActions: onActions,
       onToggleActive: onToggleActive,
@@ -116,6 +120,7 @@ class PromotionCard extends StatelessWidget {
       isActive: offer.isActive,
       audience: offer.audience,
       imageUrl: offer.imageUrl,
+      defaultImageSeed: offer.id.isEmpty ? offer.title : offer.id,
       autoApply: offer.autoApply,
       showOnHome: offer.showOnHome,
       isFreebie: offer.isFreebie,
@@ -189,7 +194,11 @@ class PromotionCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final statusColor = _statusColor(context);
     final isExpired = status == CouponStatus.expired;
-    final hasImage = imageUrl != null && imageUrl!.trim().isNotEmpty;
+    final trimmedImageUrl = imageUrl?.trim();
+    final hasImage = trimmedImageUrl != null && trimmedImageUrl.isNotEmpty;
+    final fallbackImageSeed =
+        defaultImageSeed.isEmpty ? title : defaultImageSeed;
+    final fallbackImage = defaultPromotionImageAssetFor(fallbackImageSeed);
     final dateSummary = [
       if (startDate != null) 'Starts ${_formatCardDate(startDate!)}',
       if (endDate != null) 'Ends ${_formatCardDate(endDate!)}',
@@ -269,12 +278,17 @@ class PromotionCard extends StatelessWidget {
                           children: [
                             hasImage
                                 ? Image.network(
-                                    imageUrl!,
+                                    trimmedImageUrl,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, __, ___) =>
                                         _imagePlaceholder(context, colors),
                                   )
-                                : _imagePlaceholder(context, colors),
+                                : Image.asset(
+                                    fallbackImage,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        _imagePlaceholder(context, colors),
+                                  ),
                             // Bottom gradient
                             Positioned.fill(
                               child: DecoratedBox(

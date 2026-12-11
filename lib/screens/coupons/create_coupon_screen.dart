@@ -1,13 +1,18 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:rdx_admin/screens/coupons/widgets/coupon_card.dart';
 import 'package:rdx_admin/screens/coupons/create_offer_screen.dart';
 import 'package:rdx_admin/screens/coupons/create_freebie_screen.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/formatters.dart';
@@ -19,6 +24,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/coupon_provider.dart';
 import '../../services/category_service.dart';
 import '../../services/menu_service.dart';
+import '../../services/promotion_image_service.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/buttons/rdx_toggle_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
@@ -34,6 +40,203 @@ const String _kNoneSubCategoryValue = '__none_subcategory__';
 /// Sentinel for all items in the selected subcategory.
 const String _kNoneItemValue = '__none_item__';
 
+class _StagedCouponPhoto {
+  const _StagedCouponPhoto({
+    required this.pendingBytes,
+    required this.contentType,
+  });
+
+  final Uint8List pendingBytes;
+  final String contentType;
+}
+
+String _photoUploadFailureMessage(Object error) {
+  if (error is! FirebaseException) {
+    return 'Photo upload failed: $error';
+  }
+
+  final code = error.code.replaceFirst('storage/', '');
+  switch (code) {
+    case 'unauthorized':
+      return 'Firebase Storage denied this upload. Check that the Storage '
+          'rules are deployed, your account has admin access, and the image '
+          'is under 10 MB.';
+    case 'unauthenticated':
+      return 'Your session has expired. Sign in again and retry.';
+    case 'quota-exceeded':
+      return 'Firebase Storage quota has been exceeded.';
+    case 'retry-limit-exceeded':
+      return 'The upload could not complete after retries. Check your '
+          'connection and try again.';
+    default:
+      final details = error.message?.trim();
+      return details == null || details.isEmpty
+          ? 'Photo upload failed (${error.code}). Please try again.'
+          : 'Photo upload failed (${error.code}): $details';
+  }
+}
+
+class _CouponPhotoReviewDialog extends StatefulWidget {
+  const _CouponPhotoReviewDialog({
+    required this.title,
+    required this.imageProvider,
+    this.message,
+    this.onUpload,
+  });
+
+  final String title;
+  final ImageProvider imageProvider;
+  final String? message;
+  final Future<_StagedCouponPhoto> Function()? onUpload;
+
+  @override
+  State<_CouponPhotoReviewDialog> createState() =>
+      _CouponPhotoReviewDialogState();
+}
+
+class _CouponPhotoReviewDialogState extends State<_CouponPhotoReviewDialog> {
+  bool _isUploading = false;
+  String? _uploadError;
+
+  Future<void> _upload() async {
+    final upload = widget.onUpload;
+    if (upload == null || _isUploading) return;
+
+    setState(() {
+      _isUploading = true;
+      _uploadError = null;
+    });
+
+    try {
+      final photo = await upload();
+      if (mounted) Navigator.of(context).pop(photo);
+    } catch (error, stackTrace) {
+      debugPrint('Staging coupon photo failed: $error\n$stackTrace');
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+          _uploadError = _photoUploadFailureMessage(error);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogWidth =
+        math.min(480.0, screenSize.width - context.w(32)).clamp(0.0, 480.0);
+    final dialogHeight =
+        math.min(620.0, screenSize.height - context.h(32)).clamp(0.0, 620.0);
+    final imageHeight = math.min(
+      280.0,
+      math.max(120.0, screenSize.height * 0.35),
+    );
+
+    return PopScope(
+      canPop: !_isUploading,
+      child: Dialog(
+        backgroundColor: colors.surface,
+        insetPadding: EdgeInsets.all(context.w(12).clamp(6.0, 12.0)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(context.h(12)),
+        ),
+        child: SizedBox(
+          width: dialogWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: dialogHeight),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(context.w(20)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    widget.title,
+                    style: AppTextStyles.bodyLargeSemi(context)
+                        .copyWith(color: colors.textPrimary),
+                  ),
+                  SizedBox(height: context.h(14)),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(context.h(10)),
+                    child: Container(
+                      height: imageHeight,
+                      width: double.infinity,
+                      color: colors.surfaceVariant,
+                      child: Image(
+                        image: widget.imageProvider,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, error, ___) {
+                          debugPrint(
+                            'Coupon photo confirmation image failed '
+                            '(${error.runtimeType}).',
+                          );
+                          return const Center(
+                            child: Icon(Icons.broken_image_outlined),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  if (widget.message != null) ...[
+                    SizedBox(height: context.h(14)),
+                    Text(
+                      widget.message!,
+                      style: AppTextStyles.body(context)
+                          .copyWith(color: colors.textSecondary),
+                    ),
+                  ],
+                  if (_uploadError != null) ...[
+                    SizedBox(height: context.h(10)),
+                    Text(
+                      _uploadError!,
+                      style: AppTextStyles.bodySmall(context)
+                          .copyWith(color: colors.danger),
+                    ),
+                  ],
+                  SizedBox(height: context.h(18)),
+                  if (widget.onUpload == null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: RdxActionButton(
+                        label: 'Close',
+                        isPrimary: false,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: RdxActionButton(
+                            label: 'Discard',
+                            isPrimary: false,
+                            onPressed: _isUploading
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                          ),
+                        ),
+                        SizedBox(width: context.w(10)),
+                        Expanded(
+                          child: RdxActionButton(
+                            label: 'Save',
+                            isLoading: _isUploading,
+                            onPressed: _isUploading ? null : _upload,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class CreateCouponScreen extends ConsumerStatefulWidget {
   final CouponModel? existing;
   const CreateCouponScreen({
@@ -46,6 +249,8 @@ class CreateCouponScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
+  final _previewId = 'draft-${DateTime.now().microsecondsSinceEpoch}';
+  final _promotionImageService = PromotionImageService();
   final _formScrollController = ScrollController();
   final codeController = TextEditingController();
   final descriptionController = TextEditingController();
@@ -53,8 +258,12 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   final minOrderController = TextEditingController();
   final usageLimitController = TextEditingController();
   final imageController = TextEditingController();
+  Uint8List? _pendingImageBytes;
+  String _pendingImageContentType = 'image/jpeg';
+  bool _isPickingImage = false;
 
   bool get isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
+  String get _promotionImageSeed => isEdit ? widget.existing!.id : _previewId;
 
   // Percentage is the default selection
   DiscountType discountType = DiscountType.percentage;
@@ -252,6 +461,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         'minOrder': minOrderController.text,
         'usageLimit': usageLimitController.text,
         'image': imageController.text,
+        'pendingImage': _pendingImageBytes != null,
         'discountType': discountType.name,
         'startDate': startDate?.toIso8601String(),
         'endDate': endDate?.toIso8601String(),
@@ -292,6 +502,181 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   Future<void> _showNotice(String message) async {
     if (!mounted) return;
     await RdxNoticeDialog.show(context, message: message);
+  }
+
+  Future<void> _pickCouponImage() async {
+    if (!mounted || _isPickingImage || isLoading) return;
+    setState(() => _isPickingImage = true);
+
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+        maxWidth: 2400,
+        maxHeight: 2400,
+      );
+      if (selected == null || !mounted) return;
+
+      final bytes = await selected.readAsBytes();
+      if (!mounted) return;
+
+      final stagedPhoto = await showDialog<_StagedCouponPhoto>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _CouponPhotoReviewDialog(
+          title: 'Upload coupon photo',
+          imageProvider: MemoryImage(bytes),
+          message:
+              'Add this image to the coupon now? It will be uploaded when you '
+              'save the form.',
+          onUpload: () async => _StagedCouponPhoto(
+            pendingBytes: bytes,
+            contentType: selected.mimeType?.startsWith('image/') == true
+                ? selected.mimeType!
+                : 'image/jpeg',
+          ),
+        ),
+      );
+      if (stagedPhoto == null || !mounted) return;
+
+      imageController.clear();
+      setState(() {
+        _pendingImageBytes = stagedPhoto.pendingBytes;
+        _pendingImageContentType = stagedPhoto.contentType;
+      });
+    } catch (error, stackTrace) {
+      debugPrint('Selecting coupon photo failed: $error\n$stackTrace');
+      final message = error is MissingPluginException
+          ? 'Photo selection is not available on this device.'
+          : error is PlatformException && error.code == 'photo_access_denied'
+              ? 'Allow photo access in device settings, then try again.'
+              : 'Unable to open this photo. Please try another image.';
+      await _showNotice(message);
+    } finally {
+      if (mounted) setState(() => _isPickingImage = false);
+    }
+  }
+
+  ImageProvider<Object>? _couponImageProvider() {
+    final pendingBytes = _pendingImageBytes;
+    if (pendingBytes != null) return MemoryImage(pendingBytes);
+
+    final imageUrl = imageController.text.trim();
+    return imageUrl.isEmpty ? null : NetworkImage(imageUrl);
+  }
+
+  Future<void> _showCouponPhotoPreview() async {
+    if (isLoading) return;
+    final imageProvider = _couponImageProvider();
+    if (imageProvider == null) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _CouponPhotoReviewDialog(
+        title: 'Coupon photo',
+        imageProvider: imageProvider,
+      ),
+    );
+  }
+
+  void _showCouponPhotoActions(BuildContext buttonContext) {
+    if (isLoading) return;
+    final renderObject = buttonContext.findRenderObject();
+    if (renderObject is! RenderBox) return;
+
+    final buttonPosition = renderObject.localToGlobal(Offset.zero);
+    showGeneralDialog<void>(
+      context: buttonContext,
+      barrierDismissible: true,
+      barrierLabel: 'Coupon photo actions',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return RdxActionMenuDialog(
+          position: buttonPosition,
+          gap: 6,
+          items: [
+            RdxActionMenuItem(
+              title: 'Reupload',
+              onTap: _pickCouponImage,
+            ),
+            RdxActionMenuItem(
+              title: 'Delete',
+              textColor: AppColors.danger,
+              onTap: _confirmDeleteCouponPhoto,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDeleteCouponPhoto() async {
+    if (isLoading) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => RdxDeleteDialog(
+        title: 'Delete Photo',
+        itemName: codeController.text.trim().isEmpty
+            ? 'Coupon photo'
+            : codeController.text.trim(),
+        warningMessage:
+            'This photo will be removed from the coupon when you save.',
+        deleteButtonLabel: 'Delete photo',
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    imageController.clear();
+    setState(() {
+      _pendingImageBytes = null;
+      _pendingImageContentType = 'image/jpeg';
+    });
+  }
+
+  Future<UploadedPromotionImage> _uploadPendingImage() async {
+    final bytes = _pendingImageBytes;
+    if (bytes == null) {
+      throw StateError('No staged coupon image is available to upload.');
+    }
+
+    final fileExtension = _pendingImageContentType
+        .substring('image/'.length)
+        .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+    final code = codeController.text.trim().toLowerCase();
+    final safeCode = code
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final fileName = 'coupon-${safeCode.isEmpty ? 'image' : safeCode}-'
+        '${DateTime.now().microsecondsSinceEpoch}.'
+        '${fileExtension.isEmpty ? 'jpg' : fileExtension}';
+    return _promotionImageService.uploadBytes(
+      bytes,
+      fileName: fileName,
+      contentType: _pendingImageContentType,
+    );
+  }
+
+  Future<void> _deleteStoredCouponImage(String imageUrl) async {
+    final uri = Uri.tryParse(imageUrl);
+    if (uri == null) return;
+
+    final isFirebaseStorageUrl = uri.scheme == 'gs' ||
+        uri.host == 'firebasestorage.googleapis.com' ||
+        uri.host == 'storage.googleapis.com';
+    if (!isFirebaseStorageUrl) return;
+
+    final reference = FirebaseStorage.instance.refFromURL(imageUrl);
+    try {
+      await reference.delete();
+    } on FirebaseException catch (error) {
+      if (error.code.replaceFirst('storage/', '') != 'object-not-found') {
+        rethrow;
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -350,67 +735,124 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       return;
     }
 
-    final coupon = CouponModel(
-      // Keep existing ID while editing.
-      id: isEdit
-          ? widget.existing!.id
-          : 'c${DateTime.now().millisecondsSinceEpoch}',
-
-      code: code.toUpperCase(),
-      description: description, // may be empty — allowed
-      discountType: discountType,
-      discountValue: discountValue,
-      minOrderValue: minOrderValue,
-      usageLimit: usageLimit,
-      startDate: startDate,
-      endDate: endDate,
-      imageUrl: imageController.text.trim().isEmpty
-          ? null
-          : imageController.text.trim(),
-
-      isActive: isActive,
-      audience: audience,
-      status: !isActive
-          ? CouponStatus.inactive
-          : startDate?.isAfter(DateTime.now()) == true
-              ? CouponStatus.scheduled
-              : CouponStatus.active,
-
-      applicableCategories: _selectedCategoryId == _kNoneCategoryValue
-          ? const []
-          : [_selectedCategoryId],
-      applicableSubCategoryId: _selectedSubCategoryId == _kNoneSubCategoryValue
-          ? null
-          : _selectedSubCategoryId,
-      applicableItemId:
-          _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
-    );
-
     setState(() {
       isLoading = true;
       errorMessage = null;
     });
 
+    final existingImageUrl = imageController.text.trim();
+    final needsDefaultImage =
+        existingImageUrl.isEmpty && _pendingImageBytes == null;
+    UploadedPromotionImage? uploadedImage;
     try {
+      if (_pendingImageBytes != null) {
+        uploadedImage = await _uploadPendingImage();
+      } else if (needsDefaultImage) {
+        uploadedImage = await _promotionImageService.uploadDefaultImage(
+          seed: _promotionImageSeed,
+          fileNamePrefix: 'coupon-${code.toLowerCase()}',
+        );
+      }
+
+      final imageUrl = uploadedImage?.url ??
+          (existingImageUrl.isEmpty ? null : existingImageUrl);
+      final coupon = CouponModel(
+        // Keep existing ID while editing.
+        id: isEdit
+            ? widget.existing!.id
+            : 'c${DateTime.now().millisecondsSinceEpoch}',
+        code: code.toUpperCase(),
+        description: description, // may be empty — allowed
+        discountType: discountType,
+        discountValue: discountValue,
+        minOrderValue: minOrderValue,
+        usageLimit: usageLimit,
+        startDate: startDate,
+        endDate: endDate,
+        imageUrl: imageUrl,
+        isActive: isActive,
+        audience: audience,
+        status: !isActive
+            ? CouponStatus.inactive
+            : startDate?.isAfter(DateTime.now()) == true
+                ? CouponStatus.scheduled
+                : CouponStatus.active,
+        applicableCategories: _selectedCategoryId == _kNoneCategoryValue
+            ? const []
+            : [_selectedCategoryId],
+        applicableSubCategoryId:
+            _selectedSubCategoryId == _kNoneSubCategoryValue
+                ? null
+                : _selectedSubCategoryId,
+        applicableItemId:
+            _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
+      );
+
       final provider = ref.read(couponProvider);
 
       final success = isEdit
           ? await provider.updateCoupon(coupon)
           : await provider.createCoupon(coupon);
 
-      if (!mounted) return;
-
-      setState(() => isLoading = false);
-
-      if (success) {
-        _baselineSnapshot = _currentFormSnapshot();
-        Navigator.of(context).pop(true);
-      } else {
+      if (!success) {
+        if (uploadedImage != null) {
+          try {
+            await FirebaseStorage.instance
+                .ref(uploadedImage.storagePath)
+                .delete();
+          } catch (error, stackTrace) {
+            debugPrint(
+              'Cleaning up an unsaved coupon image failed: '
+              '$error\n$stackTrace',
+            );
+          }
+        }
+        if (mounted) setState(() => isLoading = false);
         return;
       }
-    } catch (e) {
+
+      final previousImageUrl = widget.existing?.imageUrl;
+      if (previousImageUrl != null &&
+          previousImageUrl != imageUrl &&
+          previousImageUrl.trim().isNotEmpty) {
+        try {
+          await _deleteStoredCouponImage(previousImageUrl);
+        } catch (error, stackTrace) {
+          debugPrint(
+            'Deleting a replaced coupon image failed: $error\n$stackTrace',
+          );
+          await _showNotice(
+            'The coupon was saved, but its previous image could not be '
+            'deleted from storage.',
+          );
+        }
+      }
+
       if (!mounted) return;
       setState(() => isLoading = false);
+      _baselineSnapshot = _currentFormSnapshot();
+      Navigator.of(context).pop(true);
+    } catch (error, stackTrace) {
+      debugPrint('Saving coupon failed: $error\n$stackTrace');
+      if (uploadedImage != null) {
+        try {
+          await FirebaseStorage.instance
+              .ref(uploadedImage.storagePath)
+              .delete();
+        } catch (cleanupError, cleanupStackTrace) {
+          debugPrint(
+            'Cleaning up an unsaved coupon image failed: '
+            '$cleanupError\n$cleanupStackTrace',
+          );
+        }
+      }
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      final message = uploadedImage == null &&
+              (_pendingImageBytes != null || needsDefaultImage)
+          ? _photoUploadFailureMessage(error)
+          : 'Unable to save coupon. Please try again.';
+      await _showNotice(message);
     }
   }
 
@@ -474,7 +916,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                               ((columns - 1) * spacing)) /
                           columns;
                       final previewCoupon = CouponModel(
-                        id: 'draft',
+                        id: isEdit ? widget.existing!.id : _previewId,
                         code: codeController.text.trim().isEmpty
                             ? 'ABC123'
                             : codeController.text.trim().toUpperCase(),
@@ -654,6 +1096,140 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     );
   }
 
+  Widget _couponImageField(BuildContext context, AppColorScheme colors) {
+    final imageProvider = _couponImageProvider();
+    final hasImage = imageProvider != null;
+    final width = context.w(260).clamp(160.0, 260.0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Coupon Image',
+          style: AppTextStyles.body(context)
+              .copyWith(color: AppColors.of(context).textMuted),
+        ),
+        SizedBox(height: context.h(6)),
+        SizedBox(
+          width: width,
+          child: AspectRatio(
+            aspectRatio: context.isNarrow ? 1.7 : 1.55,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap:
+                        hasImage ? _showCouponPhotoPreview : _pickCouponImage,
+                    borderRadius: BorderRadius.circular(context.h(10)),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(context.h(10)),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: imageProvider == null
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (_isPickingImage)
+                                  SizedBox(
+                                    width: context.h(26),
+                                    height: context.h(26),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colors.primary,
+                                    ),
+                                  )
+                                else
+                                  Icon(
+                                    Icons.add_photo_alternate_outlined,
+                                    color: colors.primary,
+                                    size: context.h(26),
+                                  ),
+                                SizedBox(height: context.h(5)),
+                                Text(
+                                  'Photo 1',
+                                  style: AppTextStyles.bodySmall(context),
+                                ),
+                              ],
+                            )
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(context.h(9)),
+                              child: Image(
+                                image: imageProvider,
+                                fit: BoxFit.cover,
+                                loadingBuilder: (context, child, progress) {
+                                  if (progress == null) return child;
+                                  return Center(
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colors.primary,
+                                    ),
+                                  );
+                                },
+                                errorBuilder: (_, error, ___) {
+                                  debugPrint(
+                                    'Coupon photo preview failed '
+                                    '(${error.runtimeType}).',
+                                  );
+                                  return const Center(
+                                    child: Icon(Icons.broken_image_outlined),
+                                  );
+                                },
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                if (hasImage && _isPickingImage)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black26,
+                        borderRadius: BorderRadius.circular(context.h(10)),
+                      ),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (hasImage)
+                  Positioned(
+                    top: context.h(6),
+                    right: context.w(6),
+                    child: Builder(
+                      builder: (buttonContext) => Material(
+                        color: AppColors.white,
+                        shape: const CircleBorder(),
+                        elevation: context.h(2),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _showCouponPhotoActions(buttonContext),
+                          child: SizedBox(
+                            width: context.w(34),
+                            height: context.h(34),
+                            child: Icon(
+                              Icons.more_vert_rounded,
+                              size: context.h(18),
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _formContent(BuildContext context, AppColorScheme colors) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -726,12 +1302,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
               hint: 'Enter coupon description',
             ),
             SizedBox(height: context.h(16)),
-            RdxTextField(
-              controller: imageController,
-              maxLength: 120,
-              label: 'Coupon Image',
-              hint: 'Enter image URL',
-            ),
+            _couponImageField(context, colors),
             SizedBox(height: context.h(16)),
             LayoutBuilder(builder: (context, c) {
               final stack = c.maxWidth < 420;

@@ -19,6 +19,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/offer_provider.dart';
 import '../../services/category_service.dart';
 import '../../services/menu_service.dart';
+import '../../services/promotion_image_service.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/buttons/rdx_toggle_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
@@ -56,6 +57,8 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
+  final _previewId = 'draft-${DateTime.now().microsecondsSinceEpoch}';
+  final _promotionImageService = PromotionImageService();
   final _formScrollController = ScrollController();
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
@@ -68,6 +71,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
   final homePriorityController = TextEditingController(text: '1');
 
   bool get isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
+  String get _promotionImageSeed => isEdit ? widget.existing!.id : _previewId;
 
   DiscountType discountType = DiscountType.percentage;
   DateTime? startDate;
@@ -155,8 +159,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     try {
       final categories = await _categoryService.fetchCategories();
       if (!mounted) return;
-      final baselineWasUnchanged =
-          _currentFormSnapshot() == _baselineSnapshot;
+      final baselineWasUnchanged = _currentFormSnapshot() == _baselineSnapshot;
       setState(() {
         _categories = _sortedByName(categories, (c) => c.name);
         _categoriesLoading = false;
@@ -264,8 +267,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       });
 
   bool get _hasUnsavedChanges =>
-      _baselineSnapshot != null &&
-      _currentFormSnapshot() != _baselineSnapshot;
+      _baselineSnapshot != null && _currentFormSnapshot() != _baselineSnapshot;
 
   void _reportDirtyChange() {
     final callback = widget.onDirtyChanged;
@@ -280,8 +282,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
 
   Future<void> _handleBack() async {
     if (isLoading) return;
-    if (_hasUnsavedChanges &&
-        !await confirmDiscardUnsavedChanges(context)) {
+    if (_hasUnsavedChanges && !await confirmDiscardUnsavedChanges(context)) {
       return;
     }
     if (mounted) Navigator.of(context).pop();
@@ -402,63 +403,118 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       return;
     }
 
-    final offer = OfferModel(
-      id: isEdit ? widget.existing!.id : '',
-      title: title,
-      description: description,
-      discountType: discountType,
-      discountValue: discountValue,
-      minOrderValue: minOrderValue,
-      maxOrderValue: maxOrderValue,
-      maxDiscount: maxDiscount,
-      usageLimit: usageLimit,
-      startDate: startDate,
-      endDate: endDate,
-      isActive: isActive,
-      audience: audience,
-      imageUrl: imageController.text.trim().isEmpty
-          ? null
-          : imageController.text.trim(),
-      status: !isActive
-          ? CouponStatus.inactive
-          : startDate?.isAfter(DateTime.now()) == true
-              ? CouponStatus.scheduled
-              : CouponStatus.active,
-      autoApply: autoApply,
-      showOnHome: showOnHome,
-      homePriority: homePriority,
-      applicableSubCategoryId: _selectedSubCategoryId == _kNoneSubCategoryValue
-          ? null
-          : _selectedSubCategoryId,
-      applicableItemId:
-          _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
-    );
-
+    final existingImageUrl = imageController.text.trim();
+    final needsDefaultImage = existingImageUrl.isEmpty;
     setState(() {
       isLoading = true;
     });
 
+    UploadedPromotionImage? uploadedImage;
     try {
+      if (needsDefaultImage) {
+        uploadedImage = await _promotionImageService.uploadDefaultImage(
+          seed: _promotionImageSeed,
+          fileNamePrefix: 'offer-${title.toLowerCase()}',
+        );
+      }
+
+      final offer = OfferModel(
+        id: isEdit ? widget.existing!.id : '',
+        title: title,
+        description: description,
+        discountType: discountType,
+        discountValue: discountValue,
+        minOrderValue: minOrderValue,
+        maxOrderValue: maxOrderValue,
+        maxDiscount: maxDiscount,
+        usageLimit: usageLimit,
+        startDate: startDate,
+        endDate: endDate,
+        isActive: isActive,
+        audience: audience,
+        imageUrl: uploadedImage?.url ??
+            (existingImageUrl.isEmpty ? null : existingImageUrl),
+        status: !isActive
+            ? CouponStatus.inactive
+            : startDate?.isAfter(DateTime.now()) == true
+                ? CouponStatus.scheduled
+                : CouponStatus.active,
+        autoApply: autoApply,
+        showOnHome: showOnHome,
+        homePriority: homePriority,
+        applicableSubCategoryId:
+            _selectedSubCategoryId == _kNoneSubCategoryValue
+                ? null
+                : _selectedSubCategoryId,
+        applicableItemId:
+            _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
+      );
+
       final success = isEdit
           ? await ref.read(offerProvider).updateOffer(offer)
           : await ref.read(offerProvider).createOffer(offer);
 
-      if (!mounted) return;
-      setState(() => isLoading = false);
-
-      if (success) {
-        _baselineSnapshot = _currentFormSnapshot();
-        if (widget.onCreated != null) {
-          widget.onCreated!.call();
-        } else {
-          Navigator.of(context).pop(true);
+      if (!success) {
+        if (uploadedImage != null) {
+          try {
+            await _promotionImageService
+                .deleteUploadedImage(uploadedImage.storagePath);
+          } catch (error, stackTrace) {
+            debugPrint(
+              'Cleaning up an unsaved offer image failed: '
+              '$error\n$stackTrace',
+            );
+          }
         }
-      } else {
+        if (mounted) setState(() => isLoading = false);
         return;
       }
-    } catch (_) {
+
+      final previousImageUrl = widget.existing?.imageUrl;
+      if (previousImageUrl != null &&
+          previousImageUrl != offer.imageUrl &&
+          previousImageUrl.trim().isNotEmpty) {
+        try {
+          await _promotionImageService.deleteStoredImageUrl(previousImageUrl);
+        } catch (error, stackTrace) {
+          debugPrint(
+            'Deleting a replaced offer image failed: $error\n$stackTrace',
+          );
+          await _showNotice(
+            'The offer was saved, but its previous image could not be '
+            'deleted from storage.',
+          );
+        }
+      }
+
       if (!mounted) return;
       setState(() => isLoading = false);
+      _baselineSnapshot = _currentFormSnapshot();
+      if (widget.onCreated != null) {
+        widget.onCreated!.call();
+      } else {
+        Navigator.of(context).pop(true);
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Saving offer failed: $error\n$stackTrace');
+      if (uploadedImage != null) {
+        try {
+          await _promotionImageService
+              .deleteUploadedImage(uploadedImage.storagePath);
+        } catch (cleanupError, cleanupStackTrace) {
+          debugPrint(
+            'Cleaning up an unsaved offer image failed: '
+            '$cleanupError\n$cleanupStackTrace',
+          );
+        }
+      }
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      await _showNotice(
+        needsDefaultImage && uploadedImage == null
+            ? 'Default offer image upload failed: $error'
+            : 'Unable to save offer. Please try again.',
+      );
     }
   }
 
@@ -495,7 +551,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     final parsedDiscount = double.tryParse(discountValueController.text.trim());
 
     final previewOffer = OfferModel(
-      id: 'draft',
+      id: isEdit ? widget.existing!.id : _previewId,
       title: titleController.text.trim().isEmpty
           ? 'Flat ₹ OFF'
           : titleController.text.trim(),
