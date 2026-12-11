@@ -1,0 +1,40 @@
+rules_version = '2';
+
+// Secure Storage rules for RDX Restaurant
+// - Promotional videos and menu item photos are publicly readable by the apps
+// - Only admins can upload and delete menu item photos
+// - All other paths remain fully locked
+// Deploy these rules in Firebase Console → Storage → Rules
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null &&
+          (request.auth.token.role == 'admin' ||
+              request.auth.token.admin == true);
+    }
+
+    match /menu_item_images/{imageFile} {
+      allow read: if true;
+      allow create: if isAdmin() &&
+          request.resource.size < 10 * 1024 * 1024 &&
+          request.resource.contentType.matches('image/.*');
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Explicit allow-list for the four promo videos only.
+    match /{videoFile} {
+      allow read: if videoFile == 'vid-1.mp4' ||
+          videoFile == 'vid-2.mp4' ||
+          videoFile == 'vid-3.mp4' ||
+          videoFile == 'vid-4.mp4';
+      allow write: if false;
+    }
+
+    // Catch-all: deny every other path and every write
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
