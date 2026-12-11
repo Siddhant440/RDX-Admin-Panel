@@ -40,7 +40,7 @@ class RewardsManagementScreen extends ConsumerStatefulWidget {
 class _RewardsManagementScreenState
     extends ConsumerState<RewardsManagementScreen> {
   static const _sections = [
-    'Overview',
+    // 'Overview',
     'Reward rules',
     'Referral',
     'Activity',
@@ -272,17 +272,23 @@ class _RewardsManagementScreenState
 
   Widget _sectionSelector(BuildContext context, AppColorScheme colors) {
     final pagePad = context.defaultScreenPadding();
-    return Padding(
-        padding: EdgeInsets.fromLTRB(
-            pagePad.left, context.h(12), pagePad.right, context.h(8)),
-        child: Wrap(spacing: context.w(8), runSpacing: context.h(8), children: [
-          for (var index = 0; index < _sections.length; index++)
-            _SectionFilterChip(
-                label: _sections[index],
-                selected: _sectionIndex == index,
-                colors: colors,
-                onTap: () => _selectSection(index)),
-        ]));
+    return SizedBox(
+        width: double.infinity,
+        child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                pagePad.left, context.h(12), pagePad.right, context.h(8)),
+            child: Wrap(
+                alignment: WrapAlignment.start,
+                spacing: context.w(8),
+                runSpacing: context.h(8),
+                children: [
+                  for (var index = 0; index < _sections.length; index++)
+                    _SectionFilterChip(
+                        label: _sections[index],
+                        selected: _sectionIndex == index,
+                        colors: colors,
+                        onTap: () => _selectSection(index)),
+                ])));
   }
 
   Widget _body(RewardsAdminProvider provider) {
@@ -301,9 +307,9 @@ class _RewardsManagementScreenState
     }
 
     return switch (_sectionIndex) {
-      0 => RewardsOverviewTab(provider: provider, onRefresh: _refreshCurrent),
-      1 => _earningRules(provider),
-      2 => _referralSettings(provider),
+      // 0 => RewardsOverviewTab(provider: provider, onRefresh: _refreshCurrent),
+      0 => _earningRules(provider),
+      1 => _referralSettings(provider),
       _ => _activity(provider),
     };
   }
