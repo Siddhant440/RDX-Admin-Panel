@@ -71,7 +71,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadRole() async {
+  Future<void> _loadRole({bool forceRefresh = false}) async {
     final service = _safeService;
     if (service == null) {
       _log('Using preview-mode role access (Firebase unavailable).');
@@ -87,7 +87,7 @@ class AuthProvider extends ChangeNotifier {
     _log('Starting account role verification.');
     notifyListeners();
     try {
-      _role = await service.fetchRole(forceRefresh: true);
+      _role = await service.fetchRole(forceRefresh: forceRefresh);
       _log('Account role verification completed (role: ${_role.name}).');
     } catch (error) {
       _log('Role verification failed (${error.runtimeType}).');
@@ -140,7 +140,7 @@ class AuthProvider extends ChangeNotifier {
       await service.signIn(email, password);
       _log('Firebase Auth accepted credentials; checking account role.');
       _previewSignedOut = false;
-      await _loadRole();
+      await _loadRole(forceRefresh: true);
 
       if (_role == UserRole.unknown && _roleLoadError == null) {
         _log('Role claim missing; attempting bootstrapAdmin.');
