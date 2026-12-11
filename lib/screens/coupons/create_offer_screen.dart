@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:rdx_admin/screens/coupons/widgets/offer_card.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
@@ -69,6 +72,9 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
   final usageLimitController = TextEditingController();
   final imageController = TextEditingController();
   final homePriorityController = TextEditingController(text: '1');
+  Uint8List? _pendingImageBytes;
+  String _pendingImageContentType = 'image/jpeg';
+  bool _isPickingImage = false;
 
   bool get isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
   String get _promotionImageSeed => isEdit ? widget.existing!.id : _previewId;
@@ -253,6 +259,10 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
         'maxDiscount': maxDiscountController.text,
         'usageLimit': usageLimitController.text,
         'image': imageController.text,
+        'pendingImage': _pendingImageBytes == null
+            ? null
+            : '${_pendingImageBytes!.length}:'
+                '${_pendingImageBytes.hashCode}:$_pendingImageContentType',
         'homePriority': homePriorityController.text,
         'discountType': discountType.name,
         'startDate': startDate?.toIso8601String(),
@@ -317,7 +327,354 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     await RdxNoticeDialog.show(context, message: message);
   }
 
+  Future<void> _pickOfferImage() async {
+    if (!mounted || _isPickingImage || isLoading) return;
+    setState(() => _isPickingImage = true);
+
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+        maxWidth: 2400,
+        maxHeight: 2400,
+      );
+      if (selected == null || !mounted) return;
+
+      final bytes = await selected.readAsBytes();
+      if (!mounted) return;
+
+      final previewWidth =
+          (MediaQuery.sizeOf(context).width - 72).clamp(160.0, 420.0);
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Upload offer photo'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image(
+                  image: MemoryImage(bytes),
+                  width: previewWidth,
+                  height: 240,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, error, ___) {
+                    debugPrint(
+                      'Offer photo review failed (${error.runtimeType}).',
+                    );
+                    return const SizedBox(
+                      height: 240,
+                      child: Center(child: Icon(Icons.broken_image_outlined)),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'This photo will be uploaded when you save the offer.',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Discard'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Use photo'),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) return;
+
+      imageController.clear();
+      setState(() {
+        _pendingImageBytes = bytes;
+        _pendingImageContentType =
+            selected.mimeType?.startsWith('image/') == true
+                ? selected.mimeType!
+                : 'image/jpeg';
+      });
+    } catch (error, stackTrace) {
+      debugPrint('Selecting offer photo failed: $error\n$stackTrace');
+      final message = error is MissingPluginException
+          ? 'Photo selection is not available on this device.'
+          : error is PlatformException && error.code == 'photo_access_denied'
+              ? 'Allow photo access in device settings, then try again.'
+              : 'Unable to open this photo. Please try another image.';
+      await _showNotice(message);
+    } finally {
+      if (mounted) setState(() => _isPickingImage = false);
+    }
+  }
+
+  ImageProvider<Object>? _offerImageProvider() {
+    final pendingBytes = _pendingImageBytes;
+    if (pendingBytes != null) return MemoryImage(pendingBytes);
+
+    final imageUrl = imageController.text.trim();
+    return imageUrl.isEmpty ? null : NetworkImage(imageUrl);
+  }
+
+  Future<void> _showOfferPhotoPreview() async {
+    if (isLoading) return;
+    final imageProvider = _offerImageProvider();
+    if (imageProvider == null) return;
+    final previewWidth =
+        (MediaQuery.sizeOf(context).width - 72).clamp(160.0, 420.0);
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Offer photo'),
+        content: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image(
+            image: imageProvider,
+            width: previewWidth,
+            height: 280,
+            fit: BoxFit.contain,
+            errorBuilder: (_, error, ___) {
+              debugPrint('Offer photo preview failed (${error.runtimeType}).');
+              return const SizedBox(
+                height: 280,
+                child: Center(child: Icon(Icons.broken_image_outlined)),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showOfferPhotoActions(BuildContext buttonContext) {
+    if (isLoading) return;
+    final renderObject = buttonContext.findRenderObject();
+    if (renderObject is! RenderBox) return;
+
+    final buttonPosition = renderObject.localToGlobal(Offset.zero);
+    showGeneralDialog<void>(
+      context: buttonContext,
+      barrierDismissible: true,
+      barrierLabel: 'Offer photo actions',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return RdxActionMenuDialog(
+          position: buttonPosition,
+          gap: 6,
+          items: [
+            RdxActionMenuItem(
+              title: 'Reupload',
+              onTap: _pickOfferImage,
+            ),
+            RdxActionMenuItem(
+              title: 'Delete',
+              textColor: AppColors.danger,
+              onTap: _confirmDeleteOfferPhoto,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDeleteOfferPhoto() async {
+    if (isLoading) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => RdxDeleteDialog(
+        title: 'Delete Photo',
+        itemName: titleController.text.trim().isEmpty
+            ? 'Offer photo'
+            : titleController.text.trim(),
+        warningMessage:
+            'This photo will be removed from the offer when you save.',
+        deleteButtonLabel: 'Delete photo',
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    imageController.clear();
+    setState(() {
+      _pendingImageBytes = null;
+      _pendingImageContentType = 'image/jpeg';
+    });
+  }
+
+  Widget _offerImageField(BuildContext context, AppColorScheme colors) {
+    final imageProvider = _offerImageProvider();
+    final hasImage = imageProvider != null;
+    final width = context.w(260).clamp(160.0, 260.0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Offer Image',
+          style: AppTextStyles.body(context)
+              .copyWith(color: AppColors.of(context).textMuted),
+        ),
+        SizedBox(height: context.h(6)),
+        SizedBox(
+          width: width,
+          child: AspectRatio(
+            aspectRatio: context.isNarrow ? 1.7 : 1.55,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: hasImage ? _showOfferPhotoPreview : _pickOfferImage,
+                    borderRadius: BorderRadius.circular(context.h(10)),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(context.h(10)),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: imageProvider == null
+                          ? Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (_isPickingImage)
+                                  SizedBox(
+                                    width: context.h(26),
+                                    height: context.h(26),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colors.primary,
+                                    ),
+                                  )
+                                else
+                                  Icon(
+                                    Icons.add_photo_alternate_outlined,
+                                    color: colors.primary,
+                                    size: context.h(26),
+                                  ),
+                                SizedBox(height: context.h(5)),
+                                Text(
+                                  'Photo 1',
+                                  style: AppTextStyles.bodySmall(context),
+                                ),
+                              ],
+                            )
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(context.h(9)),
+                              child: Image(
+                                image: imageProvider,
+                                fit: BoxFit.cover,
+                                loadingBuilder: (context, child, progress) {
+                                  if (progress == null) return child;
+                                  return Center(
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colors.primary,
+                                    ),
+                                  );
+                                },
+                                errorBuilder: (_, error, ___) {
+                                  debugPrint(
+                                    'Offer photo picker image failed '
+                                    '(${error.runtimeType}).',
+                                  );
+                                  return const Center(
+                                    child: Icon(Icons.broken_image_outlined),
+                                  );
+                                },
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                if (hasImage && _isPickingImage)
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black26,
+                        borderRadius: BorderRadius.circular(context.h(10)),
+                      ),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (hasImage)
+                  Positioned(
+                    top: context.h(6),
+                    right: context.w(6),
+                    child: Builder(
+                      builder: (buttonContext) => Material(
+                        color: AppColors.white,
+                        shape: const CircleBorder(),
+                        elevation: context.h(2),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _showOfferPhotoActions(buttonContext),
+                          child: SizedBox(
+                            width: context.w(34),
+                            height: context.h(34),
+                            child: Icon(
+                              Icons.more_vert_rounded,
+                              size: context.h(18),
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<UploadedPromotionImage> _uploadPendingOfferImage(String title) async {
+    final bytes = _pendingImageBytes;
+    if (bytes == null) {
+      throw StateError('No pending offer image is available to upload.');
+    }
+
+    final safeTitle = title
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final rawExtension = _pendingImageContentType.split('/').last;
+    final extension = rawExtension
+        .replaceAll('jpeg', 'jpg')
+        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final fileName = 'offer-${safeTitle.isEmpty ? 'promotion' : safeTitle}-'
+        '${DateTime.now().microsecondsSinceEpoch}.'
+        '${extension.isEmpty ? 'jpg' : extension}';
+
+    return _promotionImageService.uploadBytes(
+      bytes,
+      fileName: fileName,
+      contentType: _pendingImageContentType,
+    );
+  }
+
   Future<void> _save() async {
+    if (_isPickingImage) return;
     final title = titleController.text.trim();
     final description = descriptionController.text.trim();
     final discountText = discountValueController.text.trim();
@@ -404,14 +761,18 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     }
 
     final existingImageUrl = imageController.text.trim();
-    final needsDefaultImage = existingImageUrl.isEmpty;
+    final pendingImageBytes = _pendingImageBytes;
+    final needsDefaultImage =
+        existingImageUrl.isEmpty && pendingImageBytes == null;
     setState(() {
       isLoading = true;
     });
 
     UploadedPromotionImage? uploadedImage;
     try {
-      if (needsDefaultImage) {
+      if (pendingImageBytes != null) {
+        uploadedImage = await _uploadPendingOfferImage(title);
+      } else if (needsDefaultImage) {
         uploadedImage = await _promotionImageService.uploadDefaultImage(
           seed: _promotionImageSeed,
           fileNamePrefix: 'offer-${title.toLowerCase()}',
@@ -807,12 +1168,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
               maxLength: 60,
             ),
             SizedBox(height: context.h(16)),
-            RdxTextField(
-              controller: imageController,
-              maxLength: 120,
-              label: 'Offer Image URL',
-              hint: 'Enter image URL',
-            ),
+            _offerImageField(context, colors),
             SizedBox(height: context.h(16)),
             LayoutBuilder(builder: (context, c) {
               final stack = c.maxWidth < 420;
@@ -1172,7 +1528,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
             child: RdxActionButton.save(
               label: isEdit ? 'Update' : 'Done',
               isLoading: isLoading,
-              onPressed: _save,
+              onPressed: _isPickingImage ? null : _save,
             ),
           ),
         ],
