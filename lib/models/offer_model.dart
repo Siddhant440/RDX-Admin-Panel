@@ -29,8 +29,11 @@ class OfferModel {
   final String? applicableItemId;
   final bool isFreebie;
   final String? qualifyingItemId;
+  final List<String> qualifyingItemIds;
+  final List<String?> qualifyingItemSizes;
   final int qualifyingItemQuantity;
   final List<String> freeItemIds;
+  final List<String?> freeItemSizes;
 
   const OfferModel({
     required this.id,
@@ -56,9 +59,18 @@ class OfferModel {
     this.applicableItemId,
     this.isFreebie = false,
     this.qualifyingItemId,
+    this.qualifyingItemIds = const [],
+    this.qualifyingItemSizes = const [],
     this.qualifyingItemQuantity = 1,
     this.freeItemIds = const [],
+    this.freeItemSizes = const [],
   });
+
+  List<String> get effectiveQualifyingItemIds {
+    if (qualifyingItemIds.isNotEmpty) return qualifyingItemIds;
+    final id = qualifyingItemId?.trim();
+    return id == null || id.isEmpty ? const [] : [id];
+  }
 
   factory OfferModel.fromFirestore(DocumentSnapshot doc) {
     final json = doc.data() as Map<String, dynamic>? ?? {};
@@ -129,11 +141,28 @@ class OfferModel {
       applicableItemId: json['applicable_item_id']?.toString(),
       isFreebie: json['offer_type'] == 'freebie' || json['is_freebie'] == true,
       qualifyingItemId: json['qualifying_item_id']?.toString(),
+      qualifyingItemIds: json['qualifying_item_ids'] is List
+          ? (json['qualifying_item_ids'] as List)
+              .whereType<String>()
+              .map((id) => id.trim())
+              .where((id) => id.isNotEmpty)
+              .toList(growable: false)
+          : const [],
+      qualifyingItemSizes: json['qualifying_item_sizes'] is List
+          ? (json['qualifying_item_sizes'] as List)
+              .map((size) => size?.toString().trim())
+              .toList(growable: false)
+          : const [],
       qualifyingItemQuantity:
           (json['qualifying_item_quantity'] as num?)?.toInt() ?? 1,
       freeItemIds: json['free_item_ids'] is List
           ? (json['free_item_ids'] as List)
               .whereType<String>()
+              .toList(growable: false)
+          : const [],
+      freeItemSizes: json['free_item_sizes'] is List
+          ? (json['free_item_sizes'] as List)
+              .map((size) => size?.toString().trim())
               .toList(growable: false)
           : const [],
     );
@@ -163,8 +192,11 @@ class OfferModel {
         'offer_type': isFreebie ? 'freebie' : 'discount',
         if (isFreebie) ...{
           'qualifying_item_id': qualifyingItemId,
+          'qualifying_item_ids': effectiveQualifyingItemIds,
+          'qualifying_item_sizes': qualifyingItemSizes,
           'qualifying_item_quantity': qualifyingItemQuantity,
           'free_item_ids': freeItemIds,
+          'free_item_sizes': freeItemSizes,
         },
         'updated_at': FieldValue.serverTimestamp(),
       };
@@ -212,10 +244,10 @@ class OfferModel {
     double discount;
     switch (discountType) {
       case DiscountType.percentage:
-        final discountBase = maxOrderValue == null ||
-                maxOrderValue! >= eligibleSubtotal
-            ? eligibleSubtotal
-            : maxOrderValue!;
+        final discountBase =
+            maxOrderValue == null || maxOrderValue! >= eligibleSubtotal
+                ? eligibleSubtotal
+                : maxOrderValue!;
         discount = discountBase * discountValue / 100;
         if (maxDiscount != null && discount > maxDiscount!) {
           discount = maxDiscount!;

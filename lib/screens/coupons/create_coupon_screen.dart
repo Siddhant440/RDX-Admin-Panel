@@ -24,6 +24,7 @@ import '../../widgets/buttons/rdx_toggle_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
+import '../../widgets/reusable_widgets/promotion_image_selector.dart';
 
 /// Sentinel for an unrestricted category selection.
 const String _kNoneCategoryValue = '__none_category__';
@@ -52,7 +53,8 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   final discountValueController = TextEditingController();
   final minOrderController = TextEditingController();
   final usageLimitController = TextEditingController();
-  final imageController = TextEditingController();
+  PromotionImageSelection _imageSelection =
+      PromotionImageSelection.template(promotionImageTemplates.first);
 
   bool get isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
 
@@ -210,7 +212,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       discountValueController.text = existing.discountValue.toString();
       minOrderController.text = existing.minOrderValue?.toString() ?? '';
       usageLimitController.text = existing.usageLimit?.toString() ?? '';
-      imageController.text = existing.imageUrl ?? '';
+      _imageSelection = PromotionImageSelection.stored(existing.imageUrl);
 
       discountType = existing.discountType;
       startDate = existing.startDate;
@@ -236,7 +238,6 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       discountValueController,
       minOrderController,
       usageLimitController,
-      imageController,
     ]) {
       c.addListener(() => setState(() {}));
     }
@@ -251,7 +252,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         'discountValue': discountValueController.text,
         'minOrder': minOrderController.text,
         'usageLimit': usageLimitController.text,
-        'image': imageController.text,
+        'image': _imageSelection.identity,
         'discountType': discountType.name,
         'startDate': startDate?.toIso8601String(),
         'endDate': endDate?.toIso8601String(),
@@ -350,48 +351,48 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       return;
     }
 
-    final coupon = CouponModel(
-      // Keep existing ID while editing.
-      id: isEdit
-          ? widget.existing!.id
-          : 'c${DateTime.now().millisecondsSinceEpoch}',
-
-      code: code.toUpperCase(),
-      description: description, // may be empty — allowed
-      discountType: discountType,
-      discountValue: discountValue,
-      minOrderValue: minOrderValue,
-      usageLimit: usageLimit,
-      startDate: startDate,
-      endDate: endDate,
-      imageUrl: imageController.text.trim().isEmpty
-          ? null
-          : imageController.text.trim(),
-
-      isActive: isActive,
-      audience: audience,
-      status: !isActive
-          ? CouponStatus.inactive
-          : startDate?.isAfter(DateTime.now()) == true
-              ? CouponStatus.scheduled
-              : CouponStatus.active,
-
-      applicableCategories: _selectedCategoryId == _kNoneCategoryValue
-          ? const []
-          : [_selectedCategoryId],
-      applicableSubCategoryId: _selectedSubCategoryId == _kNoneSubCategoryValue
-          ? null
-          : _selectedSubCategoryId,
-      applicableItemId:
-          _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
-    );
-
     setState(() {
       isLoading = true;
       errorMessage = null;
     });
 
     try {
+      final imageUrl = await uploadPromotionImage(
+        _imageSelection,
+        promotionName: code,
+        promotionType: 'coupon',
+      );
+      final coupon = CouponModel(
+        // Keep existing ID while editing.
+        id: isEdit
+            ? widget.existing!.id
+            : 'c${DateTime.now().millisecondsSinceEpoch}',
+        code: code.toUpperCase(),
+        description: description, // may be empty — allowed
+        discountType: discountType,
+        discountValue: discountValue,
+        minOrderValue: minOrderValue,
+        usageLimit: usageLimit,
+        startDate: startDate,
+        endDate: endDate,
+        imageUrl: imageUrl,
+        isActive: isActive,
+        audience: audience,
+        status: !isActive
+            ? CouponStatus.inactive
+            : startDate?.isAfter(DateTime.now()) == true
+                ? CouponStatus.scheduled
+                : CouponStatus.active,
+        applicableCategories: _selectedCategoryId == _kNoneCategoryValue
+            ? const []
+            : [_selectedCategoryId],
+        applicableSubCategoryId:
+            _selectedSubCategoryId == _kNoneSubCategoryValue
+                ? null
+                : _selectedSubCategoryId,
+        applicableItemId:
+            _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
+      );
       final provider = ref.read(couponProvider);
 
       final success = isEdit
@@ -411,6 +412,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => isLoading = false);
+      await _showNotice('Could not save the coupon: $e');
     }
   }
 
@@ -422,7 +424,6 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     discountValueController.dispose();
     minOrderController.dispose();
     usageLimitController.dispose();
-    imageController.dispose();
     _formScrollController.dispose();
     super.dispose();
   }
@@ -487,9 +488,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                             int.tryParse(usageLimitController.text.trim()),
                         startDate: startDate,
                         endDate: endDate,
-                        imageUrl: imageController.text.trim().isEmpty
-                            ? null
-                            : imageController.text.trim(),
+                        imageUrl: _imageSelection.previewValue,
                         isActive: isActive,
                         audience: audience,
                         status: !isActive
@@ -500,6 +499,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                       );
                       final preview = CouponCard(
                         coupon: previewCoupon,
+                        previewImageProvider: _imageSelection.imageProvider,
                         onActions: (_) {},
                       );
 
@@ -726,11 +726,10 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
               hint: 'Enter coupon description',
             ),
             SizedBox(height: context.h(16)),
-            RdxTextField(
-              controller: imageController,
-              maxLength: 120,
-              label: 'Coupon Image',
-              hint: 'Enter image URL',
+            PromotionImageSelector(
+              selection: _imageSelection,
+              onChanged: (selection) =>
+                  setState(() => _imageSelection = selection),
             ),
             SizedBox(height: context.h(16)),
             LayoutBuilder(builder: (context, c) {

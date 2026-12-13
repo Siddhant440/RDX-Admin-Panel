@@ -22,6 +22,7 @@ import '../../widgets/buttons/rdx_toggle_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
+import '../../widgets/reusable_widgets/promotion_image_selector.dart';
 
 class CreateFreebieScreen extends ConsumerStatefulWidget {
   final OfferModel? existing;
@@ -51,18 +52,22 @@ class CreateFreebieScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
-  static const int _maxFreeItems = 3;
+  static const int _maxQualifyingItems = 5;
+  static const int _maxFreeItems = 5;
 
   final _menuService = MenuService();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _usageLimitController = TextEditingController();
   final _menuScrollController = ScrollController();
+  PromotionImageSelection _imageSelection =
+      PromotionImageSelection.template(promotionImageTemplates.first);
 
   List<MenuItemModel> _menuItems = [];
+  List<String?> _qualifyingItemIds = [null];
+  List<String?> _qualifyingItemSizes = [null];
   List<String?> _freeItemIds = [null];
-  int _requiredQuantity = 1;
-  String? _qualifyingItemId;
+  List<String?> _freeItemSizes = [null];
   String? _itemsError;
   DateTime? _startDate;
   DateTime? _endDate;
@@ -84,16 +89,27 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
     if (existing != null) {
       _titleController.text = existing.title;
       _descriptionController.text = existing.description;
-      _requiredQuantity = existing.qualifyingItemQuantity;
       _usageLimitController.text = existing.usageLimit?.toString() ?? '';
-      _qualifyingItemId = existing.qualifyingItemId;
+      _qualifyingItemIds = existing.effectiveQualifyingItemIds.isEmpty
+          ? [null]
+          : existing.effectiveQualifyingItemIds
+              .map<String?>((id) => id)
+              .toList();
+      _qualifyingItemSizes =
+          existing.qualifyingItemSizes.length == _qualifyingItemIds.length
+              ? List<String?>.from(existing.qualifyingItemSizes)
+              : List<String?>.filled(_qualifyingItemIds.length, null);
       _freeItemIds = existing.freeItemIds.isEmpty
           ? [null]
           : List<String?>.from(existing.freeItemIds);
+      _freeItemSizes = existing.freeItemSizes.length == _freeItemIds.length
+          ? List<String?>.from(existing.freeItemSizes)
+          : List<String?>.filled(_freeItemIds.length, null);
       _startDate = existing.startDate;
       _endDate = existing.endDate;
       _audience = existing.audience;
       _isActive = existing.isActive;
+      _imageSelection = PromotionImageSelection.stored(existing.imageUrl);
     }
     if (existing == null && widget.sharedAudience != null) {
       _audience = widget.sharedAudience!;
@@ -110,9 +126,11 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
         'title': _titleController.text,
         'description': _descriptionController.text,
         'usageLimit': _usageLimitController.text,
+        'image': _imageSelection.identity,
         'freeItems': _freeItemIds,
-        'requiredQuantity': _requiredQuantity,
-        'qualifyingItem': _qualifyingItemId,
+        'freeSizes': _freeItemSizes,
+        'qualifyingItems': _qualifyingItemIds,
+        'qualifyingSizes': _qualifyingItemSizes,
         'startDate': _startDate?.toIso8601String(),
         'endDate': _endDate?.toIso8601String(),
         'audience': _audience.name,
@@ -197,6 +215,29 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
         .toList(growable: false);
   }
 
+  List<String> _availableQualifyingIds(int rowIndex) {
+    final selectedElsewhere = _qualifyingItemIds
+        .asMap()
+        .entries
+        .where((entry) => entry.key != rowIndex && entry.value != null)
+        .map((entry) => entry.value!)
+        .toSet();
+    return _menuItems
+        .map((item) => item.id)
+        .where((id) => !selectedElsewhere.contains(id))
+        .toList(growable: false);
+  }
+
+  List<String> _availableSizes(List<String?> itemIds, int rowIndex) {
+    final itemId = itemIds[rowIndex];
+    if (itemId == null) return const [];
+    return _menuItems
+        .where((item) => item.id == itemId)
+        .expand((item) => item.sizes)
+        .map((size) => size.name)
+        .toList(growable: false);
+  }
+
   Future<void> _showNotice(String message) async {
     if (!mounted) return;
     await RdxNoticeDialog.show(context, message: message);
@@ -204,10 +245,10 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
 
   Future<void> _save() async {
     final title = _titleController.text.trim();
-    final quantity = _requiredQuantity;
     final usageLimitText = _usageLimitController.text.trim();
     final usageLimit =
         usageLimitText.isEmpty ? null : int.tryParse(usageLimitText);
+    final qualifyingItemIds = _qualifyingItemIds.whereType<String>().toList();
     final freeItemIds = _freeItemIds.whereType<String>().toList();
 
     if (title.isEmpty) {
@@ -217,21 +258,27 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
     if (_itemsLoading || _itemsError != null) {
       return;
     }
-    if (_qualifyingItemId == null ||
-        !_menuItems.any((item) => item.id == _qualifyingItemId)) {
-      await _showNotice('Please select the qualifying item.');
+    if (qualifyingItemIds.isEmpty ||
+        qualifyingItemIds.length != _qualifyingItemIds.length ||
+        qualifyingItemIds.any(
+          (id) => !_menuItems.any((item) => item.id == id),
+        )) {
+      await _showNotice('Please select an item in each criteria row.');
       return;
     }
-    if (quantity < 1 || quantity > 10) {
-      await _showNotice('Select a required quantity from 1 to 10.');
-      return;
+    for (var index = 0; index < qualifyingItemIds.length; index++) {
+      final item = _menuItems.firstWhere(
+        (item) => item.id == qualifyingItemIds[index],
+      );
+      final size = _qualifyingItemSizes[index];
+      if (item.sizes.isNotEmpty &&
+          (size == null || !item.sizes.any((option) => option.name == size))) {
+        await _showNotice('Select a size for each sized criteria item.');
+        return;
+      }
     }
     if (freeItemIds.isEmpty || freeItemIds.length != _freeItemIds.length) {
       await _showNotice('Select an item in each free item row.');
-      return;
-    }
-    if (freeItemIds.length > _maxFreeItems) {
-      await _showNotice('A Freebie can include up to 3 free items.');
       return;
     }
     if (freeItemIds.any(
@@ -239,6 +286,17 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
     )) {
       await _showNotice('Choose valid menu items for the free item rows.');
       return;
+    }
+    for (var index = 0; index < freeItemIds.length; index++) {
+      final item = _menuItems.firstWhere(
+        (item) => item.id == freeItemIds[index],
+      );
+      final size = _freeItemSizes[index];
+      if (item.sizes.isNotEmpty &&
+          (size == null || !item.sizes.any((option) => option.name == size))) {
+        await _showNotice('Select a size for each sized free item.');
+        return;
+      }
     }
     if (freeItemIds.toSet().length != freeItemIds.length) {
       await _showNotice('Each free item must be different.');
@@ -255,32 +313,40 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       return;
     }
 
-    final now = DateTime.now();
-    final offer = OfferModel(
-      id: _isEdit ? widget.existing!.id : '',
-      title: title,
-      description: _descriptionController.text.trim(),
-      discountType: DiscountType.flat,
-      discountValue: 0,
-      usageLimit: usageLimit,
-      usageCount: widget.existing?.usageCount ?? 0,
-      startDate: _startDate,
-      endDate: _endDate,
-      status: !_isActive
-          ? CouponStatus.inactive
-          : _startDate?.isAfter(now) == true
-              ? CouponStatus.scheduled
-              : CouponStatus.active,
-      isActive: _isActive,
-      audience: _audience,
-      isFreebie: true,
-      qualifyingItemId: _qualifyingItemId,
-      qualifyingItemQuantity: quantity,
-      freeItemIds: freeItemIds,
-    );
-
     setState(() => _isSaving = true);
     try {
+      final imageUrl = await uploadPromotionImage(
+        _imageSelection,
+        promotionName: title,
+        promotionType: 'freebie',
+      );
+      final now = DateTime.now();
+      final offer = OfferModel(
+        id: _isEdit ? widget.existing!.id : '',
+        title: title,
+        description: _descriptionController.text.trim(),
+        discountType: DiscountType.flat,
+        discountValue: 0,
+        usageLimit: usageLimit,
+        usageCount: widget.existing?.usageCount ?? 0,
+        startDate: _startDate,
+        endDate: _endDate,
+        status: !_isActive
+            ? CouponStatus.inactive
+            : _startDate?.isAfter(now) == true
+                ? CouponStatus.scheduled
+                : CouponStatus.active,
+        isActive: _isActive,
+        audience: _audience,
+        imageUrl: imageUrl,
+        isFreebie: true,
+        qualifyingItemId: qualifyingItemIds.first,
+        qualifyingItemIds: qualifyingItemIds,
+        qualifyingItemSizes: _qualifyingItemSizes,
+        qualifyingItemQuantity: widget.existing?.qualifyingItemQuantity ?? 1,
+        freeItemIds: freeItemIds,
+        freeItemSizes: _freeItemSizes,
+      );
       final provider = ref.read(offerProvider);
       final success = _isEdit
           ? await provider.updateOffer(offer)
@@ -296,9 +362,10 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       } else {
         Navigator.of(context).pop(true);
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _isSaving = false);
+      await _showNotice('Could not save the freebie: $error');
     }
   }
 
@@ -330,6 +397,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
           ? 'Freebie offer'
           : _titleController.text.trim(),
       description: _descriptionController.text.trim(),
+      imageUrl: _imageSelection.previewValue,
       discountType: DiscountType.flat,
       discountValue: 0,
       usageLimit: int.tryParse(_usageLimitController.text.trim()),
@@ -343,12 +411,19 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       isActive: _isActive,
       audience: _audience,
       isFreebie: true,
-      qualifyingItemId: _qualifyingItemId,
-      qualifyingItemQuantity: _requiredQuantity,
+      qualifyingItemId: _qualifyingItemIds.whereType<String>().isEmpty
+          ? null
+          : _qualifyingItemIds.whereType<String>().first,
+      qualifyingItemIds:
+          _qualifyingItemIds.whereType<String>().toList(growable: false),
+      qualifyingItemSizes: _qualifyingItemSizes,
+      qualifyingItemQuantity: widget.existing?.qualifyingItemQuantity ?? 1,
       freeItemIds: _freeItemIds.whereType<String>().toList(),
+      freeItemSizes: _freeItemSizes,
     );
     final preview = OfferCard(
       offer: previewOffer,
+      previewImageProvider: _imageSelection.imageProvider,
       onActions: (_) {},
     );
     final scaffold = Scaffold(
@@ -568,6 +643,12 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
               maxLines: 3,
               maxLength: 60,
             ),
+            SizedBox(height: context.h(16)),
+            PromotionImageSelector(
+              selection: _imageSelection,
+              onChanged: (selection) =>
+                  setState(() => _imageSelection = selection),
+            ),
           ],
         ),
         SizedBox(height: context.h(20)),
@@ -593,31 +674,68 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
               ),
               SizedBox(height: context.h(8)),
             ],
-            RdxDropdown<String>(
-              label: 'Buy Item *',
-              value: _qualifyingItemId,
-              items: _menuItems.map((item) => item.id).toList(),
-              labelBuilder: _itemLabel,
-              hint: _itemsLoading ? 'Loading menu items...' : 'Select an item',
-              searchable: true,
-              searchHint: 'Search all menu items',
-              enabled: !_itemsLoading && _itemsError == null,
-              onChanged: (value) => setState(() => _qualifyingItemId = value),
-            ),
+            for (var index = 0; index < _qualifyingItemIds.length; index++) ...[
+              if (index > 0) SizedBox(height: context.h(16)),
+              RdxDropdown<String>(
+                label: 'Criteria Item ${index + 1} *',
+                value: _qualifyingItemIds[index],
+                items: _availableQualifyingIds(index),
+                labelBuilder: _itemLabel,
+                hint:
+                    _itemsLoading ? 'Loading menu items...' : 'Select an item',
+                searchable: true,
+                searchHint: 'Search all menu items',
+                enabled: !_itemsLoading && _itemsError == null,
+                onChanged: (value) {
+                  setState(() {
+                    _qualifyingItemIds[index] = value;
+                    _qualifyingItemSizes[index] = null;
+                  });
+                },
+              ),
+              if (_availableSizes(_qualifyingItemIds, index).isNotEmpty) ...[
+                SizedBox(height: context.h(12)),
+                RdxDropdown<String>(
+                  label: 'Criteria Size ${index + 1} *',
+                  value: _qualifyingItemSizes[index],
+                  items: _availableSizes(_qualifyingItemIds, index),
+                  labelBuilder: (size) => size,
+                  hint: 'Select a size',
+                  onChanged: (value) {
+                    setState(() => _qualifyingItemSizes[index] = value);
+                  },
+                ),
+              ],
+            ],
             SizedBox(height: context.h(16)),
-            RdxDropdown<int>(
-              label: 'Required Quantity *',
-              value: _requiredQuantity >= 1 && _requiredQuantity <= 10
-                  ? _requiredQuantity
-                  : null,
-              items: const [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-              labelBuilder: (quantity) => quantity.toString(),
-              hint: 'Select quantity',
-              onChanged: (quantity) {
-                if (quantity != null) {
-                  setState(() => _requiredQuantity = quantity);
-                }
-              },
+            Row(
+              children: [
+                RdxActionButton(
+                  label: '−',
+                  onPressed: _qualifyingItemIds.length <= 1
+                      ? null
+                      : () => setState(() {
+                            _qualifyingItemIds.removeLast();
+                            _qualifyingItemSizes.removeLast();
+                          }),
+                  isPrimary: false,
+                  height: context.h(35).clamp(30.0, 35.0),
+                  minWidth: context.w(48).clamp(38.0, 48.0),
+                ),
+                SizedBox(width: context.w(8)),
+                RdxActionButton(
+                  label: '+',
+                  enabled: _qualifyingItemIds.length < _maxQualifyingItems &&
+                      _qualifyingItemIds.last != null,
+                  onPressed: () => setState(() {
+                    _qualifyingItemIds.add(null);
+                    _qualifyingItemSizes.add(null);
+                  }),
+                  isPrimary: true,
+                  height: context.h(35).clamp(30.0, 35.0),
+                  minWidth: context.w(48).clamp(38.0, 48.0),
+                ),
+              ],
             ),
           ],
         ),
@@ -648,9 +766,25 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
                 searchHint: 'Search all menu items',
                 enabled: !_itemsLoading && _itemsError == null,
                 onChanged: (value) {
-                  setState(() => _freeItemIds[index] = value);
+                  setState(() {
+                    _freeItemIds[index] = value;
+                    _freeItemSizes[index] = null;
+                  });
                 },
               ),
+              if (_availableSizes(_freeItemIds, index).isNotEmpty) ...[
+                SizedBox(height: context.h(12)),
+                RdxDropdown<String>(
+                  label: 'Free Item Size ${index + 1} *',
+                  value: _freeItemSizes[index],
+                  items: _availableSizes(_freeItemIds, index),
+                  labelBuilder: (size) => size,
+                  hint: 'Select a size',
+                  onChanged: (value) {
+                    setState(() => _freeItemSizes[index] = value);
+                  },
+                ),
+              ],
             ],
             SizedBox(height: context.h(16)),
             Row(
@@ -659,7 +793,10 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
                   label: '−',
                   onPressed: _freeItemIds.length <= 1
                       ? null
-                      : () => setState(() => _freeItemIds.removeLast()),
+                      : () => setState(() {
+                            _freeItemIds.removeLast();
+                            _freeItemSizes.removeLast();
+                          }),
                   isPrimary: false,
                   height: context.h(35).clamp(30.0, 35.0),
                   minWidth: context.w(48).clamp(38.0, 48.0),
@@ -669,16 +806,13 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
                   label: '+',
                   enabled: _freeItemIds.length < _maxFreeItems &&
                       _freeItemIds.last != null,
-                  onPressed: () => setState(() => _freeItemIds.add(null)),
+                  onPressed: () => setState(() {
+                    _freeItemIds.add(null);
+                    _freeItemSizes.add(null);
+                  }),
                   isPrimary: true,
                   height: context.h(35).clamp(30.0, 35.0),
                   minWidth: context.w(48).clamp(38.0, 48.0),
-                ),
-                SizedBox(width: context.w(10)),
-                Text(
-                  '${_freeItemIds.length}/$_maxFreeItems',
-                  style: AppTextStyles.bodySmall(context)
-                      .copyWith(color: colors.textMuted),
                 ),
               ],
             ),

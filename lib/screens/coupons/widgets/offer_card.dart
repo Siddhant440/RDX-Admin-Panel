@@ -7,6 +7,7 @@ import 'promotion_card.dart';
 /// All visual logic lives in [PromotionCard].
 class OfferCard extends StatelessWidget {
   final OfferModel offer;
+  final ImageProvider<Object>? previewImageProvider;
   final Map<String, String> menuItemNames;
   final ValueChanged<BuildContext>? onActions;
   final ValueChanged<bool>? onToggleActive;
@@ -14,6 +15,7 @@ class OfferCard extends StatelessWidget {
   const OfferCard({
     super.key,
     required this.offer,
+    this.previewImageProvider,
     this.menuItemNames = const {},
     this.onActions,
     this.onToggleActive,
@@ -23,6 +25,7 @@ class OfferCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return PromotionCard.fromOffer(
       offer: offer,
+      previewImageProvider: previewImageProvider,
       menuItemNames: menuItemNames,
       onActions: onActions,
       onToggleActive: onToggleActive,

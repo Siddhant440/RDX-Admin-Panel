@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
+import 'package:rdx_admin/widgets/reusable_widgets/recaptcha_disclosure.dart';
 
 import '../../providers/auth_provider.dart';
 
@@ -641,6 +643,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ),
             ),
           ),
+          if (kIsWeb) ...[
+            SizedBox(height: context.h(12)),
+            const RecaptchaDisclosure(),
+          ],
         ],
       ),
     );

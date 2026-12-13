@@ -184,15 +184,14 @@ class BillSettlementData {
         isAppOrder: isAppOrder);
   }
 
-  double get discountedSubtotal => (subtotal - discount).clamp(0, subtotal);
-
-  double get taxAmount => discountedSubtotal * taxPercentage / 100;
+  double get taxAmount => subtotal * taxPercentage / 100;
 
   double get total =>
       totalAmount ??
       paidAmount ??
-      (discountedSubtotal +
-          taxAmount +
+      (subtotal +
+          taxAmount -
+          discount +
           deliveryFee +
           lateNightFee +
           longDistanceFee);
@@ -1000,6 +999,12 @@ class _BillingPanel extends StatelessWidget {
           SizedBox(height: context.h(10)),
           _amountRow(context, colors, 'Subtotal (${bill.items.length} items)',
               bill.subtotal),
+          SizedBox(height: context.h(6)),
+          _amountRow(
+              context,
+              colors,
+              'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
+              bill.taxAmount),
           if (bill.discount > 0) ...[
             SizedBox(height: context.h(6)),
             _amountRow(
@@ -1009,12 +1014,6 @@ class _BillingPanel extends StatelessWidget {
               -bill.discount,
             ),
           ],
-          SizedBox(height: context.h(6)),
-          _amountRow(
-              context,
-              colors,
-              'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
-              bill.taxAmount),
           if (bill.deliveryFee > 0) ...[
             SizedBox(height: context.h(6)),
             _amountRow(context, colors, 'Delivery fee', bill.deliveryFee),
@@ -1212,6 +1211,12 @@ class _ReceiptPanel extends StatelessWidget {
                     SizedBox(height: context.h(8)),
                     _receiptMoneyRow(
                         context, colors, 'Subtotal', bill.subtotal),
+                    SizedBox(height: context.h(4)),
+                    _receiptMoneyRow(
+                        context,
+                        colors,
+                        'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
+                        bill.taxAmount),
                     if (bill.discount > 0) ...[
                       SizedBox(height: context.h(4)),
                       _receiptMoneyRow(
@@ -1221,12 +1226,6 @@ class _ReceiptPanel extends StatelessWidget {
                         -bill.discount,
                       ),
                     ],
-                    SizedBox(height: context.h(4)),
-                    _receiptMoneyRow(
-                        context,
-                        colors,
-                        'GST (${bill.taxPercentage.toStringAsFixed(0)}%)',
-                        bill.taxAmount),
                     if (bill.lateNightFee > 0) ...[
                       SizedBox(height: context.h(4)),
                       _receiptMoneyRow(context, colors, 'Late Night Delivery',

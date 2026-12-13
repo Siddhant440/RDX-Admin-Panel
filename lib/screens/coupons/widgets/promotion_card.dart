@@ -9,6 +9,7 @@ import '../../../models/coupon_model.dart';
 import '../../../models/offer_model.dart';
 import '../../../widgets/buttons/rdx_toggle_button.dart';
 import '../../../widgets/reusable_widgets/rdx_table.dart';
+import '../../../widgets/reusable_widgets/promotion_image_selector.dart';
 
 /// Single card used for both Coupons and Offers.
 ///
@@ -32,11 +33,12 @@ class PromotionCard extends StatelessWidget {
   final bool isActive;
   final PromotionAudience audience;
   final String? imageUrl;
+  final ImageProvider<Object>? previewImageProvider;
   final bool autoApply;
   final bool showOnHome;
   final bool isFreebie;
   final int qualifyingItemQuantity;
-  final String? qualifyingItemName;
+  final List<String> qualifyingItemNames;
   final List<String> freeItemIds;
   final List<String> freeItemNames;
   final bool isCoupon;
@@ -58,11 +60,12 @@ class PromotionCard extends StatelessWidget {
     this.isActive = true,
     this.audience = PromotionAudience.app,
     this.imageUrl,
+    this.previewImageProvider,
     this.autoApply = false,
     this.showOnHome = false,
     this.isFreebie = false,
     this.qualifyingItemQuantity = 1,
-    this.qualifyingItemName,
+    this.qualifyingItemNames = const [],
     this.freeItemIds = const [],
     this.freeItemNames = const [],
     this.isCoupon = false,
@@ -73,6 +76,7 @@ class PromotionCard extends StatelessWidget {
   factory PromotionCard.fromCoupon({
     Key? key,
     required CouponModel coupon,
+    ImageProvider<Object>? previewImageProvider,
     ValueChanged<BuildContext>? onActions,
     ValueChanged<bool>? onToggleActive,
   }) {
@@ -89,6 +93,7 @@ class PromotionCard extends StatelessWidget {
       isActive: coupon.isActive,
       audience: coupon.audience,
       imageUrl: coupon.imageUrl,
+      previewImageProvider: previewImageProvider,
       isCoupon: true,
       onActions: onActions,
       onToggleActive: onToggleActive,
@@ -99,6 +104,7 @@ class PromotionCard extends StatelessWidget {
     Key? key,
     required OfferModel offer,
     Map<String, String> menuItemNames = const {},
+    ImageProvider<Object>? previewImageProvider,
     ValueChanged<BuildContext>? onActions,
     ValueChanged<bool>? onToggleActive,
   }) {
@@ -116,15 +122,30 @@ class PromotionCard extends StatelessWidget {
       isActive: offer.isActive,
       audience: offer.audience,
       imageUrl: offer.imageUrl,
+      previewImageProvider: previewImageProvider,
       autoApply: offer.autoApply,
       showOnHome: offer.showOnHome,
       isFreebie: offer.isFreebie,
       qualifyingItemQuantity: offer.qualifyingItemQuantity,
-      qualifyingItemName: menuItemNames[offer.qualifyingItemId],
+      qualifyingItemNames: [
+        for (final entry in offer.effectiveQualifyingItemIds.asMap().entries)
+          if (menuItemNames[entry.value] != null)
+            entry.key < offer.qualifyingItemSizes.length &&
+                    offer.qualifyingItemSizes[entry.key]?.trim().isNotEmpty ==
+                        true
+                ? '${menuItemNames[entry.value]} '
+                    '(${offer.qualifyingItemSizes[entry.key]})'
+                : menuItemNames[entry.value]!,
+      ],
       freeItemIds: offer.freeItemIds,
       freeItemNames: [
-        for (final id in offer.freeItemIds)
-          if (menuItemNames[id] != null) menuItemNames[id]!,
+        for (final entry in offer.freeItemIds.asMap().entries)
+          if (menuItemNames[entry.value] != null)
+            entry.key < offer.freeItemSizes.length &&
+                    offer.freeItemSizes[entry.key]?.trim().isNotEmpty == true
+                ? '${menuItemNames[entry.value]} '
+                    '(${offer.freeItemSizes[entry.key]})'
+                : menuItemNames[entry.value]!,
       ],
       isCoupon: false,
       onActions: onActions,
@@ -189,7 +210,9 @@ class PromotionCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final statusColor = _statusColor(context);
     final isExpired = status == CouponStatus.expired;
-    final hasImage = imageUrl != null && imageUrl!.trim().isNotEmpty;
+    final imagePath = imageUrl != null && imageUrl!.trim().isNotEmpty
+        ? imageUrl!
+        : promotionImageTemplates.first;
     final dateSummary = [
       if (startDate != null) 'Starts ${_formatCardDate(startDate!)}',
       if (endDate != null) 'Ends ${_formatCardDate(endDate!)}',
@@ -267,14 +290,13 @@ class PromotionCard extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            hasImage
-                                ? Image.network(
-                                    imageUrl!,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        _imagePlaceholder(context, colors),
-                                  )
-                                : _imagePlaceholder(context, colors),
+                            Image(
+                              image: previewImageProvider ??
+                                  promotionImageProviderFor(imagePath),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  _imagePlaceholder(context, colors),
+                            ),
                             // Bottom gradient
                             Positioned.fill(
                               child: DecoratedBox(
@@ -474,10 +496,12 @@ class PromotionCard extends StatelessWidget {
   }
 
   String _freebieSummary() {
-    final qualifyingName = qualifyingItemName?.trim();
-    final qualifyingItem = qualifyingName == null || qualifyingName.isEmpty
-        ? 'menu item'
-        : qualifyingName;
+    final qualifyingNames = qualifyingItemNames
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toList();
+    final qualifyingItem =
+        qualifyingNames.isEmpty ? 'menu item' : qualifyingNames.join(' or ');
     final freeNames = freeItemNames
         .map((name) => name.trim())
         .where((name) => name.isNotEmpty)

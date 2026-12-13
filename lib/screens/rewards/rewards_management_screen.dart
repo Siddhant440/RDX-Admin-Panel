@@ -526,7 +526,7 @@ class _RewardsManagementScreenState
                   },
               label: 'Points mode',
               enabled: !readOnly && !mutating,
-              isDense: true,
+              height: RdxTextField.singleLineHeight(context),
               onChanged: (mode) {
                 if (mode == null) return;
                 setState(() {

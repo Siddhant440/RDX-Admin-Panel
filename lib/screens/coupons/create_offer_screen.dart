@@ -24,6 +24,7 @@ import '../../widgets/buttons/rdx_toggle_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
+import '../../widgets/reusable_widgets/promotion_image_selector.dart';
 
 const String _kNoneCategoryValue = '__none_category__';
 const String _kNoneSubCategoryValue = '__none_subcategory__';
@@ -64,7 +65,8 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
   final maxOrderValueController = TextEditingController();
   final maxDiscountController = TextEditingController();
   final usageLimitController = TextEditingController();
-  final imageController = TextEditingController();
+  PromotionImageSelection _imageSelection =
+      PromotionImageSelection.template(promotionImageTemplates.first);
   final homePriorityController = TextEditingController(text: '1');
 
   bool get isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
@@ -155,8 +157,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     try {
       final categories = await _categoryService.fetchCategories();
       if (!mounted) return;
-      final baselineWasUnchanged =
-          _currentFormSnapshot() == _baselineSnapshot;
+      final baselineWasUnchanged = _currentFormSnapshot() == _baselineSnapshot;
       setState(() {
         _categories = _sortedByName(categories, (c) => c.name);
         _categoriesLoading = false;
@@ -203,7 +204,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       maxOrderValueController.text = existing.maxOrderValue?.toString() ?? '';
       maxDiscountController.text = existing.maxDiscount?.toString() ?? '';
       usageLimitController.text = existing.usageLimit?.toString() ?? '';
-      imageController.text = existing.imageUrl ?? '';
+      _imageSelection = PromotionImageSelection.stored(existing.imageUrl);
       discountType = existing.discountType;
       startDate = existing.startDate;
       endDate = existing.endDate;
@@ -232,7 +233,6 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       maxOrderValueController,
       maxDiscountController,
       usageLimitController,
-      imageController,
       homePriorityController,
     ]) {
       control.addListener(() => setState(() {}));
@@ -249,7 +249,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
         'maxOrder': maxOrderValueController.text,
         'maxDiscount': maxDiscountController.text,
         'usageLimit': usageLimitController.text,
-        'image': imageController.text,
+        'image': _imageSelection.identity,
         'homePriority': homePriorityController.text,
         'discountType': discountType.name,
         'startDate': startDate?.toIso8601String(),
@@ -264,8 +264,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       });
 
   bool get _hasUnsavedChanges =>
-      _baselineSnapshot != null &&
-      _currentFormSnapshot() != _baselineSnapshot;
+      _baselineSnapshot != null && _currentFormSnapshot() != _baselineSnapshot;
 
   void _reportDirtyChange() {
     final callback = widget.onDirtyChanged;
@@ -280,8 +279,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
 
   Future<void> _handleBack() async {
     if (isLoading) return;
-    if (_hasUnsavedChanges &&
-        !await confirmDiscardUnsavedChanges(context)) {
+    if (_hasUnsavedChanges && !await confirmDiscardUnsavedChanges(context)) {
       return;
     }
     if (mounted) Navigator.of(context).pop();
@@ -402,43 +400,46 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       return;
     }
 
-    final offer = OfferModel(
-      id: isEdit ? widget.existing!.id : '',
-      title: title,
-      description: description,
-      discountType: discountType,
-      discountValue: discountValue,
-      minOrderValue: minOrderValue,
-      maxOrderValue: maxOrderValue,
-      maxDiscount: maxDiscount,
-      usageLimit: usageLimit,
-      startDate: startDate,
-      endDate: endDate,
-      isActive: isActive,
-      audience: audience,
-      imageUrl: imageController.text.trim().isEmpty
-          ? null
-          : imageController.text.trim(),
-      status: !isActive
-          ? CouponStatus.inactive
-          : startDate?.isAfter(DateTime.now()) == true
-              ? CouponStatus.scheduled
-              : CouponStatus.active,
-      autoApply: autoApply,
-      showOnHome: showOnHome,
-      homePriority: homePriority,
-      applicableSubCategoryId: _selectedSubCategoryId == _kNoneSubCategoryValue
-          ? null
-          : _selectedSubCategoryId,
-      applicableItemId:
-          _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
-    );
-
     setState(() {
       isLoading = true;
     });
 
     try {
+      final imageUrl = await uploadPromotionImage(
+        _imageSelection,
+        promotionName: title,
+        promotionType: 'offer',
+      );
+      final offer = OfferModel(
+        id: isEdit ? widget.existing!.id : '',
+        title: title,
+        description: description,
+        discountType: discountType,
+        discountValue: discountValue,
+        minOrderValue: minOrderValue,
+        maxOrderValue: maxOrderValue,
+        maxDiscount: maxDiscount,
+        usageLimit: usageLimit,
+        startDate: startDate,
+        endDate: endDate,
+        isActive: isActive,
+        audience: audience,
+        imageUrl: imageUrl,
+        status: !isActive
+            ? CouponStatus.inactive
+            : startDate?.isAfter(DateTime.now()) == true
+                ? CouponStatus.scheduled
+                : CouponStatus.active,
+        autoApply: autoApply,
+        showOnHome: showOnHome,
+        homePriority: homePriority,
+        applicableSubCategoryId:
+            _selectedSubCategoryId == _kNoneSubCategoryValue
+                ? null
+                : _selectedSubCategoryId,
+        applicableItemId:
+            _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
+      );
       final success = isEdit
           ? await ref.read(offerProvider).updateOffer(offer)
           : await ref.read(offerProvider).createOffer(offer);
@@ -456,9 +457,10 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       } else {
         return;
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => isLoading = false);
+      await _showNotice('Could not save the offer: $error');
     }
   }
 
@@ -473,7 +475,6 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       maxOrderValueController,
       maxDiscountController,
       usageLimitController,
-      imageController,
       homePriorityController,
     ]) {
       control.dispose();
@@ -514,9 +515,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
       endDate: endDate,
       isActive: isActive,
       audience: audience,
-      imageUrl: imageController.text.trim().isEmpty
-          ? null
-          : imageController.text.trim(),
+      imageUrl: _imageSelection.previewValue,
       status: !isActive
           ? CouponStatus.inactive
           : startDate?.isAfter(DateTime.now()) == true
@@ -529,6 +528,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
 
     final preview = OfferCard(
       offer: previewOffer,
+      previewImageProvider: _imageSelection.imageProvider,
       onActions: (_) {},
     );
 
@@ -751,11 +751,10 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
               maxLength: 60,
             ),
             SizedBox(height: context.h(16)),
-            RdxTextField(
-              controller: imageController,
-              maxLength: 120,
-              label: 'Offer Image URL',
-              hint: 'Enter image URL',
+            PromotionImageSelector(
+              selection: _imageSelection,
+              onChanged: (selection) =>
+                  setState(() => _imageSelection = selection),
             ),
             SizedBox(height: context.h(16)),
             LayoutBuilder(builder: (context, c) {

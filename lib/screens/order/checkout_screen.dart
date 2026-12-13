@@ -391,7 +391,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           !offer.isActive ||
           offer.status != CouponStatus.active ||
           offer.audience != PromotionAudience.pos ||
-          offer.qualifyingItemId == null ||
+          offer.effectiveQualifyingItemIds.isEmpty ||
           offer.freeItemIds.isEmpty ||
           (offer.usageLimit != null &&
               offer.usageLimit! > 0 &&
@@ -404,17 +404,30 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (offer.endDate != null && now.isAfter(offer.endDate!)) {
         return false;
       }
-      return offer.qualifyingItemId!.trim().isNotEmpty &&
+      return offer.effectiveQualifyingItemIds.isNotEmpty &&
           offer.qualifyingItemQuantity > 0;
     }).toList(growable: false);
   }
 
+  int _criteriaQuantity(OfferModel offer, List<CartLineItem> cart) {
+    final itemIds = offer.effectiveQualifyingItemIds;
+    final itemSizes = offer.qualifyingItemSizes;
+    final hasAlignedSizes = itemSizes.length == itemIds.length;
+    return cart.fold<int>(0, (total, line) {
+      final index = itemIds.indexOf(line.menuItem.id);
+      if (index < 0) return total;
+      if (hasAlignedSizes) {
+        final requiredSize = itemSizes[index]?.trim();
+        final selectedSize = line.size?.trim();
+        if (requiredSize != selectedSize) return total;
+      }
+      return total + line.quantity;
+    });
+  }
+
   bool _canClaimFreebie(OfferModel offer, List<CartLineItem> cart) {
-    final qualifyingItemId = offer.qualifyingItemId?.trim();
-    if (qualifyingItemId == null || qualifyingItemId.isEmpty) return false;
-    final quantity = cart
-        .where((line) => line.menuItem.id == qualifyingItemId)
-        .fold<int>(0, (sum, line) => sum + line.quantity);
+    if (offer.effectiveQualifyingItemIds.isEmpty) return false;
+    final quantity = _criteriaQuantity(offer, cart);
     final subtotal =
         cart.fold<double>(0, (total, line) => total + line.subtotal);
     return quantity >= offer.qualifyingItemQuantity &&
@@ -722,10 +735,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     for (final offer in freebies) {
-      final qualifyingItemId = offer.qualifyingItemId?.trim() ?? '';
-      final quantity = cart
-          .where((line) => line.menuItem.id == qualifyingItemId)
-          .fold<int>(0, (total, line) => total + line.quantity);
+      final quantity = _criteriaQuantity(offer, cart);
       final missingQuantity =
           (offer.qualifyingItemQuantity - quantity).clamp(0, 999);
       final subtotal =
@@ -1119,22 +1129,30 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     OfferModel offer,
     List<CartLineItem> cart,
   ) {
-    final qualifyingItemId = offer.qualifyingItemId?.trim() ?? '';
-    final qualifyingLines =
-        cart.where((line) => line.menuItem.id == qualifyingItemId);
-    final catalogItems = ref
-        .read(menuProvider)
-        .items
-        .where((item) => item.id == qualifyingItemId);
-    final itemName = qualifyingLines.isNotEmpty
-        ? qualifyingLines.first.menuItem.name
-        : catalogItems.isNotEmpty
-            ? catalogItems.first.name
-            : 'qualifying item';
-    final qualifyingQuantity = qualifyingLines.fold<int>(
-      0,
-      (sum, line) => sum + line.quantity,
-    );
+    final itemIds = offer.effectiveQualifyingItemIds;
+    final catalogItems = ref.read(menuProvider).items;
+    final itemNames = itemIds
+        .asMap()
+        .entries
+        .map((entry) {
+          final matches =
+              catalogItems.where((item) => item.id == entry.value).toList();
+          final item = matches.isEmpty ? null : matches.first;
+          final name = item?.name.trim() ?? '';
+          final size = entry.key < offer.qualifyingItemSizes.length
+              ? offer.qualifyingItemSizes[entry.key]?.trim()
+              : null;
+          return name.isEmpty
+              ? ''
+              : size == null || size.isEmpty
+                  ? name
+                  : '$name ($size)';
+        })
+        .where((name) => name.isNotEmpty)
+        .toList(growable: false);
+    final itemName =
+        itemNames.isEmpty ? 'qualifying item' : itemNames.join(' or ');
+    final qualifyingQuantity = _criteriaQuantity(offer, cart);
     final missingQuantity =
         (offer.qualifyingItemQuantity - qualifyingQuantity).clamp(0, 999);
     final subtotal =
@@ -1145,20 +1163,26 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final canClaim = _canClaimFreebie(offer, cart);
     final isClaimed = _selectedFreebieOfferId == offer.id;
     final requirements = [
-      if (missingQuantity > 0)
-        'Add $missingQuantity more ${missingQuantity == 1 ? 'item' : 'items'}.',
+      if (missingQuantity > 0) 'Add $missingQuantity more $itemName.',
       if (missingOrderValue > 0)
         'Add ₹${missingOrderValue.toStringAsFixed(0)} more to the order.',
     ];
     final menuItems = ref.read(menuProvider).items;
     final giftCounts = <String, int>{};
-    for (final giftItemId in offer.freeItemIds) {
+    for (final entry in offer.freeItemIds.asMap().entries) {
+      final giftItemId = entry.value;
       var name = 'Free item';
       for (final item in menuItems) {
         if (item.id == giftItemId) {
           name = item.name;
           break;
         }
+      }
+      final size = entry.key < offer.freeItemSizes.length
+          ? offer.freeItemSizes[entry.key]?.trim()
+          : null;
+      if (size != null && size.isNotEmpty) {
+        name = '$name ($size)';
       }
       giftCounts.update(name, (count) => count + 1, ifAbsent: () => 1);
     }
@@ -1231,15 +1255,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             : appliedOffer != null
                 ? PosPromotionRules.calculateOfferDiscount(appliedOffer, cart)
                 : 0.0;
-    final taxableSubtotal = (subtotal - promotionDiscount).clamp(0, subtotal);
-    final tax = taxableSubtotal * (gstPercent / 100);
+    final tax = subtotal * (gstPercent / 100);
     final deliveryFeePreview = _orderType == OrderType.delivery
         ? (settings.freeDeliveryAbove > 0 &&
                 subtotal >= settings.freeDeliveryAbove
             ? 0.0
             : settings.deliveryFee)
         : 0.0;
-    final total = taxableSubtotal + tax + deliveryFeePreview;
+    final total = (subtotal + tax - promotionDiscount + deliveryFeePreview)
+        .clamp(0, double.infinity);
     final placing = ref.watch(placeOrderControllerProvider).isLoading;
     final isNarrow = MediaQuery.sizeOf(context).width < 900;
 
@@ -1314,6 +1338,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ),
         SizedBox(height: context.h(6)),
         _summaryAmountRow(context, colors, 'Subtotal', subtotal),
+        SizedBox(height: context.h(6)),
+        _summaryAmountRow(
+          context,
+          colors,
+          'GST (${gstPercent.toStringAsFixed(0)}%)',
+          tax,
+        ),
         if (promotionDiscount > 0) ...[
           SizedBox(height: context.h(6)),
           _summaryAmountRow(
@@ -1323,13 +1354,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             -promotionDiscount,
           ),
         ],
-        SizedBox(height: context.h(6)),
-        _summaryAmountRow(
-          context,
-          colors,
-          'GST (${gstPercent.toStringAsFixed(0)}%)',
-          tax,
-        ),
         if (deliveryFeePreview > 0) ...[
           SizedBox(height: context.h(6)),
           _summaryAmountRow(

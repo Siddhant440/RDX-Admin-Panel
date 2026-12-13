@@ -25,6 +25,7 @@ dependencies:
   flutter_svg: ^2.2.3
   cloud_functions: ^5.6.2
   provider: ^6.1.5+1
+  web: ^1.1.1
   google_fonts: ^6.2.1
   hive: ^2.2.3
   hive_flutter: ^1.1.0
@@ -54,6 +55,7 @@ flutter:
   assets:
     - assets/images/logo/
     - assets/images/launcher/
+    - assets/images/coupons/
     - assets/sounds/
 
   # An image asset can refer to one or more resolution-specific "variants", see
