@@ -306,11 +306,23 @@ class MenuProvider extends ChangeNotifier {
     MenuItemModel item, {
     bool createNew = false,
   }) async {
+    return _persistItem(() async {
+      await _service.saveItem(item, createNew: createNew);
+    });
+  }
+
+  Future<bool> copyItem(MenuItemModel item) async {
+    return _persistItem(() async {
+      await _service.createItem(item, useGeneratedId: true);
+    });
+  }
+
+  Future<bool> _persistItem(Future<void> Function() persist) async {
     errorMessage = null;
     notifyListeners();
 
     try {
-      await _service.saveItem(item, createNew: createNew);
+      await persist();
       return true;
     } catch (error, stackTrace) {
       _log('Saving menu item failed', error, stackTrace);

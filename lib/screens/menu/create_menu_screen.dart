@@ -1656,8 +1656,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     final uploadedImageUrls = photosToSave.map((photo) => photo.url).toList();
 
     final served = _legacyServedWith();
+    final isCopy = widget.copyFrom != null;
     final item = MenuItemModel(
-      id: widget.itemId ?? '',
+      id: isCopy ? '' : widget.itemId ?? '',
       name: _name.text.trim(),
       description: _description.text.trim(),
       imageUrl: uploadedImageUrls.isNotEmpty
@@ -1694,10 +1695,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       ingredients: List<String>.from(_ingredients),
     );
 
-    final success = await ref.read(menuProvider).saveItem(
-          item,
-          createNew: widget.copyFrom != null,
-        );
+    final menu = ref.read(menuProvider);
+    final success =
+        isCopy ? await menu.copyItem(item) : await menu.saveItem(item);
     if (success) {
       _baselineSnapshot = _currentFormSnapshot();
       final cleanupError = await _finalizePhotoChangesAfterSave();

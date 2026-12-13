@@ -48,6 +48,38 @@ class _PhoneAuthProvider extends AuthProvider {
 }
 
 void main() {
+  testWidgets('login card scales modestly without filling wide screens',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authProvider.overrideWith((ref) => _PhoneAuthProvider())],
+        child: const MaterialApp(home: LoginScreen()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1100));
+
+    final card = find.byKey(const ValueKey('login-form-card'));
+    final initialCardWidth = tester.getSize(card).width;
+    final initialTitleSize =
+        tester.widget<Text>(find.text('Welcome back')).style!.fontSize!;
+    expect(initialCardWidth, lessThan(500));
+
+    tester.view.physicalSize = const Size(1920, 1080);
+    await tester.pump();
+
+    final resizedCardWidth = tester.getSize(card).width;
+    final resizedTitleSize =
+        tester.widget<Text>(find.text('Welcome back')).style!.fontSize!;
+    expect(resizedCardWidth, lessThan(500));
+    expect(resizedCardWidth / initialCardWidth, closeTo(1.24, 0.02));
+    expect(resizedTitleSize / initialTitleSize, closeTo(1.24, 0.02));
+  });
+
   testWidgets('login sends and verifies an OTP for a mobile number',
       (tester) async {
     tester.view.physicalSize = const Size(1280, 900);

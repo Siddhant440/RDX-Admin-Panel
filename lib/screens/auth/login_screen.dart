@@ -271,6 +271,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   // ===========================================================================
 
   Widget _buildDesktopLayout(BuildContext context, AuthProvider auth) {
+    final cardMaxWidth = 440 * _loginCardScale(context);
+
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: context.w(56),
@@ -301,7 +303,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   ],
                 ),
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: context.w(440)),
+                  constraints: BoxConstraints(maxWidth: cardMaxWidth),
                   child: FadeTransition(
                     opacity: _cardFade,
                     child: SlideTransition(
@@ -469,21 +471,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   // FORM CARD
   // ===========================================================================
 
+  double _loginCardScale(BuildContext context) {
+    return (MediaQuery.sizeOf(context).width / 1440).clamp(0.8, 1.1);
+  }
+
+  TextStyle _scaledCardText(
+    TextStyle style,
+    double scale, {
+    required double baseFontSize,
+  }) {
+    return style.copyWith(fontSize: baseFontSize * scale);
+  }
+
   Widget _buildFormCard(BuildContext context, AuthProvider auth) {
+    final scale = _loginCardScale(context);
     final showOtpForm = auth.loginOtpSent || _otpFormVisible || _verifyingOtp;
     final isVerifyingOtp = auth.isLoading || _verifyingOtp;
     final canRequestOtp = _resendSeconds == 0 && auth.loginPhoneNumber != null;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        context.w(36),
-        context.h(40),
-        context.w(36),
-        context.h(36),
-      ),
+      key: const ValueKey('login-form-card'),
+      width: double.infinity,
+      constraints: BoxConstraints(maxWidth: 440 * scale),
+      padding:
+          EdgeInsets.fromLTRB(36 * scale, 40 * scale, 36 * scale, 36 * scale),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.97),
-        borderRadius: BorderRadius.circular(context.w(24)),
+        borderRadius: BorderRadius.circular(24 * scale),
         border: Border.all(
           color: Colors.white.withOpacity(0.25),
           width: 1,
@@ -495,27 +509,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         children: [
           Text(
             'Welcome back',
-            style: AppTextStyles.h1(context).copyWith(
-              color: AppColors.textPrimary,
-              fontSize: context.w(28),
-              letterSpacing: -0.6,
+            style: _scaledCardText(
+              AppTextStyles.h1(context).copyWith(
+                color: AppColors.textPrimary,
+                letterSpacing: -0.6,
+              ),
+              scale,
+              baseFontSize: 28,
             ),
           ),
-          SizedBox(height: context.h(8)),
+          SizedBox(height: 8 * scale),
           Text(
             'Sign in using the mobile number registered to your account.',
-            style: AppTextStyles.body(context).copyWith(
-              color: AppColors.textMuted,
-              height: 1.4,
+            style: _scaledCardText(
+              AppTextStyles.body(context).copyWith(
+                color: AppColors.textMuted,
+                height: 1.4,
+              ),
+              scale,
+              baseFontSize: 13.5,
             ),
           ),
-          SizedBox(height: context.h(24)),
+          SizedBox(height: 24 * scale),
           Row(
             children: [
               Text(
                 'Mobile number',
-                style: AppTextStyles.body(context)
-                    .copyWith(color: AppColors.textMuted),
+                style: _scaledCardText(
+                  AppTextStyles.body(context)
+                      .copyWith(color: AppColors.textMuted),
+                  scale,
+                  baseFontSize: 13.5,
+                ),
               ),
               const Spacer(),
               if (showOtpForm)
@@ -536,19 +561,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 ),
             ],
           ),
-          SizedBox(height: context.h(6)),
+          SizedBox(height: 6 * scale),
           RdxTextField(
             controller: _phoneController,
             maxLength: 10,
             keyboardType: TextInputType.phone,
             hint: 'Enter Mobile Number',
             prefixIcon: SizedBox(
-              width: context.w(48),
+              width: 48 * scale,
               child: Center(
                 child: Text(
                   '+91',
                   style: AppTextStyles.body(context).copyWith(
-                    fontSize: RdxTextField.textFontSize(context),
+                    fontSize: RdxTextField.textFontSize(context) * scale,
                   ),
                 ),
               ),
@@ -561,7 +586,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             onChanged: (_) => setState(() => _formError = null),
           ),
           if (showOtpForm) ...[
-            SizedBox(height: context.h(12)),
+            SizedBox(height: 12 * scale),
             RdxTextField(
               controller: _otpController,
               label: 'Verification code',
@@ -570,7 +595,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               hint: 'Enter OTP',
               prefixIcon: Icon(
                 Icons.sms_outlined,
-                size: context.w(18),
+                size: 18 * scale,
               ),
               enabled: !isVerifyingOtp && auth.loginOtpSent,
               inputFormatters: [
@@ -585,8 +610,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 Expanded(
                   child: Text(
                     'Enter the 6-digit OTP',
-                    style: AppTextStyles.bodySmall(context)
-                        .copyWith(color: AppColors.textMuted),
+                    style: _scaledCardText(
+                      AppTextStyles.bodySmall(context)
+                          .copyWith(color: AppColors.textMuted),
+                      scale,
+                      baseFontSize: 12,
+                    ),
                   ),
                 ),
                 TextButton(
@@ -602,14 +631,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
           ],
           if (_formError != null || auth.errorMessage != null) ...[
-            SizedBox(height: context.h(6)),
+            SizedBox(height: 6 * scale),
             Text(
               _formError ?? auth.errorMessage!,
-              style: AppTextStyles.bodySmall(context)
-                  .copyWith(color: AppColors.danger),
+              style: _scaledCardText(
+                AppTextStyles.bodySmall(context)
+                    .copyWith(color: AppColors.danger),
+                scale,
+                baseFontSize: 12,
+              ),
             ),
           ],
-          SizedBox(height: context.h(20)),
+          SizedBox(height: 20 * scale),
           SizedBox(
             width: double.infinity,
             child: RdxActionButton(
@@ -631,20 +664,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               isLoading: isVerifyingOtp,
             ),
           ),
-          SizedBox(height: context.h(22)),
+          SizedBox(height: 22 * scale),
           Center(
             child: Text(
               'Need access? Ask your admin to create account.',
               textAlign: TextAlign.center,
-              style: AppTextStyles.body(context).copyWith(
-                color: AppColors.textMuted,
-                fontSize: context.w(13),
-                height: 1.45,
+              style: _scaledCardText(
+                AppTextStyles.body(context).copyWith(
+                  color: AppColors.textMuted,
+                  height: 1.45,
+                ),
+                scale,
+                baseFontSize: 13.5,
               ),
             ),
           ),
           if (kIsWeb) ...[
-            SizedBox(height: context.h(12)),
+            SizedBox(height: 12 * scale),
             const RecaptchaDisclosure(),
           ],
         ],
