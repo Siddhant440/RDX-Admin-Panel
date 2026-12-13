@@ -3,7 +3,6 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const {
-  isMenuItemVisible,
   isPromotionActive,
   notificationDocumentId,
   orderStatusNotificationEventId,
@@ -15,6 +14,7 @@ const {
   isLivePosPromotion,
   customerNotificationTarget,
   orderStatusNotificationUserId,
+  shouldNotifyMenuItemCreated,
 } = require("./notificationPolicy");
 const { ADMIN_TOPIC } = require("./notificationPolicy");
 const {
@@ -82,7 +82,7 @@ exports.notifyMenuItemCreated = functions
   .firestore.document("menu_items/{itemId}")
   .onCreate(async (snapshot, context) => {
     const item = snapshot.data() || {};
-    if (!isMenuItemVisible(item)) return null;
+    if (!shouldNotifyMenuItemCreated(item)) return null;
 
     return publishEvent(
       "menu",
