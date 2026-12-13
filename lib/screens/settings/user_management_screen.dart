@@ -259,7 +259,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
         ),
         child: Text(
           user.disabled ? 'Inactive' : 'Active',
-          style: AppTextStyles.caption(context).copyWith(
+          style: AppTextStyles.bodySmallSemi(context).copyWith(
             color: color,
             fontWeight: FontWeight.w600,
           ),

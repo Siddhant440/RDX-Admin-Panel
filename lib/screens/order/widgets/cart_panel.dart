@@ -287,7 +287,7 @@ class _CartItem extends ConsumerWidget {
                   child: Text('$quantity',
                       textAlign: TextAlign.center,
                       style: (compactLayout
-                              ? AppTextStyles.caption(context)
+                              ? AppTextStyles.bodySmallSemi(context)
                                   .copyWith(fontSize: 12)
                               : AppTextStyles.bodyLargeSemi(context))
                           .copyWith(fontWeight: FontWeight.w600))),

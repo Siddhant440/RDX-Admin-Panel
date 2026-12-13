@@ -934,7 +934,7 @@ class NotificationActivityCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             _formatDateTime(notification.createdAt),
-                            style: AppTextStyles.caption(context)
+                            style: AppTextStyles.bodySmallSemi(context)
                                 .copyWith(color: colors.textMuted),
                           ),
                         ),

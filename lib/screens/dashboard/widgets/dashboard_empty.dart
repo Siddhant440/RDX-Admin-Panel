@@ -36,7 +36,7 @@ class DashboardEmpty extends StatelessWidget {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: AppTextStyles.caption(context)
+              style: AppTextStyles.bodySmallSemi(context)
                   .copyWith(color: colors.textMuted),
             ),
           ],

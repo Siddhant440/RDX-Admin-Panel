@@ -13,7 +13,7 @@ import 'package:rdx_admin/screens/dashboard/widgets/dashboard_card_style.dart';
 /// Typography (STYLE_GUIDE):
 /// - Label → bodySemi (emphasized label)
 /// - Value → h2 (page-level number weight for KPIs)
-/// - Change % / "vs. prev" → caption
+/// - Change % / "vs. prev" → bodySmallSemi
 class DashboardKpiCards extends StatelessWidget {
   final DashboardStatsModel stats;
 
@@ -158,14 +158,14 @@ class _KpiCard extends StatelessWidget {
                     SizedBox(width: context.w(2)),
                     Text(
                       '${up ? '+' : ''}${changePercent.toStringAsFixed(0)}%',
-                      style: AppTextStyles.caption(context).copyWith(
+                      style: AppTextStyles.bodySmallSemi(context).copyWith(
                         color: accent,
                       ),
                     ),
                     SizedBox(width: context.w(3)),
                     Text(
                       'vs. prev',
-                      style: AppTextStyles.caption(context).copyWith(
+                      style: AppTextStyles.bodySmallSemi(context).copyWith(
                         color: colors.textMuted,
                       ),
                     ),

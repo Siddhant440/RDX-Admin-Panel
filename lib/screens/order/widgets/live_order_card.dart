@@ -410,7 +410,7 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
                               opacity: 0,
                               child: Text(
                                 label,
-                                style: AppTextStyles.caption(context)
+                                style: AppTextStyles.bodySmallSemi(context)
                                     .copyWith(color: foregroundColor),
                               ),
                             ),
@@ -426,7 +426,7 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
                       )
                     : Text(
                         label,
-                        style: AppTextStyles.caption(context)
+                        style: AppTextStyles.bodySmallSemi(context)
                             .copyWith(color: foregroundColor),
                       ))));
   }
@@ -454,7 +454,8 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
             borderRadius: BorderRadius.circular(context.h(20)),
             border: Border.all(color: color.withValues(alpha: 0.4))),
         child: Text(isPaid ? 'Paid' : 'Unpaid',
-            style: AppTextStyles.caption(context).copyWith(color: color)));
+            style:
+                AppTextStyles.bodySmallSemi(context).copyWith(color: color)));
   }
 
   // -------------------------------------------------------------------------

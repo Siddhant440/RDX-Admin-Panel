@@ -428,7 +428,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 Expanded(
                   child: Text(
                     'CATEGORIES',
-                    style: AppTextStyles.caption(context).copyWith(
+                    style: AppTextStyles.bodySmallSemi(context).copyWith(
                       color: colors.textMuted,
                       letterSpacing: 0.3,
                     ),

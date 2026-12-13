@@ -458,7 +458,7 @@ class _MultiDropdownMenuPanelState<T>
                     ),
                     child: Text(
                       allSelected ? 'Clear all' : 'Select all',
-                      style: AppTextStyles.caption(context).copyWith(
+                      style: AppTextStyles.bodySmallSemi(context).copyWith(
                         color: AppColors.primary,
                       ),
                     ),
@@ -467,7 +467,7 @@ class _MultiDropdownMenuPanelState<T>
                   if (widget.selected.isNotEmpty)
                     Text(
                       '${widget.selected.length} selected',
-                      style: AppTextStyles.caption(context).copyWith(
+                      style: AppTextStyles.bodySmallSemi(context).copyWith(
                         color: widget.colors.textMuted,
                       ),
                     ),
@@ -492,7 +492,7 @@ class _MultiDropdownMenuPanelState<T>
                               widget.searchController.text.trim().isNotEmpty
                           ? 'No matches'
                           : 'No options',
-                      style: AppTextStyles.caption(context),
+                      style: AppTextStyles.bodySmallSemi(context),
                     ),
                   )
                 : ListView.separated(

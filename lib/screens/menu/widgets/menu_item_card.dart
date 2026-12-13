@@ -346,7 +346,7 @@ class MenuItemCard extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: AppTextStyles.caption(context).copyWith(color: foreground),
+        style: AppTextStyles.bodySmallSemi(context).copyWith(color: foreground),
       ),
     );
   }
@@ -363,7 +363,7 @@ class MenuItemCard extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: AppTextStyles.caption(context).copyWith(color: color),
+        style: AppTextStyles.bodySmallSemi(context).copyWith(color: color),
       ),
     );
   }
@@ -386,7 +386,7 @@ class MenuItemCard extends StatelessWidget {
           SizedBox(width: context.w(5)),
           Text(
             _dietaryLabel(item.dietaryType),
-            style: AppTextStyles.caption(context).copyWith(color: color),
+            style: AppTextStyles.bodySmallSemi(context).copyWith(color: color),
           ),
         ],
       ),

@@ -10,7 +10,7 @@ import 'package:rdx_admin/screens/dashboard/widgets/dashboard_empty.dart';
 /// Typography (STYLE_GUIDE):
 /// - Label → bodySemi
 /// - Value → h2 + primary color
-/// - Warning banner → caption + warning color
+/// - Warning banner → bodySmallSemi + warning color
 class DashboardOffersSummary extends StatelessWidget {
   final DashboardStatsModel stats;
 
@@ -81,7 +81,7 @@ class DashboardOffersSummary extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Some coupons are expiring soon — check attention list',
-                      style: AppTextStyles.caption(context).copyWith(
+                      style: AppTextStyles.bodySmallSemi(context).copyWith(
                         color: AppColors.warning,
                       ),
                     ),

@@ -40,7 +40,7 @@ class RewardsManagementScreen extends ConsumerStatefulWidget {
 class _RewardsManagementScreenState
     extends ConsumerState<RewardsManagementScreen> {
   static const _sections = [
-    'Overview',
+    // 'Overview',
     'Reward rules',
     'Referral',
     'Activity',
@@ -272,17 +272,34 @@ class _RewardsManagementScreenState
 
   Widget _sectionSelector(BuildContext context, AppColorScheme colors) {
     final pagePad = context.defaultScreenPadding();
-    return Padding(
-        padding: EdgeInsets.fromLTRB(
-            pagePad.left, context.h(12), pagePad.right, context.h(8)),
-        child: Wrap(spacing: context.w(8), runSpacing: context.h(8), children: [
-          for (var index = 0; index < _sections.length; index++)
-            _SectionFilterChip(
-                label: _sections[index],
-                selected: _sectionIndex == index,
-                colors: colors,
-                onTap: () => _selectSection(index)),
-        ]));
+    // return Padding(
+    //     padding: EdgeInsets.fromLTRB(
+    //         pagePad.left, context.h(12), pagePad.right, context.h(8)),
+    //     child: Wrap(spacing: context.w(8), runSpacing: context.h(8), children: [
+    //       for (var index = 0; index < _sections.length; index++)
+    //         _SectionFilterChip(
+    //             label: _sections[index],
+    //             selected: _sectionIndex == index,
+    //             colors: colors,
+    //             onTap: () => _selectSection(index)),
+    //     ]));
+    return SizedBox(
+        width: double.infinity,
+        child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                pagePad.left, context.h(12), pagePad.right, context.h(8)),
+            child: Wrap(
+                alignment: WrapAlignment.start,
+                spacing: context.w(8),
+                runSpacing: context.h(8),
+                children: [
+                  for (var index = 0; index < _sections.length; index++)
+                    _SectionFilterChip(
+                        label: _sections[index],
+                        selected: _sectionIndex == index,
+                        colors: colors,
+                        onTap: () => _selectSection(index)),
+                ])));
   }
 
   Widget _body(RewardsAdminProvider provider) {
@@ -301,9 +318,9 @@ class _RewardsManagementScreenState
     }
 
     return switch (_sectionIndex) {
-      0 => RewardsOverviewTab(provider: provider, onRefresh: _refreshCurrent),
-      1 => _earningRules(provider),
-      2 => _referralSettings(provider),
+      // 0 => RewardsOverviewTab(provider: provider, onRefresh: _refreshCurrent),
+      0 => _earningRules(provider),
+      1 => _referralSettings(provider),
       _ => _activity(provider),
     };
   }
@@ -378,7 +395,7 @@ class _RewardsManagementScreenState
               SizedBox(height: context.h(4)),
               Text(
                 'Enter a positive amount with up to 2 decimal places.',
-                style: AppTextStyles.caption(context)
+                style: AppTextStyles.bodySmallSemi(context)
                     .copyWith(color: AppColors.of(context).textMuted),
               ),
             ],
@@ -426,7 +443,7 @@ class _RewardsManagementScreenState
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(
                 'Up to 5 bands. Amounts are in ₹ on the discounted item total.',
-                style: AppTextStyles.caption(context)
+                style: AppTextStyles.bodySmallSemi(context)
                     .copyWith(color: AppColors.of(context).textMuted)),
             SizedBox(height: context.h(12)),
             if (_earningBands.isEmpty)
@@ -589,7 +606,7 @@ class _RewardsManagementScreenState
             ]),
           SizedBox(height: context.h(6)),
           Text(band.summaryLabel,
-              style: AppTextStyles.caption(context)
+              style: AppTextStyles.bodySmallSemi(context)
                   .copyWith(color: AppColors.primary)),
         ]));
   }
@@ -944,7 +961,7 @@ class _RewardsManagementScreenState
                     child: Text(label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption(context)
+                        style: AppTextStyles.bodySmallSemi(context)
                             .copyWith(color: colors.textSecondary))),
               ]),
               SizedBox(height: context.h(6)),
@@ -995,14 +1012,14 @@ class _RewardsManagementScreenState
             color: color.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(6)),
         child: Text(label,
-            style: AppTextStyles.caption(context)
+            style: AppTextStyles.bodySmallSemi(context)
                 .copyWith(color: color, fontWeight: FontWeight.w600)));
   }
 
   Widget _pointsCell(int points) {
     final positive = points >= 0;
     return Text(positive ? '+$points' : '$points',
-        style: AppTextStyles.caption(context).copyWith(
+        style: AppTextStyles.bodySmallSemi(context).copyWith(
             color: positive ? AppColors.success : AppColors.danger,
             fontWeight: FontWeight.w600));
   }
@@ -1012,7 +1029,7 @@ class _RewardsManagementScreenState
       child: Text(text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.caption(context)));
+          style: AppTextStyles.bodySmallSemi(context)));
 
   // ─── Shared helpers ──────────────────────────────────────────────────────
 
@@ -1103,7 +1120,7 @@ class _RewardsManagementScreenState
                         .copyWith(color: AppColors.primaryDark)),
                 SizedBox(height: context.h(4)),
                 Text(message,
-                    style: AppTextStyles.caption(context)
+                    style: AppTextStyles.bodySmallSemi(context)
                         .copyWith(color: colors.primary)),
               ])),
         ]));
@@ -1141,7 +1158,7 @@ class _RewardsManagementScreenState
                       ]),
                       SizedBox(height: context.h(4)),
                       Text(subtitle,
-                          style: AppTextStyles.caption(context)
+                          style: AppTextStyles.bodySmallSemi(context)
                               .copyWith(color: colors.textSecondary)),
                     ]))));
   }
@@ -1177,7 +1194,7 @@ class _RewardsManagementScreenState
                 Padding(
                     padding: EdgeInsets.only(top: context.h(4)),
                     child: Text(state.errorText!,
-                        style: AppTextStyles.caption(context)
+                        style: AppTextStyles.bodySmallSemi(context)
                             .copyWith(color: AppColors.danger))),
             ]));
   }

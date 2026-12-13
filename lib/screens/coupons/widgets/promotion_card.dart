@@ -545,7 +545,7 @@ class PromotionCard extends StatelessWidget {
             status.name[0].toUpperCase() + status.name.substring(1),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption(context).copyWith(color: color),
+            style: AppTextStyles.bodySmallSemi(context).copyWith(color: color),
           ),
         ],
       ),
@@ -633,8 +633,8 @@ class PromotionCard extends StatelessWidget {
       ),
       child: Text(
         label,
-        // Match menu card detail chips (caption)
-        style: AppTextStyles.caption(context)
+        // Match menu card detail chips (bodySmallSemi)
+        style: AppTextStyles.bodySmallSemi(context)
             .copyWith(color: colors.textSecondary),
       ),
     );

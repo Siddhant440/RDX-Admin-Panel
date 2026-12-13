@@ -52,7 +52,7 @@ class RdxHeader extends StatelessWidget implements PreferredSizeWidget {
             subtitle!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption(context),
+            style: AppTextStyles.bodySmallSemi(context),
           ),
         ],
       ],

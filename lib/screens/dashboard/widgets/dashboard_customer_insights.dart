@@ -169,8 +169,7 @@ class DashboardCustomerInsights extends StatelessWidget {
         ),
         SizedBox(width: context.w(8)),
         Expanded(
-          child: Text(label,
-              style: AppTextStyles.bodySemi(context)),
+          child: Text(label, style: AppTextStyles.bodySemi(context)),
         ),
         SizedBox(
           width: context.w(36),
@@ -186,7 +185,8 @@ class DashboardCustomerInsights extends StatelessWidget {
           child: Text(
             '${pct.toStringAsFixed(0)}%',
             textAlign: TextAlign.right,
-            style: AppTextStyles.caption(context).copyWith(color: AppColors.success),
+            style: AppTextStyles.bodySmallSemi(context)
+                .copyWith(color: AppColors.success),
           ),
         ),
       ],
@@ -208,12 +208,11 @@ class DashboardCustomerInsights extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(label,
-                  style: AppTextStyles.bodySemi(context)),
+              child: Text(label, style: AppTextStyles.bodySemi(context)),
             ),
             Text(
               '$value',
-              style: AppTextStyles.caption(context)
+              style: AppTextStyles.bodySmallSemi(context)
                   .copyWith(color: colors.textSecondary),
             ),
             SizedBox(width: context.w(4)),
@@ -222,7 +221,8 @@ class DashboardCustomerInsights extends StatelessWidget {
               child: Text(
                 '${percent.toStringAsFixed(0)}%',
                 textAlign: TextAlign.right,
-                style: AppTextStyles.caption(context).copyWith(color: AppColors.success),
+                style: AppTextStyles.bodySmallSemi(context)
+                    .copyWith(color: AppColors.success),
               ),
             ),
           ],

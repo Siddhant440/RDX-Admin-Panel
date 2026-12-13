@@ -190,7 +190,7 @@ class _AdminOtpDialogState extends ConsumerState<AdminOtpDialog> {
             SizedBox(height: context.h(8)),
             Text(
               _errorMessage!,
-              style: AppTextStyles.caption(context)
+              style: AppTextStyles.bodySmallSemi(context)
                   .copyWith(color: AppColors.danger),
             ),
           ],

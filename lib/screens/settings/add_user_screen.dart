@@ -266,7 +266,7 @@ class _AddUserScreenState extends ConsumerState<AddUserScreen> {
                                   hint: 'Optional'),
                               Text(
                                   'The user signs in with this mobile number and an OTP.',
-                                  style: AppTextStyles.caption(context)
+                                  style: AppTextStyles.bodySmallSemi(context)
                                       .copyWith(color: colors.textMuted)),
                               SizedBox(height: context.h(16)),
                               RdxDropdown<String>(
@@ -282,7 +282,7 @@ class _AddUserScreenState extends ConsumerState<AddUserScreen> {
                               Text(
                                   'Admin: full access, including user management.\n'
                                   'Staff: dashboard and orders, with read-only inventory and settings.',
-                                  style: AppTextStyles.caption(context)
+                                  style: AppTextStyles.bodySmallSemi(context)
                                       .copyWith(color: colors.textMuted)),
                             ])),
                     if (isEdit) ...[

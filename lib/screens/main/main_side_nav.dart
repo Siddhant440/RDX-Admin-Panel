@@ -202,7 +202,7 @@ class MainSideNav extends StatelessWidget {
   //                           maxLines: 1,
   //                           softWrap: false,
   //                           overflow: TextOverflow.clip,
-  //                           style: AppTextStyles.caption(context).copyWith(
+  //                           style: AppTextStyles.bodySmallSemi(context).copyWith(
   //                             color: colors.textMuted,
   //                             fontSize: 10,
   //                             fontWeight: FontWeight.w600,
@@ -275,7 +275,7 @@ class MainSideNav extends StatelessWidget {
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption(context).copyWith(
+                      style: AppTextStyles.bodySmallSemi(context).copyWith(
                         color: colors.textMuted,
                         fontSize: 10,
                         fontWeight: FontWeight.w600,

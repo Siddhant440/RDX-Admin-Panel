@@ -90,7 +90,7 @@ class DashboardHourlyChart extends StatelessWidget {
                                 padding: EdgeInsets.only(top: context.h(4)),
                                 child: Text(
                                   labels[i],
-                                  style: AppTextStyles.caption(context)
+                                  style: AppTextStyles.bodySmallSemi(context)
                                       .copyWith(color: colors.textMuted),
                                 ),
                               );

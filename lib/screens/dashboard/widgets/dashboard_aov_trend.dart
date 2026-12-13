@@ -151,8 +151,9 @@ class DashboardAovTrend extends StatelessWidget {
                                     padding: EdgeInsets.only(top: context.h(6)),
                                     child: Text(
                                       label,
-                                      style: AppTextStyles.caption(context)
-                                          .copyWith(
+                                      style:
+                                          AppTextStyles.bodySmallSemi(context)
+                                              .copyWith(
                                         color: isToday
                                             ? colors.textPrimary
                                             : colors.textMuted,

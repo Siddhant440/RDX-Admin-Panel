@@ -50,8 +50,7 @@ class DashboardOrderMix extends StatelessWidget {
             )
           else ...[
             SizedBox(height: context.h(12)),
-            Text('Orders by service type',
-                style: AppTextStyles.body(context)),
+            Text('Orders by service type', style: AppTextStyles.body(context)),
             SizedBox(height: context.h(10)),
             _bar(context, colors,
                 label: 'Dine-in',
@@ -74,8 +73,7 @@ class DashboardOrderMix extends StatelessWidget {
                 fraction: stats.orderTypeFractions['delivery'] ?? 0,
                 color: AppColors.success),
             SizedBox(height: context.h(16)),
-            Text('Orders by source',
-                style: AppTextStyles.body(context)),
+            Text('Orders by source', style: AppTextStyles.body(context)),
             SizedBox(height: context.h(10)),
             _bar(context, colors,
                 label: 'Staff / POS',
@@ -111,15 +109,13 @@ class DashboardOrderMix extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(label,
-                  style: AppTextStyles.bodySemi(context)),
+              child: Text(label, style: AppTextStyles.bodySemi(context)),
             ),
-            Text('$value',
-                style: AppTextStyles.bodyLargeSemi(context)),
+            Text('$value', style: AppTextStyles.bodyLargeSemi(context)),
             SizedBox(width: context.w(8)),
             Text(
               '${percent.toStringAsFixed(0)}%',
-              style: AppTextStyles.caption(context)
+              style: AppTextStyles.bodySmallSemi(context)
                   .copyWith(color: colors.textSecondary),
             ),
           ],

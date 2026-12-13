@@ -129,7 +129,7 @@ class _AttentionRow extends StatelessWidget {
                       item.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.caption(context)
+                      style: AppTextStyles.bodySmallSemi(context)
                           .copyWith(color: colors.textSecondary),
                     ),
                   ],
@@ -147,7 +147,7 @@ class _AttentionRow extends StatelessWidget {
                 ),
                 child: Text(
                   _severityLabel(),
-                  style: AppTextStyles.caption(context).copyWith(
+                  style: AppTextStyles.bodySmallSemi(context).copyWith(
                     color: accent,
                     fontWeight: FontWeight.w600,
                   ),

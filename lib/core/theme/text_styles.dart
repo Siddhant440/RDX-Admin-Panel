@@ -103,7 +103,7 @@ class AppTextStyles {
         height: 1.4,
       );
 
-  /// Captions, meta lines (e.g. min. order, date ranges)
+  /// bodySmallSemis, meta lines (e.g. min. order, date ranges)
   static TextStyle bodySmall(BuildContext context) => _base(
         context,
         fontSize: context.h(12),

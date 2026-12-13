@@ -533,7 +533,7 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
                   .copyWith(color: colors.textPrimary)),
           SizedBox(height: context.h(4)),
           Text('Tap a chip to filter the menu items.',
-              style: AppTextStyles.caption(context)
+              style: AppTextStyles.bodySmallSemi(context)
                   .copyWith(color: colors.textSecondary)),
           SizedBox(height: context.h(12)),
           Expanded(

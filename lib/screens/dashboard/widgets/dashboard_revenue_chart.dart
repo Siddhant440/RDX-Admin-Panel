@@ -44,8 +44,8 @@ class DashboardRevenueChart extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child:
-                    Text('Revenue trend', style: DashboardCardStyle.title(context)),
+                child: Text('Revenue trend',
+                    style: DashboardCardStyle.title(context)),
               ),
               Text(
                 stats.periodLabel,
@@ -97,20 +97,12 @@ class DashboardRevenueChart extends StatelessWidget {
                                 return const SizedBox.shrink();
                               }
                               final d = points[i].date;
-                              const days = [
-                                'M',
-                                'T',
-                                'W',
-                                'T',
-                                'F',
-                                'S',
-                                'S'
-                              ];
+                              const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
                               return Padding(
                                 padding: EdgeInsets.only(top: context.h(4)),
                                 child: Text(
                                   days[d.weekday - 1],
-                                  style: AppTextStyles.caption(context)
+                                  style: AppTextStyles.bodySmallSemi(context)
                                       .copyWith(color: colors.textMuted),
                                 ),
                               );

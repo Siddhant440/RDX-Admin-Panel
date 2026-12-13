@@ -1100,7 +1100,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       ),
       child: Text(
         label,
-        style: AppTextStyles.caption(context).copyWith(
+        style: AppTextStyles.bodySmallSemi(context).copyWith(
           color: color,
           fontWeight: FontWeight.w600,
         ),

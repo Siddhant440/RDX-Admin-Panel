@@ -116,7 +116,7 @@ class DashboardSalesChart extends StatelessWidget {
         SizedBox(width: context.w(5)),
         Text(
           label,
-          style: AppTextStyles.caption(context)
+          style: AppTextStyles.bodySmallSemi(context)
               .copyWith(color: AppColors.of(context).textSecondary),
         ),
       ],
@@ -163,7 +163,7 @@ class DashboardSalesChart extends StatelessWidget {
               }
               return BarTooltipItem(
                 text,
-                AppTextStyles.caption(context).copyWith(
+                AppTextStyles.bodySmallSemi(context).copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.w600,
                 ),
@@ -209,7 +209,7 @@ class DashboardSalesChart extends StatelessWidget {
                   padding: EdgeInsets.only(top: context.h(6)),
                   child: Text(
                     label,
-                    style: AppTextStyles.caption(context).copyWith(
+                    style: AppTextStyles.bodySmallSemi(context).copyWith(
                       color: isToday ? colors.textPrimary : colors.textMuted,
                       fontWeight: isToday ? FontWeight.w600 : FontWeight.w400,
                     ),

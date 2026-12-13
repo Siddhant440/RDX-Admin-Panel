@@ -63,7 +63,7 @@ class InventoryStockStatusBadge extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: AppTextStyles.caption(context).copyWith(
+          style: AppTextStyles.bodySmallSemi(context).copyWith(
             color: color,
             fontWeight: FontWeight.w600,
           ),

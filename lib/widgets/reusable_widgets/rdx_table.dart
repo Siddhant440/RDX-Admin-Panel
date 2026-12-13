@@ -213,8 +213,8 @@ class _RdxTableState extends State<RdxTable> {
   }
 
   TextStyle _headerStyle(BuildContext context, AppColorScheme colors) {
-    // Style guide: table headers use caption (uppercase overline feel) or bodySemi.
-    return AppTextStyles.caption(context).copyWith(
+    // Style guide: table headers use bodySmallSemi (uppercase overline feel) or bodySemi.
+    return AppTextStyles.bodySmallSemi(context).copyWith(
       color: colors.textMuted,
       letterSpacing: 0.3,
     );

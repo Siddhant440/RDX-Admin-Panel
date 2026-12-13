@@ -252,7 +252,7 @@ class _RdxDateRangeSelectorState extends State<RdxDateRangeSelector> {
             'Choose a start date and optional end date.',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.caption(context)
+            style: AppTextStyles.bodySmallSemi(context)
                 .copyWith(color: colors.textSecondary),
           ),
           SizedBox(height: context.h(8)),
@@ -307,7 +307,7 @@ class _RdxDateRangeSelectorState extends State<RdxDateRangeSelector> {
           ),
           child: Text(
             label,
-            style: AppTextStyles.caption(context)
+            style: AppTextStyles.bodySmallSemi(context)
                 .copyWith(color: colors.textSecondary),
           ),
         ),

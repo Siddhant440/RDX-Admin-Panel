@@ -716,7 +716,7 @@ class _OrderStatusSteps extends StatelessWidget {
                           size: context.h(14), color: AppColors.white)
                       : Text(
                           '${index + 1}',
-                          style: AppTextStyles.caption(context).copyWith(
+                          style: AppTextStyles.bodySmallSemi(context).copyWith(
                             color: colors.textMuted,
                             fontWeight: FontWeight.w700,
                           ),
@@ -726,7 +726,7 @@ class _OrderStatusSteps extends StatelessWidget {
                 Text(
                   _statusLabel(steps[index], order.orderSource),
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.caption(context).copyWith(
+                  style: AppTextStyles.bodySmallSemi(context).copyWith(
                     color: index <= currentIndex
                         ? colors.textPrimary
                         : colors.textMuted,
@@ -986,7 +986,7 @@ class _BillingPanel extends StatelessWidget {
                           child: Text(item.modifiers.join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption(context)
+                              style: AppTextStyles.bodySmallSemi(context)
                                   .copyWith(color: colors.textSecondary))),
                   ])),
               Text('₹${item.amount.toStringAsFixed(2)}',
@@ -1151,7 +1151,7 @@ class _ReceiptPanel extends StatelessWidget {
                             .copyWith(color: colors.textPrimary)),
                     SizedBox(height: context.h(4)),
                     Text(_formatFullDate(bill.receiptDateTime),
-                        style: AppTextStyles.caption(context)
+                        style: AppTextStyles.bodySmallSemi(context)
                             .copyWith(color: colors.textSecondary)),
                     SizedBox(height: context.h(14)),
                     Divider(height: 1, color: colors.border),
@@ -1203,7 +1203,7 @@ class _ReceiptPanel extends StatelessWidget {
                             padding: EdgeInsets.only(
                                 top: context.h(2), left: context.w(12)),
                             child: Text(item.modifiers.join(', '),
-                                style: AppTextStyles.caption(context)
+                                style: AppTextStyles.bodySmallSemi(context)
                                     .copyWith(color: colors.textSecondary))),
                       SizedBox(height: context.h(8)),
                     ],

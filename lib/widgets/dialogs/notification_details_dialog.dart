@@ -142,7 +142,8 @@ class NotificationDetailsDialog extends StatelessWidget {
                             Text(
                               notificationCategoryLabel(notification.category)
                                   .toUpperCase(),
-                              style: AppTextStyles.caption(context).copyWith(
+                              style:
+                                  AppTextStyles.bodySmallSemi(context).copyWith(
                                 color: AppColors.primary,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.6,

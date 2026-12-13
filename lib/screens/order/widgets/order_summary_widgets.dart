@@ -49,7 +49,7 @@ class OrderSummaryPanel extends StatelessWidget {
                     color: AppColors.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(context.h(20))),
                 child: Text('$itemCount',
-                    style: AppTextStyles.caption(context).copyWith(
+                    style: AppTextStyles.bodySmallSemi(context).copyWith(
                         color: AppColors.primary,
                         fontWeight: FontWeight.w700))),
           ]),
@@ -123,10 +123,11 @@ class OrderSummaryItemCard extends StatelessWidget {
                             child: Text(line.menuItem.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.caption(context).copyWith(
-                                    fontSize: 13,
-                                    color: colors.textPrimary,
-                                    fontWeight: FontWeight.w600))),
+                                style: AppTextStyles.bodySmallSemi(context)
+                                    .copyWith(
+                                        fontSize: 13,
+                                        color: colors.textPrimary,
+                                        fontWeight: FontWeight.w600))),
                         if (sizeLabel.isNotEmpty) ...[
                           const SizedBox(width: 4),
                           Container(
@@ -138,7 +139,7 @@ class OrderSummaryItemCard extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(4)),
                               child: Text(sizeLabel,
                                   maxLines: 1,
-                                  style: AppTextStyles.caption(context)
+                                  style: AppTextStyles.bodySmallSemi(context)
                                       .copyWith(
                                           fontSize: 10,
                                           color: AppColors.primary,
@@ -149,14 +150,15 @@ class OrderSummaryItemCard extends StatelessWidget {
                         Text(details.join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption(context).copyWith(
-                                fontSize: 12, color: colors.textSecondary)),
+                            style: AppTextStyles.bodySmallSemi(context)
+                                .copyWith(
+                                    fontSize: 12, color: colors.textSecondary)),
                       SizedBox(height: context.h(5)),
                       if (quantityControlBuilder != null)
                         quantityControlBuilder!(context, line.quantity)
                       else
                         Text('Qty: ${line.quantity}',
-                            style: AppTextStyles.caption(context)
+                            style: AppTextStyles.bodySmallSemi(context)
                                 .copyWith(color: colors.textSecondary)),
                     ])),
               ])
@@ -212,7 +214,7 @@ class OrderSummaryItemCard extends StatelessWidget {
                                 .join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption(context)
+                            style: AppTextStyles.bodySmallSemi(context)
                                 .copyWith(color: colors.textSecondary)),
                       ],
                       if (line.notes != null &&
@@ -221,9 +223,10 @@ class OrderSummaryItemCard extends StatelessWidget {
                         Text(line.notes!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption(context).copyWith(
-                                color: colors.textMuted,
-                                fontStyle: FontStyle.italic)),
+                            style: AppTextStyles.bodySmallSemi(context)
+                                .copyWith(
+                                    color: colors.textMuted,
+                                    fontStyle: FontStyle.italic)),
                       ],
                     ])),
               ]));

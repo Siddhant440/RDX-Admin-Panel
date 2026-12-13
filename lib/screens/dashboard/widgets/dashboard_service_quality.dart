@@ -10,9 +10,9 @@ import 'package:rdx_admin/screens/dashboard/widgets/dashboard_card_style.dart';
 ///
 /// Typography (STYLE_GUIDE):
 /// - Card title → DashboardCardStyle.title (bodyLargeSemi)
-/// - Metric label → caption
+/// - Metric label → bodySmallSemi
 /// - Metric value → h2 + primary
-/// - Hint → caption + textMuted
+/// - Hint → bodySmallSemi + textMuted
 class DashboardServiceQuality extends StatelessWidget {
   final DashboardStatsModel stats;
   final ValueChanged<String>? onNavigate;
@@ -197,7 +197,7 @@ class DashboardServiceQuality extends StatelessWidget {
         children: [
           Text(
             label,
-            style: AppTextStyles.caption(context).copyWith(
+            style: AppTextStyles.bodySmallSemi(context).copyWith(
               color: colors.textSecondary,
             ),
           ),
@@ -211,7 +211,7 @@ class DashboardServiceQuality extends StatelessWidget {
           SizedBox(height: context.h(2)),
           Text(
             hint,
-            style: AppTextStyles.caption(context).copyWith(
+            style: AppTextStyles.bodySmallSemi(context).copyWith(
               color: colors.textMuted,
             ),
           ),

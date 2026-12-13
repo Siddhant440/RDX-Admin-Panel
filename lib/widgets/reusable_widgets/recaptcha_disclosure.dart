@@ -13,8 +13,8 @@ class RecaptchaDisclosure extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textStyle =
-        AppTextStyles.caption(context).copyWith(color: AppColors.textMuted);
+    final textStyle = AppTextStyles.bodySmallSemi(context)
+        .copyWith(color: AppColors.textMuted);
     final linkStyle = textStyle.copyWith(decoration: TextDecoration.underline);
 
     return Wrap(

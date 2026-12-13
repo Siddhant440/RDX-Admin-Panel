@@ -316,7 +316,8 @@ class _IncomingNotificationToastState
                             'NEW ${notificationCategoryLabel(notification.category).toUpperCase()}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.caption(context).copyWith(
+                            style:
+                                AppTextStyles.bodySmallSemi(context).copyWith(
                               color: AppColors.primary,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.55,
@@ -325,7 +326,7 @@ class _IncomingNotificationToastState
                           SizedBox(height: context.h(2)),
                           Text(
                             _relativeTime(notification.createdAt),
-                            style: AppTextStyles.caption(context)
+                            style: AppTextStyles.bodySmallSemi(context)
                                 .copyWith(color: colors.textMuted),
                           ),
                         ],
@@ -364,7 +365,8 @@ class _IncomingNotificationToastState
                             SizedBox(width: context.w(4)),
                             Text(
                               _formattedDecisionTime,
-                              style: AppTextStyles.caption(context).copyWith(
+                              style:
+                                  AppTextStyles.bodySmallSemi(context).copyWith(
                                 color: AppColors.warning,
                                 fontWeight: FontWeight.w700,
                                 fontFeatures: const [
@@ -452,7 +454,7 @@ class _IncomingNotificationToastState
                       SizedBox(width: context.w(5)),
                       Text(
                         'View details',
-                        style: AppTextStyles.caption(context).copyWith(
+                        style: AppTextStyles.bodySmallSemi(context).copyWith(
                           color: AppColors.primary,
                           fontWeight: FontWeight.w700,
                         ),
@@ -466,7 +468,7 @@ class _IncomingNotificationToastState
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
-                            style: AppTextStyles.caption(context)
+                            style: AppTextStyles.bodySmallSemi(context)
                                 .copyWith(color: colors.textMuted),
                           ),
                         ),
@@ -487,7 +489,7 @@ class _IncomingNotificationToastState
     required Color textMuted,
     required Color textPrimary,
   }) {
-    final labelStyle = AppTextStyles.caption(context).copyWith(
+    final labelStyle = AppTextStyles.bodySmallSemi(context).copyWith(
       color: textMuted,
       fontWeight: FontWeight.w600,
     );
@@ -498,7 +500,7 @@ class _IncomingNotificationToastState
     if (order == null) {
       return Text(
         'Loading order details...',
-        style: AppTextStyles.caption(context).copyWith(
+        style: AppTextStyles.bodySmallSemi(context).copyWith(
           color: textMuted,
         ),
       );

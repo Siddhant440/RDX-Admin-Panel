@@ -222,7 +222,7 @@ class NotificationCardTile extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: AppTextStyles.caption(context).copyWith(color: color),
+        style: AppTextStyles.bodySmallSemi(context).copyWith(color: color),
       ),
     );
   }

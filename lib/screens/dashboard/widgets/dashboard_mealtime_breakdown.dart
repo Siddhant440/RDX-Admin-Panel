@@ -129,7 +129,8 @@ class DashboardMealtimeBreakdown extends StatelessWidget {
               child: Text(
                 '${item.percent.toStringAsFixed(0)}%',
                 textAlign: TextAlign.right,
-                style: AppTextStyles.caption(context).copyWith(color: AppColors.success),
+                style: AppTextStyles.bodySmallSemi(context)
+                    .copyWith(color: AppColors.success),
               ),
             ),
           ],
@@ -137,7 +138,7 @@ class DashboardMealtimeBreakdown extends StatelessWidget {
         SizedBox(height: context.h(2)),
         Text(
           item.time,
-          style: AppTextStyles.caption(context)
+          style: AppTextStyles.bodySmallSemi(context)
               .copyWith(color: colors.textMuted),
         ),
         SizedBox(height: context.h(7)),

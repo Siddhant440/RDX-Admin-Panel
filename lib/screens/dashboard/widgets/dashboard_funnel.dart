@@ -138,7 +138,8 @@ class DashboardFunnel extends StatelessWidget {
         SizedBox(width: context.w(4)),
         Text(
           '${ratePercent.toStringAsFixed(0)}% of prior-stage count',
-          style: AppTextStyles.caption(context).copyWith(color: colors.textMuted),
+          style: AppTextStyles.bodySmallSemi(context)
+              .copyWith(color: colors.textMuted),
         ),
       ],
     );
@@ -173,7 +174,8 @@ class DashboardFunnel extends StatelessWidget {
               child: Text(
                 '${stage.percent.toStringAsFixed(0)}%',
                 textAlign: TextAlign.right,
-                style: AppTextStyles.caption(context).copyWith(color: AppColors.success),
+                style: AppTextStyles.bodySmallSemi(context)
+                    .copyWith(color: AppColors.success),
               ),
             ),
           ],

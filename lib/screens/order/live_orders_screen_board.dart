@@ -343,7 +343,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                         order.id,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption(context)
+                        style: AppTextStyles.bodySmallSemi(context)
                             .copyWith(color: colors.textPrimary),
                       ),
                     ),
@@ -355,7 +355,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                     const SizedBox(width: 5),
                     Text(
                       _formatOrderTime(order.createdAt),
-                      style: AppTextStyles.caption(context)
+                      style: AppTextStyles.bodySmallSemi(context)
                           .copyWith(color: colors.textMuted),
                     ),
                   ],
@@ -369,7 +369,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                           .join(', '),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption(context)
+                  style: AppTextStyles.bodySmallSemi(context)
                       .copyWith(color: colors.textSecondary),
                 ),
                 const SizedBox(height: 6),
@@ -377,7 +377,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                   'Customer: ${order.customerName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption(context)
+                  style: AppTextStyles.bodySmallSemi(context)
                       .copyWith(color: colors.textMuted),
                 ),
                 const SizedBox(height: 12),
@@ -402,7 +402,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                       child: Text(
                         '${order.items.length} '
                         '${order.items.length == 1 ? 'Item' : 'Items'}',
-                        style: AppTextStyles.caption(context)
+                        style: AppTextStyles.bodySmallSemi(context)
                             .copyWith(color: colors.textSecondary),
                       ),
                     ),
@@ -423,7 +423,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                             alignment: Alignment.center,
                             child: Text(
                               actionText,
-                              style: AppTextStyles.caption(context)
+                              style: AppTextStyles.bodySmallSemi(context)
                                   .copyWith(color: AppColors.white),
                             ),
                           ),

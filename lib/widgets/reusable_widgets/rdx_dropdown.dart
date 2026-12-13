@@ -263,7 +263,7 @@
 //               padding: EdgeInsets.all(context.h(14)),
 //               child: Text(
 //                 'No options',
-//                 style: AppTextStyles.caption(context),
+//                 style: AppTextStyles.bodySmallSemi(context),
 //               ),
 //             )
 //           : ListView.separated(
