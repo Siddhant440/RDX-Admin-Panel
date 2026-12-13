@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/screens/menu/menu_manage_category_screen.dart';
 import 'package:rdx_admin/screens/menu/widgets/menu_item_card.dart';
+import 'package:rdx_admin/screens/menu/menu_price_input_formatter.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_delete_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
@@ -49,18 +50,13 @@ const String _kCreateSubcategoryValue = '__create_subcategory__';
 /// Selecting it opens [CreateRegionalityDialog].
 const String _kCreateRegionalityValue = '__create_regionality__';
 
-/// Local-only ID used to represent a regionality the user just typed but
-/// that hasn't been written to Firestore yet. It's swapped for a real
-/// slug ID (via [RegionalityService.createRegionality]) at save time.
-const String _kPendingRegionalityId = '__pending_regionality__';
-
 /// Sentinel value placed as the first entry in the preparation dropdown.
 /// Selecting it opens [CreatePreparationDialog].
 const String _kCreatePreparationValue = '__create_preparation__';
 
-/// Local-only ID for a preparation style typed but not yet persisted —
-/// same deferred-creation contract as [_kPendingRegionalityId].
+/// Local-only ID for a preparation style typed but not yet persisted.
 const String _kPendingPreparationId = '__pending_preparation__';
+const String _kClearDropdownValue = '__clear_dropdown__';
 
 class _MenuPhoto {
   const _MenuPhoto({
@@ -326,19 +322,12 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   bool _regionalitiesLoading = true;
   String? _regionality;
 
-  /// Name typed into the regionality dialog, held locally and only
-  /// written to Firestore (via [RegionalityService.createRegionality])
-  /// when the menu item itself is saved.
-  String? _pendingRegionalityName;
-
   final _preparationService = PreparationService();
   List<PreparationModel> _preparations = [];
   bool _preparationsLoading = true;
 
-  /// Name typed into the preparation dialog, held locally and only
-  /// written to Firestore (via [PreparationService.createPreparation])
-  /// when the menu item itself is saved. Same contract as
-  /// [_pendingRegionalityName].
+  /// Name typed into the preparation dialog, held locally and only written
+  /// to Firestore when the menu item itself is saved.
   String? _pendingPreparationName;
 
   final _tagService = TagService();
@@ -550,7 +539,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
           _regionalities = _sortedByName(regionalities, (r) => r.name);
           _regionalitiesLoading = false;
           if (_regionality != null &&
-              _regionality != _kPendingRegionalityId &&
               !_regionalities.any((item) => item.id == _regionality)) {
             _regionality = null;
           }
@@ -671,23 +659,22 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   }
 
   Future<void> _openCreateRegionalityDialog() async {
-    final enteredName = await CategoryEntryDialog.show<String>(
+    final created = await CategoryEntryDialog.show<RegionalityModel>(
       context,
       title: 'Add Regionality',
-      nameLabel: 'Regionality',
+      nameLabel: 'Regionality *',
       nameHint: 'e.g. Punjabi',
-      description: 'e.g. Punjabi, Indo-Chinese, South Indian. Saved along '
-          'with this item once you submit the form.',
-      initialName: _pendingRegionalityName,
-      // Local-only: no service call here, the menu item form persists it
-      // once the item itself is saved.
-      onSave: (name, _) async => name,
+      description: 'Add a regionality to the reusable options for menu items.',
+      onSave: (name, _) => _regionalityService.createRegionality(name: name),
     );
-    if (enteredName == null || enteredName.trim().isEmpty || !mounted) return;
+    if (created == null || !mounted) return;
 
     setState(() {
-      _pendingRegionalityName = enteredName.trim();
-      _regionality = _kPendingRegionalityId;
+      if (!_regionalities.any((item) => item.id == created.id)) {
+        _regionalities =
+            _sortedByName([..._regionalities, created], (item) => item.name);
+      }
+      _regionality = created.id;
     });
   }
 
@@ -1407,7 +1394,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     _primaryCategory = item.primaryCategoryId;
     _subcategory = item.subCategoryId.isEmpty ? null : item.subCategoryId;
     _regionality = item.regionalityId.isEmpty ? null : item.regionalityId;
-    _pendingRegionalityName = null;
     _dietaryType = item.dietaryType;
     _preparation = item.preparationId.isEmpty ? null : item.preparationId;
     _pendingPreparationName = null;
@@ -1469,7 +1455,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
         'category': _primaryCategory,
         'subcategory': _subcategory,
         'regionality': _regionality,
-        'pendingRegionality': _pendingRegionalityName,
         'dietaryType': _dietaryType?.name,
         'preparation': _preparation,
         'pendingPreparation': _pendingPreparationName,
@@ -1576,34 +1561,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       _loading = true;
     });
 
-    // A regionality typed via the dialog is only held locally until now —
-    // persist it (and swap the pending marker for the real ID) right
-    // before the menu item itself is written.
-    var regionalityId = _regionality ?? '';
-    var regionalityName = _regionalityLabel(_regionality);
-
-    if (_regionality == _kPendingRegionalityId &&
-        _pendingRegionalityName != null &&
-        _pendingRegionalityName!.trim().isNotEmpty) {
-      try {
-        final created = await _regionalityService.createRegionality(
-          name: _pendingRegionalityName!,
-        );
-        regionalityId = created.id;
-        regionalityName = created.name;
-        if (mounted) {
-          setState(() {
-            _regionalities =
-                _sortedByName([..._regionalities, created], (r) => r.name);
-            _regionality = created.id;
-            _pendingRegionalityName = null;
-          });
-        }
-      } catch (_) {
-        if (mounted) setState(() => _loading = false);
-        return;
-      }
-    }
+    final regionalityId = _regionality ?? '';
+    final regionalityName = _regionalityLabel(_regionality);
 
     // Same deferred-creation handling for a preparation typed via its
     // dialog.
@@ -1951,6 +1910,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                 hint: 'Enter price',
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [MenuPriceInputFormatter()],
                 textCapitalization: TextCapitalization.none,
                 prefixText: '₹',
                 onChanged: (_) => setState(() {}),
@@ -2025,6 +1985,7 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
+                            inputFormatters: [MenuPriceInputFormatter()],
                             textCapitalization: TextCapitalization.none,
                             prefixText: '₹',
                             onChanged: (_) => setState(() {}),
@@ -2252,6 +2213,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   },
                   _categoryLabel,
                   searchable: true,
+                  clearable: true,
+                  clearValue: _kClearDropdownValue,
                   hint: _primaryCategory == null
                       ? 'Select a category first'
                       : 'Select subcategory',
@@ -2277,22 +2240,18 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   [
                     _kCreateRegionalityValue,
                     ..._regionalities.map((item) => item.id),
-                    if (_pendingRegionalityName != null) _kPendingRegionalityId,
                   ],
                   (value) {
                     if (value == _kCreateRegionalityValue) {
                       _openCreateRegionalityDialog();
                       return;
                     }
-                    setState(() {
-                      _regionality = value;
-                      if (value != _kPendingRegionalityId) {
-                        _pendingRegionalityName = null;
-                      }
-                    });
+                    setState(() => _regionality = value);
                   },
                   _regionalityLabel,
                   searchable: true,
+                  clearable: true,
+                  clearValue: _kClearDropdownValue,
                   hint: _regionalitiesLoading
                       ? 'Loading regionalities...'
                       : 'Select regionality',
@@ -2307,11 +2266,12 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   _dietaryType,
                   _sortedByName(
                     DietaryType.values,
-                    (v) => _titleCase(v.name),
+                    _dietaryTypeLabel,
                   ),
                   (value) => setState(() => _dietaryType = value),
-                  (value) => _titleCase(value.name),
+                  _dietaryTypeLabel,
                   required: true,
+                  clearable: true,
                 );
                 final prep = _dropdown(
                   'Preparation Style',
@@ -2335,6 +2295,8 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   },
                   _preparationLabel,
                   searchable: true,
+                  clearable: true,
+                  clearValue: _kClearDropdownValue,
                   hint: _preparationsLoading
                       ? 'Loading preparation styles...'
                       : 'Select preparation style',
@@ -2574,16 +2536,34 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     String? hint,
     bool required = false,
     bool searchable = false,
-  }) =>
-      RdxDropdown<T>(
-        label: required ? '$label *' : label,
-        value: values.contains(value) ? value : null,
-        items: values,
-        labelBuilder: labelFor,
-        hint: hint ?? 'Select $label',
-        onChanged: onChanged,
-        searchable: searchable,
-      );
+    bool clearable = false,
+    T? clearValue,
+    String clearLabel = 'None',
+  }) {
+    final options = <T>[
+      if (clearValue != null) clearValue,
+      ...values,
+    ];
+    return RdxDropdown<T>(
+      label: required ? '$label *' : label,
+      value: options.contains(value) ? value : null,
+      items: options,
+      labelBuilder: (item) => item == clearValue ? clearLabel : labelFor(item),
+      hint: hint ?? 'Select $label',
+      onChanged: (selected) =>
+          onChanged(selected == clearValue ? null : selected),
+      searchable: searchable,
+      clearOptionLabel: clearable && clearValue == null ? clearLabel : null,
+    );
+  }
+
+  String _dietaryTypeLabel(DietaryType type) {
+    return switch (type) {
+      DietaryType.veg => 'Veg',
+      DietaryType.nonVeg => 'Non-Veg',
+      DietaryType.egg => 'Contains Egg',
+    };
+  }
 
   /// Title + toggle sit on the same row, hugging each other with only a
   /// small fixed gap (not spread across the row), then the subtitle
@@ -2664,14 +2644,10 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     return id;
   }
 
-  /// Label for the regionality dropdown. Handles the "create" sentinel,
-  /// the not-yet-persisted pending entry, and normal saved regionalities.
+  /// Label for the regionality dropdown's add action and saved options.
   String _regionalityLabel(String? id) {
     if (id == null) return '';
     if (id == _kCreateRegionalityValue) return '+ Add regionality';
-    if (id == _kPendingRegionalityId) {
-      return _pendingRegionalityName ?? '';
-    }
 
     final match = _regionalities.where((item) => item.id == id).toList();
     return match.isEmpty ? id : match.first.name;

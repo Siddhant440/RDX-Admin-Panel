@@ -25,6 +25,10 @@ class RdxMultiDropdown<T> extends StatefulWidget {
   /// Placeholder shown in the search field (only used when searchable is true).
   final String searchHint;
 
+  /// Values in [items] that should clear the selection or select all.
+  final T? allOptionValue;
+  final T? clearOptionValue;
+
   /// Max number of selected labels shown in the trigger before collapsing to "N selected".
   final int maxDisplayLabels;
 
@@ -43,6 +47,8 @@ class RdxMultiDropdown<T> extends StatefulWidget {
     this.margin,
     this.searchable = false,
     this.searchHint = 'Search...',
+    this.allOptionValue,
+    this.clearOptionValue,
     this.maxDisplayLabels = 2,
   });
 
@@ -157,8 +163,29 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
                     searchHint: widget.searchHint,
                     searchController: _searchController,
                     searchFocus: _searchFocus,
+                    hasSpecialOptions: widget.allOptionValue != null ||
+                        widget.clearOptionValue != null,
                     onToggle: (item) {
+                      if (widget.clearOptionValue != null &&
+                          item == widget.clearOptionValue) {
+                        setState(() => _selected = []);
+                        widget.onChanged?.call([]);
+                        _removeOverlay();
+                        return;
+                      }
+                      if (widget.allOptionValue != null &&
+                          item == widget.allOptionValue) {
+                        setState(() => _selected = [item]);
+                        widget.onChanged?.call([item]);
+                        _removeOverlay();
+                        return;
+                      }
                       setState(() {
+                        _selected = _selected
+                            .where((selected) =>
+                                selected != widget.allOptionValue &&
+                                selected != widget.clearOptionValue)
+                            .toList();
                         if (_selected.any((e) => e == item)) {
                           _selected =
                               _selected.where((e) => e != item).toList();
@@ -257,7 +284,7 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
                         : valueTextStyle.copyWith(color: colors.textMuted),
                   ),
                 ),
-                if (hasValue) ...[
+                if (hasValue && widget.enabled && widget.onChanged != null) ...[
                   SizedBox(width: context.w(4)),
                   GestureDetector(
                     onTap: () {
@@ -326,6 +353,7 @@ class _MultiDropdownMenuPanel<T> extends StatefulWidget {
   final String searchHint;
   final TextEditingController searchController;
   final FocusNode searchFocus;
+  final bool hasSpecialOptions;
 
   const _MultiDropdownMenuPanel({
     required this.items,
@@ -340,6 +368,7 @@ class _MultiDropdownMenuPanel<T> extends StatefulWidget {
     required this.searchHint,
     required this.searchController,
     required this.searchFocus,
+    required this.hasSpecialOptions,
   });
 
   @override
@@ -436,8 +465,7 @@ class _MultiDropdownMenuPanelState<T>
             ),
           ],
 
-          // Select all / Clear all row
-          if (widget.items.isNotEmpty)
+          if (widget.items.isNotEmpty && !widget.hasSpecialOptions)
             Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: context.w(10),

@@ -35,18 +35,22 @@ class PosPromotionRules {
               item.primaryCategoryId == scope ||
               item.category.toLowerCase() == scope.toLowerCase());
       final subCategoryScope = coupon.applicableSubCategoryId?.trim();
-      final matchesSubCategory = (subCategoryScope == null ||
-              subCategoryScope.isEmpty ||
-              item.subCategoryId == subCategoryScope ||
-              item.subCategory.toLowerCase() ==
-                  subCategoryScope.toLowerCase()) &&
-          (subCategories.isEmpty ||
-              subCategories.any((scope) =>
-                  item.subCategoryId == scope ||
-                  item.subCategory.toLowerCase() == scope.toLowerCase()));
+      final allSubCategoryScopes = {
+        ...subCategories,
+        if (subCategoryScope != null && subCategoryScope.isNotEmpty)
+          subCategoryScope,
+      };
+      final matchesSubCategory = allSubCategoryScopes.isEmpty ||
+          allSubCategoryScopes.any((scope) =>
+              item.subCategoryId == scope ||
+              item.subCategory.toLowerCase() == scope.toLowerCase());
       final itemScope = coupon.applicableItemId?.trim();
+      final allItemScopes = {
+        ...coupon.applicableItemIds,
+        if (itemScope != null && itemScope.isNotEmpty) itemScope,
+      };
       final matchesItem =
-          itemScope == null || itemScope.isEmpty || item.id == itemScope;
+          allItemScopes.isEmpty || allItemScopes.contains(item.id);
       return matchesCategory && matchesSubCategory && matchesItem;
     }).fold<double>(0, (total, line) => total + line.subtotal);
   }
@@ -55,18 +59,29 @@ class PosPromotionRules {
     OfferModel offer,
     List<CartLineItem> cart,
   ) {
-    final itemScope = offer.applicableItemId?.trim();
     final subCategoryScope = offer.applicableSubCategoryId?.trim();
+    final subCategoryScopes = {
+      ...offer.applicableSubCategories,
+      if (subCategoryScope != null && subCategoryScope.isNotEmpty)
+        subCategoryScope,
+    };
+    final itemScope = offer.applicableItemId?.trim();
+    final itemScopes = {
+      ...offer.applicableItemIds,
+      if (itemScope != null && itemScope.isNotEmpty) itemScope,
+    };
     return cart.where((line) {
-      if (itemScope != null && itemScope.isNotEmpty) {
-        return line.menuItem.id == itemScope;
-      }
-      if (subCategoryScope != null && subCategoryScope.isNotEmpty) {
-        return line.menuItem.subCategoryId == subCategoryScope ||
-            line.menuItem.subCategory.toLowerCase() ==
-                subCategoryScope.toLowerCase();
-      }
-      return true;
+      final item = line.menuItem;
+      final matchesCategory = offer.applicableCategories.isEmpty ||
+          offer.applicableCategories.any((scope) =>
+              item.primaryCategoryId == scope ||
+              item.category.toLowerCase() == scope.toLowerCase());
+      final matchesSubCategory = subCategoryScopes.isEmpty ||
+          subCategoryScopes.any((scope) =>
+              item.subCategoryId == scope ||
+              item.subCategory.toLowerCase() == scope.toLowerCase());
+      final matchesItem = itemScopes.isEmpty || itemScopes.contains(item.id);
+      return matchesCategory && matchesSubCategory && matchesItem;
     }).fold<double>(0, (total, line) => total + line.subtotal);
   }
 
@@ -91,6 +106,7 @@ class PosPromotionRules {
     final hasItemScope = coupon.applicableCategories.isNotEmpty ||
         coupon.applicableSubCategories.isNotEmpty ||
         (coupon.applicableSubCategoryId?.trim().isNotEmpty ?? false) ||
+        coupon.applicableItemIds.isNotEmpty ||
         (coupon.applicableItemId?.trim().isNotEmpty ?? false);
     if (hasItemScope && eligibleSubtotal <= 0) {
       return 'Add matching items to use this coupon.';
@@ -121,7 +137,10 @@ class PosPromotionRules {
     }
 
     final eligibleSubtotal = offerEligibleSubtotal(offer, cart);
-    final hasItemScope = (offer.applicableItemId?.trim().isNotEmpty ?? false) ||
+    final hasItemScope = offer.applicableCategories.isNotEmpty ||
+        offer.applicableSubCategories.isNotEmpty ||
+        offer.applicableItemIds.isNotEmpty ||
+        (offer.applicableItemId?.trim().isNotEmpty ?? false) ||
         (offer.applicableSubCategoryId?.trim().isNotEmpty ?? false);
     if (hasItemScope && eligibleSubtotal <= 0) {
       return 'Add matching items to unlock this offer.';

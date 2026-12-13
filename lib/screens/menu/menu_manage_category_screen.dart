@@ -465,6 +465,44 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     });
   }
 
+  Future<void> _editSubcategory(
+    CategoryModel category,
+    SubcategoryModel subcategory,
+  ) async {
+    final updated = await CategoryEntryDialog.show<CategoryModel>(
+      context,
+      title: 'Edit Subcategory',
+      editTitle: 'Edit Subcategory',
+      nameLabel: 'Subcategory Name *',
+      nameHint: 'Enter subcategory name',
+      initialName: subcategory.name,
+      onSave: (name, _) async {
+        final updatedCategory = CategoryModel(
+          id: category.id,
+          name: category.name,
+          menuType: category.menuType,
+          subcategories: [
+            for (final existing in category.subcategories)
+              if (existing.id == subcategory.id)
+                SubcategoryModel(id: existing.id, name: name)
+              else
+                existing,
+          ],
+        );
+        await _categoryService.updateCategory(updatedCategory);
+        return updatedCategory;
+      },
+    );
+    if (updated == null || !mounted) return;
+
+    setState(() {
+      _categories = [
+        for (final existing in _categories)
+          if (existing.id == updated.id) updated else existing,
+      ];
+    });
+  }
+
   Future<void> _deleteCategory(CategoryModel category) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -942,18 +980,38 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     return list;
   }
 
-  /// Formats subcategory names for the table in alphabetical order, up to 8
-  /// per line.
-  String _formatSubcategories(List<SubcategoryModel> subs) {
-    if (subs.isEmpty) return '—';
-    final names =
-        _sortedByName(subs, (s) => s.name).map((s) => s.name).toList();
-    final lines = <String>[];
-    for (var i = 0; i < names.length; i += 8) {
-      final end = i + 8 > names.length ? names.length : i + 8;
-      lines.add(names.sublist(i, end).join(', '));
+  Widget _subcategoryCell(
+    BuildContext context,
+    AppColorScheme colors,
+    CategoryModel category,
+  ) {
+    if (category.subcategories.isEmpty) {
+      return Text('—', style: AppTextStyles.body(context));
     }
-    return lines.join('\n');
+
+    return Wrap(
+      spacing: context.w(4),
+      runSpacing: context.h(2),
+      children: [
+        for (final subcategory
+            in _sortedByName(category.subcategories, (item) => item.name))
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                subcategory.name,
+                style: AppTextStyles.body(context)
+                    .copyWith(color: colors.textSecondary),
+              ),
+              RdxTableActionButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Edit ${subcategory.name}',
+                onPressed: () => _editSubcategory(category, subcategory),
+              ),
+            ],
+          ),
+      ],
+    );
   }
 
   Widget _categoryTable(
@@ -979,13 +1037,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
         for (final category in categories)
           [
             Text(category.name, style: AppTextStyles.body(context)),
-            Text(
-              category.subcategories.isEmpty
-                  ? '—'
-                  : _formatSubcategories(category.subcategories),
-              style: AppTextStyles.body(context)
-                  .copyWith(color: colors.textSecondary),
-            ),
+            _subcategoryCell(context, colors, category),
             _actionsCell(
               onEdit: () => _editCategory(category),
               onDelete: () => _deleteCategory(category),

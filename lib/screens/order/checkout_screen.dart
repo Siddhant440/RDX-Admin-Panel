@@ -874,6 +874,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         if (coupon.applicableSubCategoryId?.trim().isNotEmpty ?? false)
           coupon.applicableSubCategoryId!.trim(),
       ],
+      itemIds: coupon.applicableItemIds,
       itemId: coupon.applicableItemId,
     );
     return [
@@ -887,10 +888,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
   String _offerCriteria(OfferModel offer) {
     final scope = _promotionScope(
+      categories: offer.applicableCategories,
       subcategories: [
+        ...offer.applicableSubCategories,
         if (offer.applicableSubCategoryId?.trim().isNotEmpty ?? false)
           offer.applicableSubCategoryId!.trim(),
       ],
+      itemIds: offer.applicableItemIds,
       itemId: offer.applicableItemId,
     );
     return [
@@ -907,6 +911,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   String? _promotionScope({
     List<String> categories = const [],
     List<String> subcategories = const [],
+    List<String> itemIds = const [],
     String? itemId,
   }) {
     final menuItems = ref.read(menuProvider).items;
@@ -936,8 +941,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       if (!scopes.contains(label)) scopes.add(label);
     }
 
-    final normalizedItemId = itemId?.trim() ?? '';
-    if (normalizedItemId.isNotEmpty) {
+    final normalizedItemIds = {
+      ...itemIds.map((id) => id.trim()).where((id) => id.isNotEmpty),
+      if (itemId?.trim().isNotEmpty ?? false) itemId!.trim(),
+    };
+    for (final normalizedItemId in normalizedItemIds) {
       var label = 'selected menu item';
       for (final item in menuItems) {
         if (item.id == normalizedItemId) {

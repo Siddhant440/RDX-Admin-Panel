@@ -25,6 +25,12 @@ class OfferModel {
   final bool autoApply;
   final bool showOnHome;
   final int homePriority;
+  final List<String> applicableCategories;
+  final List<String> applicableSubCategories;
+  final List<String> applicableItemIds;
+  final bool allCategoriesSelected;
+  final bool allSubCategoriesSelected;
+  final bool allItemsSelected;
   final String? applicableSubCategoryId;
   final String? applicableItemId;
   final bool isFreebie;
@@ -55,6 +61,12 @@ class OfferModel {
     this.autoApply = false,
     this.showOnHome = false,
     this.homePriority = 0,
+    this.applicableCategories = const [],
+    this.applicableSubCategories = const [],
+    this.applicableItemIds = const [],
+    this.allCategoriesSelected = false,
+    this.allSubCategoriesSelected = false,
+    this.allItemsSelected = false,
     this.applicableSubCategoryId,
     this.applicableItemId,
     this.isFreebie = false,
@@ -137,6 +149,21 @@ class OfferModel {
       autoApply: json['auto_apply'] == true,
       showOnHome: json['show_on_home'] == true,
       homePriority: (json['home_priority'] as num?)?.toInt() ?? 0,
+      applicableCategories: _stringList(
+        json['applicable_categories'] ?? json['applicableCategories'],
+      ),
+      applicableSubCategories: _stringList(
+        json['applicable_sub_categories'] ?? json['applicableSubCategories'],
+      ),
+      applicableItemIds: _stringList(
+        json['applicable_item_ids'] ?? json['applicableItemIds'],
+      ),
+      allCategoriesSelected: json['all_categories_selected'] == true ||
+          json['allCategoriesSelected'] == true,
+      allSubCategoriesSelected: json['all_sub_categories_selected'] == true ||
+          json['allSubCategoriesSelected'] == true,
+      allItemsSelected: json['all_items_selected'] == true ||
+          json['allItemsSelected'] == true,
       applicableSubCategoryId: json['applicable_sub_category_id']?.toString(),
       applicableItemId: json['applicable_item_id']?.toString(),
       isFreebie: json['offer_type'] == 'freebie' || json['is_freebie'] == true,
@@ -187,6 +214,12 @@ class OfferModel {
         'auto_apply': autoApply,
         'show_on_home': showOnHome,
         'home_priority': homePriority,
+        'applicable_categories': applicableCategories,
+        'applicable_sub_categories': applicableSubCategories,
+        'applicable_item_ids': applicableItemIds,
+        'all_categories_selected': allCategoriesSelected,
+        'all_sub_categories_selected': allSubCategoriesSelected,
+        'all_items_selected': allItemsSelected,
         'applicable_sub_category_id': applicableSubCategoryId,
         'applicable_item_id': applicableItemId,
         'offer_type': isFreebie ? 'freebie' : 'discount',
@@ -272,6 +305,15 @@ class OfferModel {
     if (minOrderValue == null || minOrderValue! <= 0) return 0;
     final remaining = minOrderValue! - cartSubtotal;
     return remaining > 0 ? remaining : 0;
+  }
+
+  static List<String> _stringList(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<String>()
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList(growable: false);
   }
 
   static DateTime? _parseTimestamp(dynamic value) {

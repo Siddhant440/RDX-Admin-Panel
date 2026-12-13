@@ -102,6 +102,10 @@ class CouponModel {
   final String? imageUrl;
   final String? applicableSubCategoryId;
   final String? applicableItemId;
+  final List<String> applicableItemIds;
+  final bool allCategoriesSelected;
+  final bool allSubCategoriesSelected;
+  final bool allItemsSelected;
 
   CouponModel({
     required this.id,
@@ -123,6 +127,10 @@ class CouponModel {
     this.imageUrl,
     this.applicableSubCategoryId,
     this.applicableItemId,
+    this.applicableItemIds = const [],
+    this.allCategoriesSelected = false,
+    this.allSubCategoriesSelected = false,
+    this.allItemsSelected = false,
   });
 
   factory CouponModel.fromFirestore(DocumentSnapshot doc) {
@@ -196,6 +204,15 @@ class CouponModel {
       applicableItemId: _nullableString(
         json['applicable_item_id'] ?? json['applicableItemId'],
       ),
+      applicableItemIds: _strings(
+        json['applicable_item_ids'] ?? json['applicableItemIds'],
+      ),
+      allCategoriesSelected: json['all_categories_selected'] == true ||
+          json['allCategoriesSelected'] == true,
+      allSubCategoriesSelected: json['all_sub_categories_selected'] == true ||
+          json['allSubCategoriesSelected'] == true,
+      allItemsSelected: json['all_items_selected'] == true ||
+          json['allItemsSelected'] == true,
     );
   }
 
@@ -218,6 +235,10 @@ class CouponModel {
         'image_url': imageUrl,
         'applicable_sub_category_id': applicableSubCategoryId,
         'applicable_item_id': applicableItemId,
+        'applicable_item_ids': applicableItemIds,
+        'all_categories_selected': allCategoriesSelected,
+        'all_sub_categories_selected': allSubCategoriesSelected,
+        'all_items_selected': allItemsSelected,
         'updated_at': FieldValue.serverTimestamp(),
       };
 

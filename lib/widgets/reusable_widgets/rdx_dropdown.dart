@@ -349,6 +349,9 @@ class RdxDropdown<T> extends StatefulWidget {
   /// Placeholder shown in the search field (only used when searchable is true).
   final String searchHint;
 
+  /// Adds a clear-only option above the selectable items in the menu.
+  final String? clearOptionLabel;
+
   const RdxDropdown({
     super.key,
     required this.items,
@@ -365,6 +368,7 @@ class RdxDropdown<T> extends StatefulWidget {
     this.margin,
     this.searchable = false, // default: normal dropdown
     this.searchHint = 'Search...',
+    this.clearOptionLabel,
   });
 
   @override
@@ -457,8 +461,13 @@ class _RdxDropdownState<T> extends State<RdxDropdown<T>> {
                     colors: colors,
                     searchable: widget.searchable,
                     searchHint: widget.searchHint,
+                    clearOptionLabel: widget.clearOptionLabel,
                     searchController: _searchController,
                     searchFocus: _searchFocus,
+                    onClear: () {
+                      _removeOverlay();
+                      widget.onChanged?.call(null);
+                    },
                     onSelect: (item) {
                       _removeOverlay();
                       widget.onChanged?.call(item);
@@ -594,8 +603,10 @@ class _DropdownMenuPanel<T> extends StatefulWidget {
   final ValueChanged<T> onSelect;
   final bool searchable;
   final String searchHint;
+  final String? clearOptionLabel;
   final TextEditingController searchController;
   final FocusNode searchFocus;
+  final VoidCallback onClear;
 
   const _DropdownMenuPanel({
     required this.items,
@@ -606,8 +617,10 @@ class _DropdownMenuPanel<T> extends StatefulWidget {
     required this.onSelect,
     required this.searchable,
     required this.searchHint,
+    required this.clearOptionLabel,
     required this.searchController,
     required this.searchFocus,
+    required this.onClear,
   });
 
   @override
@@ -693,6 +706,36 @@ class _DropdownMenuPanelState<T> extends State<_DropdownMenuPanel<T>> {
               height: 1,
               thickness: 1,
               color: widget.colors.divider.withValues(alpha: 0.6),
+            ),
+          ],
+          if (widget.clearOptionLabel != null) ...[
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: widget.onClear,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.w(14),
+                    vertical: context.h(11),
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      widget.clearOptionLabel!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: optionTextStyle,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: widget.colors.divider.withValues(alpha: 0.6),
+              indent: context.w(12),
+              endIndent: context.w(12),
             ),
           ],
           Flexible(

@@ -106,8 +106,12 @@ class CouponProvider extends ChangeNotifier {
         a.imageUrl == b.imageUrl &&
         a.applicableSubCategoryId == b.applicableSubCategoryId &&
         a.applicableItemId == b.applicableItemId &&
+        a.allCategoriesSelected == b.allCategoriesSelected &&
+        a.allSubCategoriesSelected == b.allSubCategoriesSelected &&
+        a.allItemsSelected == b.allItemsSelected &&
         _sameStrings(a.applicableCategories, b.applicableCategories) &&
-        _sameStrings(a.applicableSubCategories, b.applicableSubCategories);
+        _sameStrings(a.applicableSubCategories, b.applicableSubCategories) &&
+        _sameStrings(a.applicableItemIds, b.applicableItemIds);
   }
 
   bool _sameStrings(List<String> a, List<String> b) {

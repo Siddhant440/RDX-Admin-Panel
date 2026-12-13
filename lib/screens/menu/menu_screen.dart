@@ -689,6 +689,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           for (final item in items) {
             cards.add(
               SizedBox(
+                key: ValueKey(item.id),
                 width: cardWidth,
                 child: MenuItemCard(
                   item: item,

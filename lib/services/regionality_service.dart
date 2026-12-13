@@ -4,12 +4,9 @@ import 'admin_success_notification_service.dart';
 
 /// Handles reading and writing regionalities to Firestore.
 ///
-/// Unlike [CategoryService], creating a regionality here is a deliberate,
-/// explicit call — the "+ Add regionality" dialog on the menu item form
-/// does NOT call [createRegionality] itself. A newly typed regionality is
-/// only persisted (via this service) once the surrounding menu item form
-/// is actually submitted, since a regionality only has meaning attached
-/// to a dish.
+/// Creating a regionality is explicit. The "+ Add regionality" dialog on
+/// the menu item form saves the new option immediately so it can be reused
+/// by other items.
 ///
 /// [updateRegionality]/[deleteRegionality] are used by the manage-category
 /// screen, where edits/deletes are immediate — same contract as

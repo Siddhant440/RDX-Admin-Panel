@@ -610,7 +610,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
             title: 'Promotion Type',
             children: [
               RdxDropdown<String>(
-                label: 'What would you like to create?',
+                label: 'What would you like to create? *',
                 value: widget.promotionType,
                 items: const ['Coupons', 'Offers', 'Freebies'],
                 labelBuilder: (value) => value,

@@ -47,11 +47,44 @@ class MenuProvider extends ChangeNotifier {
           item.primaryCategoryId == _categoryId(selectedCategory);
 
       final matchesSearch = query.isEmpty ||
-          item.name.toLowerCase().contains(query) ||
-          item.description.toLowerCase().contains(query);
+          <String>[
+            item.name,
+            item.category,
+            _categoryNameFor(item),
+            item.subCategory,
+            _subcategoryNameFor(item),
+            item.dietaryType.name,
+            _dietaryLabel(item.dietaryType),
+          ].any((value) => value.toLowerCase().contains(query));
 
       return matchesCategory && matchesSearch;
     }).toList();
+  }
+
+  String _categoryNameFor(MenuItemModel item) {
+    for (final category in _categoryList) {
+      if (category.id == item.primaryCategoryId) return category.name;
+    }
+    return '';
+  }
+
+  String _subcategoryNameFor(MenuItemModel item) {
+    for (final category in _categoryList) {
+      if (category.id != item.primaryCategoryId) continue;
+      for (final subcategory in category.subcategories) {
+        if (subcategory.id == item.subCategoryId) return subcategory.name;
+      }
+      break;
+    }
+    return '';
+  }
+
+  String _dietaryLabel(DietaryType type) {
+    return switch (type) {
+      DietaryType.veg => 'Veg',
+      DietaryType.nonVeg => 'Non-Veg',
+      DietaryType.egg => 'Contains Egg',
+    };
   }
 
   /// Starts the menu and category listeners once. Calling this again after

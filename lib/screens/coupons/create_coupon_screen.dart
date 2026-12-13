@@ -22,18 +22,15 @@ import '../../services/menu_service.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/buttons/rdx_toggle_button.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
+import '../../widgets/reusable_widgets/rdx_multi_select_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_text_field.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
 import '../../widgets/reusable_widgets/promotion_image_selector.dart';
 
-/// Sentinel for an unrestricted category selection.
-const String _kNoneCategoryValue = '__none_category__';
-
-/// Sentinel for all subcategories in the selected category.
-const String _kNoneSubCategoryValue = '__none_subcategory__';
-
-/// Sentinel for all items in the selected subcategory.
-const String _kNoneItemValue = '__none_item__';
+const String _kNoneApplicabilityValue = '__none_applicability__';
+const String _kAllCategoryValue = '__all_categories__';
+const String _kAllSubCategoryValue = '__all_subcategories__';
+const String _kAllItemValue = '__all_items__';
 
 class CreateCouponScreen extends ConsumerStatefulWidget {
   final CouponModel? existing;
@@ -81,9 +78,12 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   List<MenuItemModel> _menuItems = [];
   bool _itemsLoading = true;
 
-  String _selectedCategoryId = _kNoneCategoryValue;
-  String _selectedSubCategoryId = _kNoneSubCategoryValue;
-  String _selectedItemId = _kNoneItemValue;
+  List<String> _selectedCategoryIds = [];
+  List<String> _selectedSubCategoryIds = [];
+  List<String> _selectedItemIds = [];
+  bool _allCategoriesSelected = false;
+  bool _allSubCategoriesSelected = false;
+  bool _allItemsSelected = false;
 
   /// Case-insensitive alphabetical sort for named entities.
   List<T> _sortedByName<T>(
@@ -97,67 +97,102 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     return list;
   }
 
-  /// The currently selected category, or null if none is selected.
-  CategoryModel? get _selectedCategory {
-    if (_selectedCategoryId == _kNoneCategoryValue) return null;
-    final match =
-        _categories.where((c) => c.id == _selectedCategoryId).toList();
-    return match.isEmpty ? null : match.first;
-  }
+  List<String> get _categoryOptions =>
+      _categories.map((category) => category.id).toList(growable: false);
 
-  /// Subcategories belonging to the currently selected category only,
-  /// sorted alphabetically by name.
-  List<SubcategoryModel> get _subcategoriesForSelectedCategory {
-    final subs = _selectedCategory?.subcategories ?? [];
-    return _sortedByName(subs, (s) => s.name);
-  }
-
-  /// Finds which category owns a given subcategory id. Used to restore
-  /// the category selection when editing an existing coupon.
-  CategoryModel? _categoryForSubcategoryId(String subCategoryId) {
-    for (final category in _categories) {
-      if (category.subcategories.any((s) => s.id == subCategoryId)) {
-        return category;
-      }
-    }
-    return null;
-  }
-
-  /// Menu items belonging to the currently selected subcategory, sorted
-  /// alphabetically by name. Empty until a subcategory is chosen.
-  List<MenuItemModel> get _itemsForSelectedSubCategory {
-    if (_selectedSubCategoryId == _kNoneSubCategoryValue) return [];
+  List<SubcategoryModel> get _subcategoriesForSelectedCategories {
+    final selectedCategories = _categories
+        .where((category) => _selectedCategoryIds.contains(category.id));
     return _sortedByName(
-      _menuItems.where((item) => item.subCategoryId == _selectedSubCategoryId),
+      selectedCategories.expand((category) => category.subcategories),
+      (subcategory) => subcategory.name,
+    );
+  }
+
+  List<String> get _subcategoryOptions => _subcategoriesForSelectedCategories
+      .map((subcategory) => subcategory.id)
+      .toList(growable: false);
+
+  List<MenuItemModel> get _itemsForSelectedSubcategories {
+    final selectedSubcategories = _selectedSubCategoryIds.toSet();
+    return _sortedByName(
+      _menuItems
+          .where((item) => selectedSubcategories.contains(item.subCategoryId)),
       (item) => item.name,
     );
   }
 
+  List<String> get _itemOptions => _itemsForSelectedSubcategories
+      .map((item) => item.id)
+      .toList(growable: false);
+
+  List<String> _orderedIds(
+    Iterable<String> selected,
+    Iterable<String> options,
+  ) {
+    final selectedSet = selected.toSet();
+    return options.where(selectedSet.contains).toList();
+  }
+
   String _categoryLabel(String id) {
-    if (id == _kNoneCategoryValue) return 'All';
-    final match = _categories.where((c) => c.id == id).toList();
+    final match = _categories.where((category) => category.id == id).toList();
     return match.isEmpty ? id : match.first.name;
+  }
+
+  String _categoryOptionLabel(String id) {
+    if (id == _kNoneApplicabilityValue) return 'None';
+    if (id == _kAllCategoryValue) return 'All';
+    return _categoryLabel(id);
   }
 
   Future<void> _loadCategories() async {
     setState(() => _categoriesLoading = true);
     try {
-      final categories = await _categoryService.fetchCategories();
+      final categories = _sortedByName(
+          await _categoryService.fetchCategories(), (c) => c.name);
       if (!mounted) return;
       final baselineWasUnchanged = _currentFormSnapshot() == _baselineSnapshot;
       setState(() {
-        _categories = _sortedByName(categories, (c) => c.name);
+        _categories = categories;
         _categoriesLoading = false;
-        // Older coupons may only have stored a subcategory id. Restore its
-        // owning category when one is available.
-        if (_selectedSubCategoryId != _kNoneSubCategoryValue) {
-          final owner = _categoryForSubcategoryId(_selectedSubCategoryId);
-          if (owner != null) {
-            _selectedCategoryId = owner.id;
+        if (!_allCategoriesSelected &&
+            _selectedCategoryIds.isEmpty &&
+            _selectedSubCategoryIds.isNotEmpty) {
+          _selectedCategoryIds = _categories
+              .where((category) => category.subcategories.any(
+                    (subcategory) =>
+                        _selectedSubCategoryIds.contains(subcategory.id),
+                  ))
+              .map((category) => category.id)
+              .toList();
+        }
+
+        if (_allCategoriesSelected) {
+          _selectedCategoryIds = _categoryOptions;
+        } else {
+          _selectedCategoryIds =
+              _orderedIds(_selectedCategoryIds, _categoryOptions);
+        }
+
+        if (_allCategoriesSelected) {
+          _allSubCategoriesSelected = true;
+          _selectedSubCategoryIds = _subcategoryOptions;
+          _allItemsSelected = true;
+          if (!_itemsLoading) _selectedItemIds = _itemOptions;
+        } else {
+          if (_allSubCategoriesSelected) {
+            _selectedSubCategoryIds = _subcategoryOptions;
+          } else {
+            _selectedSubCategoryIds =
+                _orderedIds(_selectedSubCategoryIds, _subcategoryOptions);
           }
-        } else if (_selectedCategoryId != _kNoneCategoryValue &&
-            !_categories.any((c) => c.id == _selectedCategoryId)) {
-          _selectedCategoryId = _kNoneCategoryValue;
+          if (!_itemsLoading) {
+            if (_allItemsSelected) {
+              _selectedItemIds = _itemOptions;
+            } else {
+              _selectedItemIds = _orderedIds(_selectedItemIds, _itemOptions);
+            }
+          }
         }
       });
       if (baselineWasUnchanged) {
@@ -174,10 +209,21 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     try {
       final items = await _menuService.fetchMenuItems();
       if (!mounted) return;
+      final baselineWasUnchanged = _currentFormSnapshot() == _baselineSnapshot;
       setState(() {
         _menuItems = _sortedByName(items, (i) => i.name);
         _itemsLoading = false;
+        if (!_categoriesLoading) {
+          if (_allItemsSelected) {
+            _selectedItemIds = _itemOptions;
+          } else {
+            _selectedItemIds = _orderedIds(_selectedItemIds, _itemOptions);
+          }
+        }
       });
+      if (baselineWasUnchanged) {
+        _baselineSnapshot = _currentFormSnapshot();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _itemsLoading = false);
@@ -185,7 +231,8 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   }
 
   String _subCategoryLabel(String id) {
-    if (id == _kNoneSubCategoryValue) return 'All';
+    if (id == _kNoneApplicabilityValue) return 'None';
+    if (id == _kAllSubCategoryValue) return 'All';
     final match = _categories
         .expand((c) => c.subcategories)
         .where((s) => s.id == id)
@@ -194,7 +241,8 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
   }
 
   String _itemLabel(String id) {
-    if (id == _kNoneItemValue) return 'All';
+    if (id == _kNoneApplicabilityValue) return 'None';
+    if (id == _kAllItemValue) return 'All';
     final match = _menuItems.where((i) => i.id == id).toList();
     return match.isEmpty ? id : match.first.name;
   }
@@ -220,12 +268,20 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
       isActive = existing.isActive;
       audience = existing.audience;
 
-      _selectedSubCategoryId =
-          existing.applicableSubCategoryId ?? _kNoneSubCategoryValue;
-      _selectedItemId = existing.applicableItemId ?? _kNoneItemValue;
-      if (existing.applicableCategories.isNotEmpty) {
-        _selectedCategoryId = existing.applicableCategories.first;
-      }
+      _selectedCategoryIds = List<String>.from(existing.applicableCategories);
+      _selectedSubCategoryIds = {
+        ...existing.applicableSubCategories,
+        if (existing.applicableSubCategoryId?.isNotEmpty ?? false)
+          existing.applicableSubCategoryId!,
+      }.toList();
+      _selectedItemIds = {
+        ...existing.applicableItemIds,
+        if (existing.applicableItemId?.isNotEmpty ?? false)
+          existing.applicableItemId!,
+      }.toList();
+      _allCategoriesSelected = existing.allCategoriesSelected;
+      _allSubCategoriesSelected = existing.allSubCategoriesSelected;
+      _allItemsSelected = existing.allItemsSelected;
     }
 
     _baselineSnapshot = _currentFormSnapshot();
@@ -259,9 +315,12 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         'isActive': isActive,
         'audience': audience.name,
         'promotionType': _promotionType,
-        'category': _selectedCategoryId,
-        'subcategory': _selectedSubCategoryId,
-        'item': _selectedItemId,
+        'categories': _selectedCategoryIds,
+        'subcategories': _selectedSubCategoryIds,
+        'items': _selectedItemIds,
+        'allCategories': _allCategoriesSelected,
+        'allSubcategories': _allSubCategoriesSelected,
+        'allItems': _allItemsSelected,
       });
 
   bool get _hasUnsavedChanges =>
@@ -383,15 +442,21 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
             : startDate?.isAfter(DateTime.now()) == true
                 ? CouponStatus.scheduled
                 : CouponStatus.active,
-        applicableCategories: _selectedCategoryId == _kNoneCategoryValue
-            ? const []
-            : [_selectedCategoryId],
+        applicableCategories:
+            _allCategoriesSelected ? const [] : _selectedCategoryIds,
+        applicableSubCategories:
+            _allSubCategoriesSelected ? const [] : _selectedSubCategoryIds,
         applicableSubCategoryId:
-            _selectedSubCategoryId == _kNoneSubCategoryValue
-                ? null
-                : _selectedSubCategoryId,
-        applicableItemId:
-            _selectedItemId == _kNoneItemValue ? null : _selectedItemId,
+            !_allSubCategoriesSelected && _selectedSubCategoryIds.length == 1
+                ? _selectedSubCategoryIds.single
+                : null,
+        applicableItemIds: _allItemsSelected ? const [] : _selectedItemIds,
+        applicableItemId: !_allItemsSelected && _selectedItemIds.length == 1
+            ? _selectedItemIds.single
+            : null,
+        allCategoriesSelected: _allCategoriesSelected,
+        allSubCategoriesSelected: _allSubCategoriesSelected,
+        allItemsSelected: _allItemsSelected,
       );
       final provider = ref.read(couponProvider);
 
@@ -786,84 +851,150 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
           title: 'Applicability (Optional)',
           children: [
             Text(
-              'By default, this coupon applies to all categories, '
-              'subcategories, and items. Choose a category or narrow it further.',
+              'Choose one or more categories, subcategories, and items. '
+              'Select All at a level to include everything below it.',
               style: AppTextStyles.body(context)
                   .copyWith(color: colors.textSecondary),
             ),
             SizedBox(height: context.h(16)),
-            RdxDropdown<String>(
+            RdxMultiDropdown<String>(
               label: 'Category',
-              value: _selectedCategoryId,
+              value: _allCategoriesSelected
+                  ? const [_kAllCategoryValue]
+                  : _selectedCategoryIds,
               items: [
-                _kNoneCategoryValue,
-                ..._categories.map((c) => c.id),
+                _kNoneApplicabilityValue,
+                _kAllCategoryValue,
+                ..._categoryOptions,
               ],
-              labelBuilder: _categoryLabel,
-              hint: _categoriesLoading ? 'Loading...' : 'Select category',
+              labelBuilder: _categoryOptionLabel,
+              hint: _categoriesLoading ? 'Loading...' : 'Select categories',
+              allOptionValue: _kAllCategoryValue,
+              clearOptionValue: _kNoneApplicabilityValue,
+              searchable: true,
+              searchHint: 'Search categories',
+              enabled: !_categoriesLoading,
               onChanged: _categoriesLoading
                   ? null
-                  : (v) {
-                      if (v == null) return;
+                  : (values) {
+                      if (values.contains(_kAllCategoryValue)) {
+                        setState(() {
+                          _selectedCategoryIds = _categoryOptions;
+                          _allCategoriesSelected = true;
+                          _selectedSubCategoryIds = _subcategoryOptions;
+                          _allSubCategoriesSelected = true;
+                          _selectedItemIds = _itemOptions;
+                          _allItemsSelected = true;
+                        });
+                        return;
+                      }
+                      final selected = _orderedIds(
+                        values.where((value) =>
+                            value != _kNoneApplicabilityValue &&
+                            value != _kAllCategoryValue),
+                        _categoryOptions,
+                      );
                       setState(() {
-                        _selectedCategoryId = v;
-                        // A new (or cleared) category invalidates any
-                        // previously selected subcategory and item, since
-                        // both are scoped to a single category.
-                        _selectedSubCategoryId = _kNoneSubCategoryValue;
-                        _selectedItemId = _kNoneItemValue;
+                        _selectedCategoryIds = selected;
+                        _allCategoriesSelected = false;
+                        _selectedSubCategoryIds = [];
+                        _allSubCategoriesSelected = false;
+                        _selectedItemIds = [];
+                        _allItemsSelected = false;
                       });
                     },
             ),
             SizedBox(height: context.h(16)),
             LayoutBuilder(builder: (context, c) {
               final stack = c.maxWidth < 420;
-              final subCategoryField = RdxDropdown<String>(
+              final subCategoryEnabled = !_categoriesLoading &&
+                  !_allCategoriesSelected &&
+                  _selectedCategoryIds.isNotEmpty;
+              final subCategoryField = RdxMultiDropdown<String>(
                 label: 'Subcategory',
-                value: _selectedSubCategoryId,
+                value: _allSubCategoriesSelected
+                    ? const [_kAllSubCategoryValue]
+                    : _selectedSubCategoryIds,
                 items: [
-                  _kNoneSubCategoryValue,
-                  ..._subcategoriesForSelectedCategory.map((s) => s.id),
+                  _kNoneApplicabilityValue,
+                  _kAllSubCategoryValue,
+                  ..._subcategoryOptions,
                 ],
                 labelBuilder: _subCategoryLabel,
-                hint: _selectedCategoryId == _kNoneCategoryValue
-                    ? 'All'
-                    : _categoriesLoading
-                        ? 'Loading...'
-                        : 'All',
-                onChanged: (_categoriesLoading ||
-                        _selectedCategoryId == _kNoneCategoryValue)
+                allOptionValue: _kAllSubCategoryValue,
+                clearOptionValue: _kNoneApplicabilityValue,
+                searchable: true,
+                searchHint: 'Search subcategories',
+                hint:
+                    _categoriesLoading ? 'Loading...' : 'Select subcategories',
+                enabled: subCategoryEnabled,
+                onChanged: !subCategoryEnabled
                     ? null
-                    : (v) {
-                        if (v == null) return;
+                    : (values) {
+                        if (values.contains(_kAllSubCategoryValue)) {
+                          setState(() {
+                            _selectedSubCategoryIds = _subcategoryOptions;
+                            _allSubCategoriesSelected = true;
+                            _selectedItemIds = _itemOptions;
+                            _allItemsSelected = true;
+                          });
+                          return;
+                        }
+                        final selected = _orderedIds(
+                          values.where((value) =>
+                              value != _kNoneApplicabilityValue &&
+                              value != _kAllSubCategoryValue),
+                          _subcategoryOptions,
+                        );
                         setState(() {
-                          _selectedSubCategoryId = v;
-                          // A new subcategory invalidates any previously
-                          // selected item, since items are scoped to a
-                          // single subcategory.
-                          _selectedItemId = _kNoneItemValue;
+                          _selectedSubCategoryIds = selected;
+                          _allSubCategoriesSelected = false;
+                          _selectedItemIds = [];
+                          _allItemsSelected = false;
                         });
                       },
               );
-              final itemField = RdxDropdown<String>(
+              final itemEnabled = !_itemsLoading &&
+                  !_allCategoriesSelected &&
+                  !_allSubCategoriesSelected &&
+                  _selectedSubCategoryIds.isNotEmpty;
+              final itemField = RdxMultiDropdown<String>(
                 label: 'Item',
-                value: _selectedItemId,
+                value: _allItemsSelected
+                    ? const [_kAllItemValue]
+                    : _selectedItemIds,
                 items: [
-                  _kNoneItemValue,
-                  ..._itemsForSelectedSubCategory.map((i) => i.id),
+                  _kNoneApplicabilityValue,
+                  _kAllItemValue,
+                  ..._itemOptions,
                 ],
                 labelBuilder: _itemLabel,
-                hint: _selectedSubCategoryId == _kNoneSubCategoryValue
-                    ? 'All'
-                    : _itemsLoading
-                        ? 'Loading...'
-                        : 'All',
-                onChanged: (_itemsLoading ||
-                        _selectedSubCategoryId == _kNoneSubCategoryValue)
+                allOptionValue: _kAllItemValue,
+                clearOptionValue: _kNoneApplicabilityValue,
+                searchable: true,
+                searchHint: 'Search items',
+                hint: _itemsLoading ? 'Loading...' : 'Select items',
+                enabled: itemEnabled,
+                onChanged: !itemEnabled
                     ? null
-                    : (v) {
-                        if (v == null) return;
-                        setState(() => _selectedItemId = v);
+                    : (values) {
+                        if (values.contains(_kAllItemValue)) {
+                          setState(() {
+                            _selectedItemIds = _itemOptions;
+                            _allItemsSelected = true;
+                          });
+                          return;
+                        }
+                        final selected = _orderedIds(
+                          values.where((value) =>
+                              value != _kNoneApplicabilityValue &&
+                              value != _kAllItemValue),
+                          _itemOptions,
+                        );
+                        setState(() {
+                          _selectedItemIds = selected;
+                          _allItemsSelected = false;
+                        });
                       },
               );
               if (stack) {
@@ -958,7 +1089,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         title: 'Promotion Type',
         children: [
           RdxDropdown<String>(
-            label: 'What would you like to create?',
+            label: 'What would you like to create? *',
             value: _promotionType,
             items: const ['Coupons', 'Offers', 'Freebies'],
             labelBuilder: (value) => value,
