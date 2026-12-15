@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/inventory_page.dart';
 import '../models/unit_model.dart';
 import 'admin_success_notification_service.dart';
 
@@ -8,6 +9,9 @@ class UnitService {
 
   final FirebaseFirestore _db;
 
+  // Change this value to adjust how many units each request loads.
+  static const int unitPageSize = 10;
+
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('inventory_units');
 
@@ -16,6 +20,27 @@ class UnitService {
     final units = snapshot.docs.map(UnitModel.fromFirestore).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
     return units;
+  }
+
+  Future<InventoryPage<UnitModel>> fetchUnitPage({
+    InventoryPageCursor? cursor,
+  }) async {
+    Query<Map<String, dynamic>> query =
+        _col.orderBy('name').orderBy(FieldPath.documentId).limit(unitPageSize);
+    if (cursor != null) {
+      query = query.startAfter([cursor.name, cursor.id]);
+    }
+
+    final snapshot = await query.get();
+    final items = snapshot.docs.map(UnitModel.fromFirestore).toList();
+    final lastItem = items.isEmpty ? null : items.last;
+    return InventoryPage(
+      items: items,
+      cursor: lastItem == null
+          ? cursor
+          : InventoryPageCursor(name: lastItem.name, id: lastItem.id),
+      hasMore: items.length == unitPageSize,
+    );
   }
 
   Stream<List<UnitModel>> streamUnits() {

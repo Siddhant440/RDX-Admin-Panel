@@ -8,6 +8,7 @@ import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../core/store/menu_category_cache.dart';
 import '../../models/category_model.dart';
+import '../../models/category_page.dart';
 import '../../models/preparation_model.dart';
 import '../../models/regionality_model.dart';
 import '../../models/tag_model.dart';
@@ -35,7 +36,20 @@ enum _CategorySection { category, preparation, regionality, tag }
 /// Tables keep the same layout at every screen size and scroll horizontally
 /// when their minimum column widths exceed the available space.
 class MenuManageCategoryScreen extends StatefulWidget {
-  const MenuManageCategoryScreen({super.key});
+  const MenuManageCategoryScreen({
+    super.key,
+    this.categoryService,
+    this.preparationService,
+    this.regionalityService,
+    this.tagService,
+    this.cache,
+  });
+
+  final CategoryService? categoryService;
+  final PreparationService? preparationService;
+  final RegionalityService? regionalityService;
+  final TagService? tagService;
+  final MenuCategoryCache? cache;
 
   @override
   State<MenuManageCategoryScreen> createState() =>
@@ -43,13 +57,15 @@ class MenuManageCategoryScreen extends StatefulWidget {
 }
 
 class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
-  static const int _pageSize = 5;
+  static const int _pageSize = 10;
 
-  final _categoryService = CategoryService();
-  final _preparationService = PreparationService();
-  final _regionalityService = RegionalityService();
-  final _tagService = TagService();
-  final _cache = MenuCategoryCache();
+  late final _categoryService = widget.categoryService ?? CategoryService();
+  late final _preparationService =
+      widget.preparationService ?? PreparationService();
+  late final _regionalityService =
+      widget.regionalityService ?? RegionalityService();
+  late final _tagService = widget.tagService ?? TagService();
+  late final _cache = widget.cache ?? MenuCategoryCache();
 
   _CategorySection _section = _CategorySection.category;
   bool _loading = true;
@@ -62,11 +78,21 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   List<RegionalityModel> _regionalities = [];
   List<TagModel> _tags = [];
   final Map<String, int> _visibleCounts = {};
+  final _preparationPage = _NamedPageState<PreparationModel>();
+  final _regionalityPage = _NamedPageState<RegionalityModel>();
+  final _tagPage = _NamedPageState<TagModel>();
+  final Map<MenuCategoryType, _CategoryPageState> _categoryPages = {
+    for (final type in MenuCategoryType.values) type: _CategoryPageState(),
+  };
+  final Map<MenuCategoryType, int> _categoryCounts = {};
   int _loadGeneration = 0;
-  StreamSubscription<List<CategoryModel>>? _categoriesSubscription;
-  StreamSubscription<List<PreparationModel>>? _preparationsSubscription;
-  StreamSubscription<List<RegionalityModel>>? _regionalitiesSubscription;
-  StreamSubscription<List<TagModel>>? _tagsSubscription;
+  final Map<MenuCategoryType, StreamSubscription<CategoryPage>>
+      _categorySubscriptions = {};
+  StreamSubscription<MenuManagePage<PreparationModel>>?
+      _preparationsSubscription;
+  StreamSubscription<MenuManagePage<RegionalityModel>>?
+      _regionalitiesSubscription;
+  StreamSubscription<MenuManagePage<TagModel>>? _tagsSubscription;
 
   @override
   void initState() {
@@ -77,12 +103,12 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   Future<void> _loadAll() async {
     final generation = ++_loadGeneration;
     final subscriptions = [
-      _categoriesSubscription,
+      ..._categorySubscriptions.values,
       _preparationsSubscription,
       _regionalitiesSubscription,
       _tagsSubscription,
     ];
-    _categoriesSubscription = null;
+    _categorySubscriptions.clear();
     _preparationsSubscription = null;
     _regionalitiesSubscription = null;
     _tagsSubscription = null;
@@ -102,25 +128,7 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     if (cached != null) {
       setState(() {
         _hasLoadedCache = true;
-        _categories = _sortedByName(
-          _decodeList(cached['categories'], (map) {
-            return CategoryModel(
-              id: '${map['id'] ?? ''}',
-              name: '${map['name'] ?? ''}',
-              menuType: MenuCategoryType.values.firstWhere(
-                (type) => type.name == map['menu_type'],
-                orElse: () => MenuCategoryType.main,
-              ),
-              subcategories: (map['subcategories'] as List? ?? const [])
-                  .whereType<Map>()
-                  .map((sub) => SubcategoryModel.fromMap(
-                        Map<String, dynamic>.from(sub),
-                      ))
-                  .toList(),
-            );
-          }),
-          (category) => category.name,
-        );
+        _restoreCategoryPages(cached);
         _preparations = _sortedByName(
           _decodeList(
             cached['preparations'],
@@ -130,6 +138,16 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
             ),
           ),
           (preparation) => preparation.name,
+        );
+        _restoreNamedPage(
+          cached,
+          'preparation_page',
+          _preparationPage,
+          _preparations,
+          (map) => PreparationModel(
+            id: '${map['id'] ?? ''}',
+            name: '${map['name'] ?? ''}',
+          ),
         );
         _regionalities = _sortedByName(
           _decodeList(
@@ -141,6 +159,16 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
           ),
           (regionality) => regionality.name,
         );
+        _restoreNamedPage(
+          cached,
+          'regionality_page',
+          _regionalityPage,
+          _regionalities,
+          (map) => RegionalityModel(
+            id: '${map['id'] ?? ''}',
+            name: '${map['name'] ?? ''}',
+          ),
+        );
         _tags = _sortedByName(
           _decodeList(
             cached['tags'],
@@ -150,6 +178,16 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
             ),
           ),
           (tag) => tag.name,
+        );
+        _restoreNamedPage(
+          cached,
+          'tag_page',
+          _tagPage,
+          _tags,
+          (map) => TagModel(
+            id: '${map['id'] ?? ''}',
+            name: '${map['name'] ?? ''}',
+          ),
         );
         final counts = cached['visible_counts'];
         if (counts is Map) {
@@ -164,44 +202,27 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       });
     }
 
-    late final StreamSubscription<List<CategoryModel>> categoriesSubscription;
-    categoriesSubscription = _categoryService.streamCategories().listen(
-      (categories) {
-        if (!mounted ||
-            !identical(_categoriesSubscription, categoriesSubscription)) {
-          return;
-        }
-        setState(() {
-          _categories = _sortedByName(categories, (category) => category.name);
-          _streamErrors.remove('categories');
-          _refreshStreamError();
-          _loading = false;
-        });
-        unawaited(_persistCache());
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        _handleStreamError(
-          categoriesSubscription,
-          _categoriesSubscription,
-          'categories',
-          error,
-          stackTrace,
-        );
-      },
-    );
-    _categoriesSubscription = categoriesSubscription;
+    for (final type in MenuCategoryType.values) {
+      _listenCategoryPage(type, generation);
+    }
+    unawaited(_refreshCategoryCounts(generation));
 
-    late final StreamSubscription<List<PreparationModel>>
+    late final StreamSubscription<MenuManagePage<PreparationModel>>
         preparationsSubscription;
-    preparationsSubscription = _preparationService.streamPreparations().listen(
-      (preparations) {
+    preparationsSubscription =
+        _preparationService.streamPreparationPage().listen(
+      (page) {
         if (!mounted ||
             !identical(_preparationsSubscription, preparationsSubscription)) {
           return;
         }
         setState(() {
-          _preparations =
-              _sortedByName(preparations, (preparation) => preparation.name);
+          _applyNamedFirstPage(
+            _preparationPage,
+            page,
+            (items) =>
+                _preparations = _sortedByName(items, (item) => item.name),
+          );
           _streamErrors.remove('preparation styles');
           _refreshStreamError();
           _loading = false;
@@ -220,18 +241,22 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     );
     _preparationsSubscription = preparationsSubscription;
 
-    late final StreamSubscription<List<RegionalityModel>>
+    late final StreamSubscription<MenuManagePage<RegionalityModel>>
         regionalitiesSubscription;
     regionalitiesSubscription =
-        _regionalityService.streamRegionalities().listen(
-      (regionalities) {
+        _regionalityService.streamRegionalityPage().listen(
+      (page) {
         if (!mounted ||
             !identical(_regionalitiesSubscription, regionalitiesSubscription)) {
           return;
         }
         setState(() {
-          _regionalities =
-              _sortedByName(regionalities, (regionality) => regionality.name);
+          _applyNamedFirstPage(
+            _regionalityPage,
+            page,
+            (items) =>
+                _regionalities = _sortedByName(items, (item) => item.name),
+          );
           _streamErrors.remove('regionalities');
           _refreshStreamError();
           _loading = false;
@@ -250,14 +275,18 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     );
     _regionalitiesSubscription = regionalitiesSubscription;
 
-    late final StreamSubscription<List<TagModel>> tagsSubscription;
-    tagsSubscription = _tagService.streamTags().listen(
-      (tags) {
+    late final StreamSubscription<MenuManagePage<TagModel>> tagsSubscription;
+    tagsSubscription = _tagService.streamTagPage().listen(
+      (page) {
         if (!mounted || !identical(_tagsSubscription, tagsSubscription)) {
           return;
         }
         setState(() {
-          _tags = _sortedByName(tags, (tag) => tag.name);
+          _applyNamedFirstPage(
+            _tagPage,
+            page,
+            (items) => _tags = _sortedByName(items, (item) => item.name),
+          );
           _streamErrors.remove('tags');
           _refreshStreamError();
           _loading = false;
@@ -312,33 +341,452 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
         .toList();
   }
 
-  int _visibleCount(String key, int total) =>
-      (_visibleCounts[key] ?? _pageSize).clamp(0, total);
-
-  Future<void> _loadMore(String key) async {
-    setState(() {
-      _visibleCounts[key] = (_visibleCounts[key] ?? _pageSize) + _pageSize;
-    });
-    await _persistCache();
+  void _restoreNamedPage<T>(
+    Map<String, dynamic> cached,
+    String key,
+    _NamedPageState<T> state,
+    List<T> oldItems,
+    T Function(Map<String, dynamic>) decode,
+  ) {
+    final saved = cached[key];
+    final items = saved is Map
+        ? _decodeList(saved['items'], decode)
+        : oldItems.take(_pageSize).toList();
+    state
+      ..items = _sortedByName(items, (item) {
+        if (item is PreparationModel) return item.name;
+        if (item is RegionalityModel) return item.name;
+        if (item is TagModel) return item.name;
+        return '';
+      })
+      ..cursor = saved is Map && saved['cursor'] is Map
+          ? MenuManagePageCursor.fromJson(
+              Map<String, dynamic>.from(saved['cursor'] as Map),
+            )
+          : items.isEmpty
+              ? null
+              : MenuManagePageCursor(
+                  name: _namedName(items.last),
+                  id: _namedId(items.last),
+                )
+      ..hasMore = saved is Map
+          ? saved['has_more'] == true
+          : oldItems.length > items.length;
   }
 
-  Widget? _loadMoreFooter(
-    BuildContext context,
-    String key,
-    int totalCount,
+  void _applyNamedFirstPage<T>(
+    _NamedPageState<T> state,
+    MenuManagePage<T> page,
+    void Function(List<T>) apply,
   ) {
-    if (_visibleCount(key, totalCount) >= totalCount) return null;
+    final firstIds = page.items.map(_namedId).toSet();
+    final older = state.items
+        .where((item) => !firstIds.contains(_namedId(item)))
+        .toList();
+    final items = _sortedByName(
+      [...page.items, ...older],
+      _namedName,
+    );
+    state
+      ..items = items
+      ..cursor = items.isEmpty ? page.cursor : _namedCursor(items.last)
+      ..hasMore = page.hasMore;
+    apply(items);
+  }
+
+  String _namedName<T>(T item) {
+    if (item is PreparationModel) return item.name;
+    if (item is RegionalityModel) return item.name;
+    if (item is TagModel) return item.name;
+    return '';
+  }
+
+  String _namedId<T>(T item) {
+    if (item is PreparationModel) return item.id;
+    if (item is RegionalityModel) return item.id;
+    if (item is TagModel) return item.id;
+    return '';
+  }
+
+  MenuManagePageCursor _namedCursor<T>(T item) =>
+      MenuManagePageCursor(name: _namedName(item), id: _namedId(item));
+
+  CategoryModel _decodeCategory(Map<String, dynamic> map) {
+    return CategoryModel(
+      id: '${map['id'] ?? ''}',
+      name: '${map['name'] ?? ''}',
+      menuType: MenuCategoryType.values.firstWhere(
+        (type) => type.name == map['menu_type'],
+        orElse: () => MenuCategoryType.main,
+      ),
+      subcategories: (map['subcategories'] as List? ?? const [])
+          .whereType<Map>()
+          .map((sub) => SubcategoryModel.fromMap(
+                Map<String, dynamic>.from(sub),
+              ))
+          .toList(),
+    );
+  }
+
+  void _restoreCategoryPages(Map<String, dynamic> cached) {
+    final savedPages = cached['category_pages'];
+    if (savedPages is Map) {
+      for (final type in MenuCategoryType.values) {
+        final savedPage = savedPages[type.name];
+        if (savedPage is! Map) continue;
+
+        final items = _sortedCategories(
+          _decodeList(savedPage['items'], _decodeCategory),
+        );
+        final rawCursor = savedPage['cursor'];
+        final cursor = rawCursor is Map
+            ? CategoryPageCursor.fromJson(Map<String, dynamic>.from(rawCursor))
+            : items.isEmpty
+                ? null
+                : _categoryCursor(items.last);
+        final totalCount =
+            int.tryParse('${savedPage['total_count']}') ?? items.length;
+        _categoryPages[type] = _CategoryPageState(
+          items: items,
+          cursor: cursor,
+          hasMore: savedPage['has_more'] == true || totalCount > items.length,
+          totalCount: totalCount,
+        );
+        _categoryCounts[type] = totalCount;
+      }
+    } else {
+      final oldItems = _sortedCategories(
+        _decodeList(cached['categories'], _decodeCategory),
+      );
+      for (final type in MenuCategoryType.values) {
+        final items =
+            oldItems.where((category) => category.menuType == type).toList();
+        final pageItems = items.take(CategoryService.categoryPageSize).toList();
+        final cursor =
+            pageItems.isEmpty ? null : _categoryCursor(pageItems.last);
+        _categoryPages[type] = _CategoryPageState(
+          items: pageItems,
+          cursor: cursor,
+          hasMore: items.length > pageItems.length,
+          totalCount: items.length,
+        );
+        _categoryCounts[type] = items.length;
+      }
+    }
+    _syncLoadedCategories();
+  }
+
+  void _listenCategoryPage(MenuCategoryType type, int generation) {
+    late final StreamSubscription<CategoryPage> subscription;
+    subscription = _categoryService.streamCategoryPage(menuType: type).listen(
+      (page) {
+        if (!mounted ||
+            generation != _loadGeneration ||
+            !identical(_categorySubscriptions[type], subscription)) {
+          return;
+        }
+        setState(() {
+          final state = _categoryPages[type]!;
+          final firstPageIds = page.items.map((item) => item.id).toSet();
+          final olderItems = page.hasMore
+              ? state.items
+                  .where((item) => !firstPageIds.contains(item.id))
+                  .toList()
+              : <CategoryModel>[];
+          final items = _sortedCategories([...page.items, ...olderItems]);
+          final totalCount = _categoryCounts[type];
+          state
+            ..items = items
+            ..cursor = items.isEmpty ? page.cursor : _categoryCursor(items.last)
+            ..hasMore = page.hasMore &&
+                (totalCount == null || totalCount > items.length)
+            ..error = null;
+          _syncLoadedCategories();
+          _streamErrors.remove('${type.name} categories');
+          _refreshStreamError();
+          _loading = false;
+        });
+        unawaited(_persistCache());
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _handleStreamError(
+          subscription,
+          _categorySubscriptions[type],
+          '${type.name} categories',
+          error,
+          stackTrace,
+        );
+      },
+    );
+    _categorySubscriptions[type] = subscription;
+  }
+
+  Future<void> _refreshCategoryCounts(int generation) async {
+    try {
+      final counts = await Future.wait(
+        MenuCategoryType.values.map(
+          (type) => _categoryService.countCategories(menuType: type),
+        ),
+      );
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        for (var index = 0; index < MenuCategoryType.values.length; index++) {
+          final type = MenuCategoryType.values[index];
+          final count = counts[index];
+          _categoryCounts[type] = count;
+          _categoryPages[type]!
+            ..totalCount = count
+            ..hasMore = count > _categoryPages[type]!.items.length;
+        }
+        _streamErrors.remove('category counts');
+        _refreshStreamError();
+      });
+      unawaited(_persistCache());
+    } catch (error, stackTrace) {
+      debugPrint('MenuManageCategoryScreen category counts failed: '
+          '$error\n$stackTrace');
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _streamErrors['category counts'] = 'Failed to load category counts.';
+        _refreshStreamError();
+      });
+    }
+  }
+
+  Future<void> _loadMoreCategory(MenuCategoryType type) async {
+    final state = _categoryPages[type]!;
+    if (!state.hasMore || state.isLoading || state.cursor == null) return;
+
+    setState(() {
+      state
+        ..isLoading = true
+        ..error = null;
+    });
+    try {
+      final page = await _categoryService.fetchCategoryPage(
+        menuType: type,
+        cursor: state.cursor!,
+      );
+      if (!mounted) return;
+      setState(() {
+        final totalCount = state.totalCount ?? _categoryCounts[type];
+        state
+          ..items = _sortedCategories([...state.items, ...page.items])
+          ..cursor = page.cursor ?? state.cursor
+          ..hasMore = page.hasMore &&
+              (totalCount == null || totalCount > state.items.length)
+          ..isLoading = false
+          ..error = null;
+        _syncLoadedCategories();
+      });
+      await _persistCache();
+    } catch (error, stackTrace) {
+      debugPrint('MenuManageCategoryScreen ${type.name} category page failed: '
+          '$error\n$stackTrace');
+      if (!mounted) return;
+      setState(() {
+        state
+          ..isLoading = false
+          ..error = 'Unable to load more ${type.name} categories.';
+      });
+    }
+  }
+
+  Widget? _categoryPageFooter(BuildContext context, MenuCategoryType type) {
+    final state = _categoryPages[type]!;
+    if (state.isLoading) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: context.h(12)),
+        child: const Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+    if (state.error == null) return null;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: context.h(8)),
-      child: Align(
-        alignment: Alignment.center,
-        child: OutlinedButton.icon(
-          onPressed: () => _loadMore(key),
-          icon: Icon(Icons.expand_more_rounded, size: context.h(18)),
-          label: const Text('Load more'),
+      child: Center(
+        child: TextButton(
+          onPressed: () => _loadMoreCategory(type),
+          child: const Text('Retry'),
         ),
       ),
     );
+  }
+
+  Future<void> _loadMoreNamedPage<T>({
+    required _NamedPageState<T> state,
+    required Future<MenuManagePage<T>> Function(MenuManagePageCursor? cursor)
+        fetchPage,
+    required void Function(List<T>) apply,
+  }) async {
+    if (!state.hasMore || state.isLoading) return;
+    setState(() {
+      state
+        ..isLoading = true
+        ..error = null;
+    });
+    try {
+      final page = await fetchPage(state.cursor);
+      if (!mounted) return;
+      setState(() {
+        final ids = state.items.map(_namedId).toSet();
+        final items = _sortedByName(
+          [
+            ...state.items,
+            ...page.items.where((item) => !ids.contains(_namedId(item))),
+          ],
+          _namedName,
+        );
+        state
+          ..items = items
+          ..cursor = page.cursor ?? state.cursor
+          ..hasMore = page.hasMore
+          ..isLoading = false
+          ..error = null;
+        apply(items);
+      });
+      await _persistCache();
+    } catch (error, stackTrace) {
+      debugPrint('MenuManageCategoryScreen named page failed: '
+          '$error\n$stackTrace');
+      if (!mounted) return;
+      setState(() {
+        state
+          ..isLoading = false
+          ..error = 'Unable to load more items.';
+      });
+    }
+  }
+
+  Widget? _namedPageFooter<T>(
+    BuildContext context,
+    _NamedPageState<T> state,
+    VoidCallback onRetry,
+  ) {
+    if (state.isLoading) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: context.h(12)),
+        child: const Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+    if (state.error == null) return null;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: context.h(8)),
+      child: Center(
+        child: TextButton(onPressed: onRetry, child: const Text('Retry')),
+      ),
+    );
+  }
+
+  List<CategoryModel> _sortedCategories(Iterable<CategoryModel> items) {
+    final categories = List<CategoryModel>.from(items);
+    categories.sort((a, b) {
+      final nameOrder = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return nameOrder != 0 ? nameOrder : a.id.compareTo(b.id);
+    });
+    return categories;
+  }
+
+  CategoryPageCursor _categoryCursor(CategoryModel category) =>
+      CategoryPageCursor(name: category.name, id: category.id);
+
+  void _syncLoadedCategories() {
+    _categories = _sortedCategories(
+      _categoryPages.values.expand((page) => page.items),
+    );
+  }
+
+  void _upsertCategory(CategoryModel category) {
+    final existingIndex =
+        _categories.indexWhere((item) => item.id == category.id);
+    final existing = existingIndex < 0 ? null : _categories[existingIndex];
+    if (existing == null) {
+      _updateCategoryCount(category.menuType, 1);
+    } else if (existing.menuType != category.menuType) {
+      _categoryPages[existing.menuType]!
+          .items
+          .removeWhere((item) => item.id == category.id);
+      _updateCategoryCount(existing.menuType, -1);
+      _updateCategoryCount(category.menuType, 1);
+    }
+
+    final target = _categoryPages[category.menuType]!;
+    final loadedCount = target.items.length;
+    for (final page in _categoryPages.values) {
+      page.items.removeWhere((item) => item.id == category.id);
+    }
+    target.items = _sortedCategories([...target.items, category]);
+    final maximumLoaded = loadedCount == 0 ? 1 : loadedCount;
+    if (target.items.length > maximumLoaded) {
+      target.items.removeRange(maximumLoaded, target.items.length);
+    }
+    target.cursor =
+        target.items.isEmpty ? null : _categoryCursor(target.items.last);
+    target.totalCount =
+        _categoryCounts[category.menuType] ?? target.items.length;
+    target.hasMore = target.totalCount! > target.items.length;
+    _syncLoadedCategories();
+  }
+
+  void _updateCategoryCount(MenuCategoryType type, int delta) {
+    final state = _categoryPages[type]!;
+    final current =
+        _categoryCounts[type] ?? state.totalCount ?? state.items.length;
+    final count = current + delta;
+    _categoryCounts[type] = count < 0 ? 0 : count;
+    state
+      ..totalCount = _categoryCounts[type]
+      ..hasMore = _categoryCounts[type]! > state.items.length;
+  }
+
+  void _removeCategory(CategoryModel category) {
+    final state = _categoryPages[category.menuType]!;
+    state.items.removeWhere((item) => item.id == category.id);
+    _updateCategoryCount(category.menuType, -1);
+    state.cursor =
+        state.items.isEmpty ? null : _categoryCursor(state.items.last);
+    _syncLoadedCategories();
+  }
+
+  void _upsertNamed<T>(
+    _NamedPageState<T> state,
+    List<T> current,
+    T item,
+    void Function(List<T>) apply,
+  ) {
+    final id = _namedId(item);
+    final items = _sortedByName(
+      [...current.where((entry) => _namedId(entry) != id), item],
+      _namedName,
+    );
+    state.items = items.take(_pageSize).toList();
+    state.cursor = state.items.isEmpty ? null : _namedCursor(state.items.last);
+    state.hasMore = items.length > state.items.length;
+    apply(state.items);
+  }
+
+  void _removeNamed<T>(
+    _NamedPageState<T> state,
+    List<T> current,
+    T item,
+    void Function(List<T>) apply,
+  ) {
+    final id = _namedId(item);
+    final items = current.where((entry) => _namedId(entry) != id).toList();
+    state.items = items.take(_pageSize).toList();
+    state.cursor = state.items.isEmpty ? null : _namedCursor(state.items.last);
+    apply(state.items);
   }
 
   Future<void> _persistCache() {
@@ -346,6 +794,20 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       'categories': [
         for (final item in _categories) {...item.toFirestore(), 'id': item.id},
       ],
+      'category_pages': {
+        for (final type in MenuCategoryType.values)
+          type.name: {
+            'items': [
+              for (final item in _categoryPages[type]!.items)
+                {...item.toFirestore(), 'id': item.id},
+            ],
+            'cursor': _categoryPages[type]!.cursor?.toJson(),
+            'has_more': _categoryPages[type]!.hasMore,
+            'total_count': _categoryPages[type]!.totalCount ??
+                _categoryCounts[type] ??
+                _categoryPages[type]!.items.length,
+          },
+      },
       'preparations': [
         for (final item in _preparations)
           {...item.toFirestore(), 'id': item.id},
@@ -357,6 +819,30 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       'tags': [
         for (final item in _tags) {...item.toFirestore(), 'id': item.id},
       ],
+      'preparation_page': {
+        'items': [
+          for (final item in _preparationPage.items)
+            {...item.toFirestore(), 'id': item.id},
+        ],
+        'cursor': _preparationPage.cursor?.toJson(),
+        'has_more': _preparationPage.hasMore,
+      },
+      'regionality_page': {
+        'items': [
+          for (final item in _regionalityPage.items)
+            {...item.toFirestore(), 'id': item.id},
+        ],
+        'cursor': _regionalityPage.cursor?.toJson(),
+        'has_more': _regionalityPage.hasMore,
+      },
+      'tag_page': {
+        'items': [
+          for (final item in _tagPage.items)
+            {...item.toFirestore(), 'id': item.id},
+        ],
+        'cursor': _tagPage.cursor?.toJson(),
+        'has_more': _tagPage.hasMore,
+      },
       'visible_counts': _visibleCounts,
     });
   }
@@ -364,11 +850,12 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   @override
   void dispose() {
     final subscriptions = [
-      _categoriesSubscription,
+      ..._categorySubscriptions.values,
       _preparationsSubscription,
       _regionalitiesSubscription,
       _tagsSubscription,
     ];
+    _categorySubscriptions.clear();
     for (final subscription in subscriptions) {
       if (subscription != null) unawaited(subscription.cancel());
     }
@@ -413,10 +900,8 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       },
     );
     if (created == null || !mounted) return;
-    setState(
-      () =>
-          _categories = _sortedByName([..._categories, created], (c) => c.name),
-    );
+    setState(() => _upsertCategory(created));
+    await _persistCache();
   }
 
   Future<void> _editCategory(CategoryModel category) async {
@@ -454,53 +939,8 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       },
     );
     if (updated == null || !mounted) return;
-    setState(() {
-      _categories = _sortedByName(
-        [
-          for (final item in _categories)
-            if (item.id == updated.id) updated else item,
-        ],
-        (c) => c.name,
-      );
-    });
-  }
-
-  Future<void> _editSubcategory(
-    CategoryModel category,
-    SubcategoryModel subcategory,
-  ) async {
-    final updated = await CategoryEntryDialog.show<CategoryModel>(
-      context,
-      title: 'Edit Subcategory',
-      editTitle: 'Edit Subcategory',
-      nameLabel: 'Subcategory Name *',
-      nameHint: 'Enter subcategory name',
-      initialName: subcategory.name,
-      onSave: (name, _) async {
-        final updatedCategory = CategoryModel(
-          id: category.id,
-          name: category.name,
-          menuType: category.menuType,
-          subcategories: [
-            for (final existing in category.subcategories)
-              if (existing.id == subcategory.id)
-                SubcategoryModel(id: existing.id, name: name)
-              else
-                existing,
-          ],
-        );
-        await _categoryService.updateCategory(updatedCategory);
-        return updatedCategory;
-      },
-    );
-    if (updated == null || !mounted) return;
-
-    setState(() {
-      _categories = [
-        for (final existing in _categories)
-          if (existing.id == updated.id) updated else existing,
-      ];
-    });
+    setState(() => _upsertCategory(updated));
+    await _persistCache();
   }
 
   Future<void> _deleteCategory(CategoryModel category) async {
@@ -529,9 +969,11 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     if (confirmed != true || !mounted) return;
     await _categoryService.deleteCategory(category.id);
     if (!mounted) return;
-    setState(() {
-      _categories = _categories.where((c) => c.id != category.id).toList();
-    });
+    setState(() => _removeCategory(category));
+    await _persistCache();
+    if (_categoryPages[category.menuType]!.hasMore) {
+      unawaited(_loadMoreCategory(category.menuType));
+    }
   }
 
   // ─── Preparation actions ──────────────────────────────────────────
@@ -549,10 +991,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       onSave: (name, _) => _preparationService.createPreparation(name: name),
     );
     if (created == null || !mounted) return;
-    setState(
-      () => _preparations =
-          _sortedByName([..._preparations, created], (p) => p.name),
-    );
+    setState(() => _upsertNamed(
+          _preparationPage,
+          _preparations,
+          created,
+          (items) => _preparations = items,
+        ));
+    await _persistCache();
   }
 
   Future<void> _editPreparation(PreparationModel preparation) async {
@@ -570,15 +1015,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       },
     );
     if (updated == null || !mounted) return;
-    setState(() {
-      _preparations = _sortedByName(
-        [
-          for (final item in _preparations)
-            if (item.id == updated.id) updated else item,
-        ],
-        (p) => p.name,
-      );
-    });
+    setState(() => _upsertNamed(
+          _preparationPage,
+          _preparations,
+          updated,
+          (items) => _preparations = items,
+        ));
+    await _persistCache();
   }
 
   Future<void> _deletePreparation(PreparationModel preparation) async {
@@ -596,10 +1039,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     if (confirmed != true || !mounted) return;
     await _preparationService.deletePreparation(preparation.id);
     if (!mounted) return;
-    setState(() {
-      _preparations =
-          _preparations.where((p) => p.id != preparation.id).toList();
-    });
+    setState(() => _removeNamed(
+          _preparationPage,
+          _preparations,
+          preparation,
+          (items) => _preparations = items,
+        ));
+    await _persistCache();
   }
 
   // ─── Regionality actions ────────────────────────────────────────────
@@ -622,10 +1068,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       onSave: (name, _) => _regionalityService.createRegionality(name: name),
     );
     if (created == null || !mounted) return;
-    setState(
-      () => _regionalities =
-          _sortedByName([..._regionalities, created], (r) => r.name),
-    );
+    setState(() => _upsertNamed(
+          _regionalityPage,
+          _regionalities,
+          created,
+          (items) => _regionalities = items,
+        ));
+    await _persistCache();
   }
 
   Future<void> _editRegionality(RegionalityModel regionality) async {
@@ -643,15 +1092,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       },
     );
     if (updated == null || !mounted) return;
-    setState(() {
-      _regionalities = _sortedByName(
-        [
-          for (final item in _regionalities)
-            if (item.id == updated.id) updated else item,
-        ],
-        (r) => r.name,
-      );
-    });
+    setState(() => _upsertNamed(
+          _regionalityPage,
+          _regionalities,
+          updated,
+          (items) => _regionalities = items,
+        ));
+    await _persistCache();
   }
 
   Future<void> _deleteRegionality(RegionalityModel regionality) async {
@@ -669,10 +1116,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     if (confirmed != true || !mounted) return;
     await _regionalityService.deleteRegionality(regionality.id);
     if (!mounted) return;
-    setState(() {
-      _regionalities =
-          _regionalities.where((r) => r.id != regionality.id).toList();
-    });
+    setState(() => _removeNamed(
+          _regionalityPage,
+          _regionalities,
+          regionality,
+          (items) => _regionalities = items,
+        ));
+    await _persistCache();
   }
 
   // ─── Tag actions ───────────────────────────────────────────────────
@@ -693,7 +1143,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       onSave: (name, _) => _tagService.createTag(name: name),
     );
     if (created == null || !mounted) return;
-    setState(() => _tags = _sortedByName([..._tags, created], (t) => t.name));
+    setState(() => _upsertNamed(
+          _tagPage,
+          _tags,
+          created,
+          (items) => _tags = items,
+        ));
+    await _persistCache();
   }
 
   Future<void> _editTag(TagModel tag) async {
@@ -711,15 +1167,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       },
     );
     if (updated == null || !mounted) return;
-    setState(() {
-      _tags = _sortedByName(
-        [
-          for (final item in _tags)
-            if (item.id == updated.id) updated else item,
-        ],
-        (t) => t.name,
-      );
-    });
+    setState(() => _upsertNamed(
+          _tagPage,
+          _tags,
+          updated,
+          (items) => _tags = items,
+        ));
+    await _persistCache();
   }
 
   Future<void> _deleteTag(TagModel tag) async {
@@ -737,7 +1191,13 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     if (confirmed != true || !mounted) return;
     await _tagService.deleteTag(tag.id);
     if (!mounted) return;
-    setState(() => _tags = _tags.where((t) => t.id != tag.id).toList());
+    setState(() => _removeNamed(
+          _tagPage,
+          _tags,
+          tag,
+          (items) => _tags = items,
+        ));
+    await _persistCache();
   }
 
   // ─── Build ──────────────────────────────────────────────────────────
@@ -947,9 +1407,6 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   ) {
     final categories =
         _categories.where((category) => category.menuType == menuType).toList();
-    final key = menuType.name;
-    final visibleCategories =
-        categories.take(_visibleCount(key, categories.length)).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -957,11 +1414,11 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
           child: _categoryTable(
             context,
             colors,
-            visibleCategories,
+            categories,
             columnTitle: title,
-            totalCount: categories.length,
-            paginationKey: key,
             emptyMessage: 'No ${menuType.name} categories yet.',
+            onScrollNearEnd: () => _loadMoreCategory(menuType),
+            scrollFooter: _categoryPageFooter(context, menuType),
           ),
         ),
       ],
@@ -995,20 +1452,21 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       children: [
         for (final subcategory
             in _sortedByName(category.subcategories, (item) => item.name))
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                subcategory.name,
-                style: AppTextStyles.body(context)
-                    .copyWith(color: colors.textSecondary),
-              ),
-              RdxTableActionButton(
-                icon: Icons.edit_outlined,
-                tooltip: 'Edit ${subcategory.name}',
-                onPressed: () => _editSubcategory(category, subcategory),
-              ),
-            ],
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.w(10),
+              vertical: context.h(5),
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceVariant.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(context.h(16)),
+              border: Border.all(color: colors.border),
+            ),
+            child: Text(
+              subcategory.name,
+              style: AppTextStyles.body(context)
+                  .copyWith(color: colors.textSecondary),
+            ),
           ),
       ],
     );
@@ -1019,9 +1477,9 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
     AppColorScheme colors,
     List<CategoryModel> categories, {
     required String columnTitle,
-    required int totalCount,
-    required String paginationKey,
     required String emptyMessage,
+    required VoidCallback onScrollNearEnd,
+    Widget? scrollFooter,
   }) {
     return RdxTable(
       columns: [
@@ -1052,7 +1510,8 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
                   AppTextStyles.body(context).copyWith(color: colors.textMuted),
             )
           : null,
-      scrollFooter: _loadMoreFooter(context, paginationKey, totalCount),
+      onScrollNearEnd: onScrollNearEnd,
+      scrollFooter: scrollFooter,
     );
   }
 
@@ -1068,9 +1527,9 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       _preparationTable(context);
 
   Widget _preparationTable(BuildContext context) {
-    final visible = _preparations
-        .take(_visibleCount('preparations', _preparations.length))
-        .toList();
+    final visible = _preparationPage.items.isEmpty
+        ? _preparations.take(_pageSize).toList()
+        : _preparationPage.items;
     return RdxTable(
       columns: [
         RdxTableColumn(title: 'Preparation Style', minWidth: 220, flex: 3),
@@ -1093,10 +1552,23 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       emptyState: _preparations.isEmpty
           ? _emptyTableMessage(context, 'No preparation styles yet.')
           : null,
-      scrollFooter: _loadMoreFooter(
+      onScrollNearEnd: _preparationPage.hasMore
+          ? () => _loadMoreNamedPage(
+                state: _preparationPage,
+                fetchPage: (cursor) =>
+                    _preparationService.fetchPreparationPage(cursor: cursor),
+                apply: (items) => _preparations = items,
+              )
+          : null,
+      scrollFooter: _namedPageFooter(
         context,
-        'preparations',
-        _preparations.length,
+        _preparationPage,
+        () => _loadMoreNamedPage(
+          state: _preparationPage,
+          fetchPage: (cursor) =>
+              _preparationService.fetchPreparationPage(cursor: cursor),
+          apply: (items) => _preparations = items,
+        ),
       ),
     );
   }
@@ -1107,9 +1579,9 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       _regionalityTable(context);
 
   Widget _regionalityTable(BuildContext context) {
-    final visible = _regionalities
-        .take(_visibleCount('regionalities', _regionalities.length))
-        .toList();
+    final visible = _regionalityPage.items.isEmpty
+        ? _regionalities.take(_pageSize).toList()
+        : _regionalityPage.items;
     return RdxTable(
       columns: [
         RdxTableColumn(title: 'Regionality', minWidth: 220, flex: 3),
@@ -1132,10 +1604,23 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       emptyState: _regionalities.isEmpty
           ? _emptyTableMessage(context, 'No regionalities yet.')
           : null,
-      scrollFooter: _loadMoreFooter(
+      onScrollNearEnd: _regionalityPage.hasMore
+          ? () => _loadMoreNamedPage(
+                state: _regionalityPage,
+                fetchPage: (cursor) =>
+                    _regionalityService.fetchRegionalityPage(cursor: cursor),
+                apply: (items) => _regionalities = items,
+              )
+          : null,
+      scrollFooter: _namedPageFooter(
         context,
-        'regionalities',
-        _regionalities.length,
+        _regionalityPage,
+        () => _loadMoreNamedPage(
+          state: _regionalityPage,
+          fetchPage: (cursor) =>
+              _regionalityService.fetchRegionalityPage(cursor: cursor),
+          apply: (items) => _regionalities = items,
+        ),
       ),
     );
   }
@@ -1145,7 +1630,9 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
   Widget _tagSection(BuildContext context) => _tagTable(context);
 
   Widget _tagTable(BuildContext context) {
-    final visible = _tags.take(_visibleCount('tags', _tags.length)).toList();
+    final visible = _tagPage.items.isEmpty
+        ? _tags.take(_pageSize).toList()
+        : _tagPage.items;
     return RdxTable(
       columns: [
         RdxTableColumn(title: 'Tag', minWidth: 200, flex: 3),
@@ -1168,7 +1655,22 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       emptyState: _tags.isEmpty
           ? _emptyTableMessage(context, 'No custom tags yet.')
           : null,
-      scrollFooter: _loadMoreFooter(context, 'tags', _tags.length),
+      onScrollNearEnd: _tagPage.hasMore
+          ? () => _loadMoreNamedPage(
+                state: _tagPage,
+                fetchPage: (cursor) => _tagService.fetchTagPage(cursor: cursor),
+                apply: (items) => _tags = items,
+              )
+          : null,
+      scrollFooter: _namedPageFooter(
+        context,
+        _tagPage,
+        () => _loadMoreNamedPage(
+          state: _tagPage,
+          fetchPage: (cursor) => _tagService.fetchTagPage(cursor: cursor),
+          apply: (items) => _tags = items,
+        ),
+      ),
     );
   }
 
@@ -1200,4 +1702,28 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       ],
     );
   }
+}
+
+class _CategoryPageState {
+  _CategoryPageState({
+    List<CategoryModel> items = const [],
+    this.cursor,
+    this.hasMore = false,
+    this.totalCount,
+  }) : items = List<CategoryModel>.from(items);
+
+  List<CategoryModel> items;
+  CategoryPageCursor? cursor;
+  bool hasMore;
+  int? totalCount;
+  bool isLoading = false;
+  String? error;
+}
+
+class _NamedPageState<T> {
+  List<T> items = [];
+  MenuManagePageCursor? cursor;
+  bool hasMore = false;
+  bool isLoading = false;
+  String? error;
 }

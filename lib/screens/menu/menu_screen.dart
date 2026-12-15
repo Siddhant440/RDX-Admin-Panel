@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
@@ -31,14 +33,40 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   bool _categoryPickerOpen = false;
   bool _statsCollapsed = false;
   final GlobalKey _categoryButtonKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
   OverlayEntry? _categoryOverlay;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_handleMenuScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !ref.read(authProvider).permissions.canViewMenu) return;
-      ref.read(menuProvider).load();
+      ref.read(menuProvider).loadMenuScreen();
+    });
+  }
+
+  void _handleMenuScroll() {
+    if (!mounted ||
+        !_scrollController.hasClients ||
+        _scrollController.position.extentAfter >= context.h(320)) {
+      return;
+    }
+    unawaited(ref.read(menuProvider).loadMoreMenuScreenItems());
+  }
+
+  void _loadMoreWhenNearEnd(MenuProvider provider) {
+    if (!provider.menuScreenHasMore ||
+        provider.menuScreenIsLoading ||
+        provider.menuScreenIsRefreshing ||
+        provider.menuScreenIsLoadingMore) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      if (_scrollController.position.extentAfter < context.h(320)) {
+        unawaited(provider.loadMoreMenuScreenItems());
+      }
     });
   }
 
@@ -153,6 +181,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
   void dispose() {
     _categoryOverlay?.remove();
     _categoryOverlay = null;
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -188,7 +217,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                   arguments: item.id,
                 );
                 if (context.mounted) {
-                  ref.read(menuProvider).load();
+                  ref.read(menuProvider).loadMenuScreen(forceRefresh: true);
                 }
               },
             ),
@@ -208,7 +237,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                   ),
                 );
                 if (context.mounted) {
-                  ref.read(menuProvider).load();
+                  ref.read(menuProvider).loadMenuScreen(forceRefresh: true);
                 }
               },
             ),
@@ -256,20 +285,21 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     }
     final provider = ref.watch(menuProvider);
     final colors = AppColors.of(context);
+    _loadMoreWhenNearEnd(provider);
 
     final pagePad = context.defaultScreenPadding();
-    final totalItems = provider.items.length;
-    final availableItems =
-        provider.items.where((item) => item.available).length;
+    final totalItems = provider.menuScreenTotalItems;
+    final availableItems = provider.menuScreenAvailableItems;
     final unavailableItems = totalItems - availableItems;
 
     Widget bodyContent;
-    final showGrid = !provider.isLoading && provider.filteredItems.isNotEmpty;
+    final filteredItems = provider.filteredMenuScreenItems;
+    final screenError = provider.menuScreenError ?? provider.errorMessage;
+    final showGrid = !provider.menuScreenIsLoading && filteredItems.isNotEmpty;
 
-    if (provider.isLoading) {
+    if (provider.menuScreenIsLoading) {
       bodyContent = const LoadingIndicator();
-    } else if (provider.errorMessage != null &&
-        provider.filteredItems.isEmpty) {
+    } else if (screenError != null && filteredItems.isEmpty) {
       bodyContent = Center(
         child: Padding(
           padding: EdgeInsets.all(context.w(24)),
@@ -278,14 +308,16 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
             children: [
               RdxActionButton(
                 label: 'Retry',
-                onPressed: () => provider.load(),
+                onPressed: () => provider.loadMenuScreen(forceRefresh: true),
                 isPrimary: true,
               ),
             ],
           ),
         ),
       );
-    } else if (provider.filteredItems.isEmpty) {
+    } else if (filteredItems.isEmpty && provider.menuScreenHasMore) {
+      bodyContent = const LoadingIndicator();
+    } else if (filteredItems.isEmpty) {
       bodyContent = const EmptyState(message: 'No menu items found');
     } else {
       bodyContent = const SizedBox.shrink();
@@ -295,6 +327,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
       backgroundColor: colors.background,
       body: SafeArea(
         child: CustomScrollView(
+          controller: _scrollController,
           slivers: [
             // Heading + Add Item
             SliverToBoxAdapter(
@@ -384,7 +417,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
               ),
             ),
 
-            if (provider.errorMessage != null)
+            if (screenError != null)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
@@ -397,7 +430,8 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
-                        onPressed: provider.load,
+                        onPressed: () =>
+                            provider.loadMenuScreen(forceRefresh: true),
                         child: Text(
                           'Retry',
                         ),
@@ -458,7 +492,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           label: 'Add Item',
           onPressed: () async {
             await Navigator.of(context).pushNamed(AppRoutes.editMenuItem);
-            if (context.mounted) ref.read(menuProvider).load();
+            if (context.mounted) {
+              ref.read(menuProvider).loadMenuScreen(forceRefresh: true);
+            }
           },
         ),
       ],
@@ -666,7 +702,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     MenuProvider provider,
     EdgeInsets pagePad,
   ) {
-    final items = provider.filteredItems;
+    final items = provider.filteredMenuScreenItems;
 
     return SliverPadding(
       padding: EdgeInsets.fromLTRB(
@@ -684,33 +720,57 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
           final cardWidth =
               (constraints.crossAxisExtent - ((columns - 1) * spacing)) /
                   columns;
-          final cards = <Widget>[];
+          final rowCount = (items.length + columns - 1) ~/ columns;
+          final hasLoadingFooter = provider.menuScreenIsLoadingMore;
 
-          for (final item in items) {
-            cards.add(
-              SizedBox(
-                key: ValueKey(item.id),
-                width: cardWidth,
-                child: MenuItemCard(
-                  item: item,
-                  onToggleAvailability: () => provider.toggleAvailability(item),
-                  onActions: (buttonContext) {
-                    _showMenuItemActions(buttonContext, item);
-                  },
-                ),
-              ),
-            );
-          }
+          return SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                if (index >= rowCount) {
+                  return Padding(
+                    padding: EdgeInsets.all(context.h(18)),
+                    child: const LoadingIndicator(),
+                  );
+                }
 
-          return SliverToBoxAdapter(
-            child: Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: cards,
+                final firstItemIndex = index * columns;
+                return Padding(
+                  padding: EdgeInsets.only(bottom: spacing),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var column = 0; column < columns; column++) ...[
+                        if (column > 0) SizedBox(width: spacing),
+                        SizedBox(
+                          width: cardWidth,
+                          child: firstItemIndex + column < items.length
+                              ? _menuItemCard(
+                                  provider,
+                                  items[firstItemIndex + column],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+              childCount: rowCount + (hasLoadingFooter ? 1 : 0),
             ),
           );
         },
       ),
+    );
+  }
+
+  Widget _menuItemCard(MenuProvider provider, MenuItemModel item) {
+    return MenuItemCard(
+      key: ValueKey(item.id),
+      item: item,
+      onToggleAvailability: () => provider.toggleAvailability(item),
+      onActions: (buttonContext) {
+        _showMenuItemActions(buttonContext, item);
+      },
     );
   }
 }

@@ -89,7 +89,10 @@ class _RewardsManagementScreenState
     await provider.load();
     if (!mounted) return;
     if (!provider.canRead) return;
-    await provider.loadTransactions();
+    await Future.wait([
+      provider.loadTransactions(),
+      provider.loadReferrals(),
+    ]);
     _log('Initial rewards load completed.');
   }
 
@@ -136,8 +139,11 @@ class _RewardsManagementScreenState
     });
 
     final provider = ref.read(rewardsAdminProvider);
-    if (index == 3) {
+    if (index == 2) {
       await provider.loadTransactions(type: _transactionType);
+    }
+    if (index == 1) {
+      await provider.loadReferrals();
     }
   }
 
@@ -713,13 +719,13 @@ class _RewardsManagementScreenState
       return _errorState(provider.load);
     }
     final readOnly = !provider.canConfigure;
-
     return _pageList(children: [
       _informationCard(
           icon: Icons.info_outline,
           title: 'How referrals work',
           message:
               'A new customer applies a friend’s code once. Both get the points you set below when the new customer reaches the home screen (after signup). Self-referrals and duplicates are blocked by the server.'),
+      _referralActivityTable(provider),
       if (readOnly)
         _informationCard(
             icon: Icons.admin_panel_settings_outlined,
@@ -761,6 +767,86 @@ class _RewardsManagementScreenState
                         ? null
                         : () => _saveReferralSettings(config, provider)))),
     ]);
+  }
+
+  Widget _referralActivityTable(RewardsAdminProvider provider) {
+    final referrals = provider.referrals;
+    return _panel(
+      title: 'Referral activity',
+      icon: Icons.group_add_outlined,
+      child: SizedBox(
+        height: context.h(420),
+        child: RdxTable(
+          showFooter: false,
+          columns: [
+            RdxTableColumn(title: 'REFERRER', minWidth: 150, flex: 1),
+            RdxTableColumn(title: 'NEW CUSTOMER', minWidth: 170, flex: 1.2),
+            RdxTableColumn(title: 'CODE', minWidth: 120, flex: 0.8),
+            RdxTableColumn(title: 'STATUS', minWidth: 120, flex: 0.8),
+            RdxTableColumn(title: 'POINTS', minWidth: 90, flex: 0.6),
+            RdxTableColumn(title: 'WHEN', minWidth: 140, flex: 1),
+          ],
+          rows: [
+            for (final referral in referrals)
+              [
+                _plainCell(_shortId(referral.referrerId)),
+                _plainCell(_shortId(referral.referredUserId)),
+                _plainCell(referral.referralCode),
+                _referralStatusBadge(referral.status),
+                _pointsCell(referral.pointsAwarded),
+                _plainCell(_date(referral.createdAt)),
+              ],
+          ],
+          emptyState: provider.isLoading
+              ? const LoadingIndicator()
+              : const EmptyState(message: 'No referral activity yet.'),
+          onScrollNearEnd: provider.hasMoreReferrals
+              ? () => provider.loadReferrals(nextPage: true)
+              : null,
+          scrollFooter: provider.isLoadingMoreReferrals
+              ? Padding(
+                  padding: EdgeInsets.symmetric(vertical: context.h(12)),
+                  child: const Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _referralStatusBadge(String status) {
+    final normalized = status.toLowerCase();
+    final color = normalized == 'qualified' || normalized == 'awarded'
+        ? AppColors.success
+        : normalized == 'cancelled' || normalized == 'expired'
+            ? AppColors.danger
+            : AppColors.warning;
+    final label = normalized.isEmpty
+        ? 'Pending'
+        : normalized[0].toUpperCase() + normalized.substring(1);
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.w(8),
+        vertical: context.h(3),
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: AppTextStyles.bodySmallSemi(context).copyWith(
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
   }
 
   Future<void> _saveReferralSettings(
@@ -902,22 +988,6 @@ class _RewardsManagementScreenState
                             'No activity yet. Points appear here after a paid delivered order, a checkout redemption, or a referral bonus.')))
           else ...[
             Expanded(child: _transactionTable(filtered)),
-            if (provider.hasMoreTransactions) ...[
-              SizedBox(height: context.h(8)),
-              Align(
-                  alignment: Alignment.center,
-                  child: OutlinedButton.icon(
-                      onPressed: provider.isLoading
-                          ? null
-                          : () => provider.loadTransactions(
-                              type: _transactionType,
-                              search: _transactionSearch,
-                              nextPage: true),
-                      icon:
-                          Icon(Icons.expand_more_rounded, size: context.h(18)),
-                      label:
-                          Text(provider.isLoading ? 'Loading…' : 'Load more'))),
-            ],
           ],
         ]));
   }
@@ -972,22 +1042,46 @@ class _RewardsManagementScreenState
   }
 
   Widget _transactionTable(List<RewardTransaction> items) {
-    return RdxTable(showFooter: false, columns: [
-      RdxTableColumn(title: 'USER', minWidth: 140, flex: 1.2),
-      RdxTableColumn(title: 'TYPE', minWidth: 110, flex: 0.9),
-      RdxTableColumn(title: 'POINTS', minWidth: 90, flex: 0.7),
-      RdxTableColumn(title: 'ORDER', minWidth: 120, flex: 1),
-      RdxTableColumn(title: 'WHEN', minWidth: 140, flex: 1),
-    ], rows: [
-      for (final item in items)
-        [
-          _plainCell(_shortId(item.userId)),
-          _typeBadge(item.type),
-          _pointsCell(item.points),
-          _plainCell(item.orderId ?? '—'),
-          _plainCell(_date(item.createdAt)),
-        ],
-    ]);
+    final provider = ref.read(rewardsAdminProvider);
+    return RdxTable(
+      showFooter: false,
+      columns: [
+        RdxTableColumn(title: 'USER', minWidth: 140, flex: 1.2),
+        RdxTableColumn(title: 'TYPE', minWidth: 110, flex: 0.9),
+        RdxTableColumn(title: 'POINTS', minWidth: 90, flex: 0.7),
+        RdxTableColumn(title: 'ORDER', minWidth: 120, flex: 1),
+        RdxTableColumn(title: 'WHEN', minWidth: 140, flex: 1),
+      ],
+      rows: [
+        for (final item in items)
+          [
+            _plainCell(_shortId(item.userId)),
+            _typeBadge(item.type),
+            _pointsCell(item.points),
+            _plainCell(item.orderId ?? '—'),
+            _plainCell(_date(item.createdAt)),
+          ],
+      ],
+      onScrollNearEnd: provider.hasMoreTransactions
+          ? () => provider.loadTransactions(
+                type: _transactionType,
+                search: _transactionSearch,
+                nextPage: true,
+              )
+          : null,
+      scrollFooter: provider.isLoadingMoreTransactions
+          ? Padding(
+              padding: EdgeInsets.symmetric(vertical: context.h(12)),
+              child: const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          : null,
+    );
   }
 
   Widget _typeBadge(RewardTransactionType type) {
@@ -1053,9 +1147,9 @@ class _RewardsManagementScreenState
         await provider.load();
         if (provider.canRead) await provider.loadTransactions();
       case 1:
+        await provider.loadReferrals();
       case 2:
         await provider.load();
-      case 3:
         await provider.loadTransactions(type: _transactionType);
     }
   }

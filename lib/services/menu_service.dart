@@ -3,14 +3,82 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/menu_item_model.dart';
 import 'admin_success_notification_service.dart';
 
+class MenuItemPageCursor {
+  const MenuItemPageCursor({
+    required this.name,
+    required this.id,
+  });
+
+  final String name;
+  final String id;
+
+  factory MenuItemPageCursor.fromJson(Map<String, dynamic> json) {
+    return MenuItemPageCursor(
+      name: json['name']?.toString() ?? '',
+      id: json['id']?.toString() ?? '',
+    );
+  }
+
+  Map<String, String> toJson() => {'name': name, 'id': id};
+}
+
+class MenuItemsPage {
+  const MenuItemsPage({
+    required this.items,
+    required this.cursor,
+    required this.hasMore,
+  });
+
+  final List<MenuItemModel> items;
+  final MenuItemPageCursor? cursor;
+  final bool hasMore;
+}
+
 class MenuService {
   MenuService({FirebaseFirestore? firestore})
       : _db = firestore ?? FirebaseFirestore.instance;
+
+  // Change this value to adjust how many menu items each server request loads.
+  static const int menuItemsPageSize = 16;
 
   final FirebaseFirestore _db;
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('menu_items');
+
+  Future<MenuItemsPage> fetchMenuItemsPage({
+    MenuItemPageCursor? cursor,
+  }) async {
+    Query<Map<String, dynamic>> query = _col
+        .orderBy('name')
+        .orderBy(FieldPath.documentId)
+        .limit(menuItemsPageSize);
+    if (cursor != null) {
+      query = query.startAfter([cursor.name, cursor.id]);
+    }
+
+    final snapshot = await query.get();
+    final items = snapshot.docs.map(MenuItemModel.fromFirestore).toList();
+    final lastItem = items.isEmpty ? null : items.last;
+    return MenuItemsPage(
+      items: items,
+      cursor: lastItem == null
+          ? cursor
+          : MenuItemPageCursor(name: lastItem.name, id: lastItem.id),
+      hasMore: items.length == menuItemsPageSize,
+    );
+  }
+
+  Future<({int total, int available})> fetchMenuItemCounts() async {
+    final counts = await Future.wait([
+      _col.count().get(),
+      _col.where('is_available', isEqualTo: true).count().get(),
+    ]);
+    return (
+      total: counts[0].count ?? 0,
+      available: counts[1].count ?? 0,
+    );
+  }
 
   Future<List<MenuItemModel>> fetchMenuItems() async {
     final snapshot = await _col.get();

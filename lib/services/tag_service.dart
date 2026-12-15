@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/category_page.dart';
 import '../models/tag_model.dart';
 import 'admin_success_notification_service.dart';
 
@@ -18,6 +19,8 @@ class TagService {
 
   final FirebaseFirestore _db;
 
+  static const int tagPageSize = 10;
+
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('menu_tags');
 
@@ -34,6 +37,42 @@ class TagService {
         ..sort((a, b) => a.name.compareTo(b.name));
       return tags;
     });
+  }
+
+  Query<Map<String, dynamic>> _pageQuery() =>
+      _col.orderBy('name').orderBy(FieldPath.documentId).limit(tagPageSize);
+
+  Stream<MenuManagePage<TagModel>> streamTagPage() {
+    return _pageQuery().snapshots().map((snapshot) {
+      final items = snapshot.docs.map(TagModel.fromFirestore).toList();
+      final last = items.isEmpty ? null : items.last;
+      return MenuManagePage(
+        items: items,
+        cursor: last == null
+            ? null
+            : MenuManagePageCursor(name: last.name, id: last.id),
+        hasMore: items.length == tagPageSize,
+      );
+    });
+  }
+
+  Future<MenuManagePage<TagModel>> fetchTagPage({
+    MenuManagePageCursor? cursor,
+  }) async {
+    var query = _pageQuery();
+    if (cursor != null) {
+      query = query.startAfter([cursor.name, cursor.id]);
+    }
+    final snapshot = await query.get();
+    final items = snapshot.docs.map(TagModel.fromFirestore).toList();
+    final last = items.isEmpty ? null : items.last;
+    return MenuManagePage(
+      items: items,
+      cursor: last == null
+          ? cursor
+          : MenuManagePageCursor(name: last.name, id: last.id),
+      hasMore: items.length == tagPageSize,
+    );
   }
 
   Future<TagModel> createTag({required String name}) async {

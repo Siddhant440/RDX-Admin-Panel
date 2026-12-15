@@ -34,10 +34,13 @@ const String _kAllItemValue = '__all_items__';
 
 class CreateCouponScreen extends ConsumerStatefulWidget {
   final CouponModel? existing;
+  final CouponModel? copyFrom;
+
   const CreateCouponScreen({
     super.key,
     this.existing,
-  });
+    this.copyFrom,
+  }) : assert(existing == null || copyFrom == null);
 
   @override
   ConsumerState<CreateCouponScreen> createState() => _CreateCouponScreenState();
@@ -252,10 +255,12 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
     super.initState();
     if (!ref.read(authProvider).permissions.canEditCoupons) return;
 
-    final existing = widget.existing;
+    final existing = widget.existing ?? widget.copyFrom;
 
     if (existing != null) {
-      codeController.text = existing.code;
+      if (widget.copyFrom == null) {
+        codeController.text = existing.code;
+      }
       descriptionController.text = existing.description;
       discountValueController.text = existing.discountValue.toString();
       minOrderController.text = existing.minOrderValue?.toString() ?? '';
@@ -871,6 +876,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
               hint: _categoriesLoading ? 'Loading...' : 'Select categories',
               allOptionValue: _kAllCategoryValue,
               clearOptionValue: _kNoneApplicabilityValue,
+              selectedOptionsFirst: true,
               searchable: true,
               searchHint: 'Search categories',
               enabled: !_categoriesLoading,
@@ -923,6 +929,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                 labelBuilder: _subCategoryLabel,
                 allOptionValue: _kAllSubCategoryValue,
                 clearOptionValue: _kNoneApplicabilityValue,
+                selectedOptionsFirst: true,
                 searchable: true,
                 searchHint: 'Search subcategories',
                 hint:
@@ -971,6 +978,7 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
                 labelBuilder: _itemLabel,
                 allOptionValue: _kAllItemValue,
                 clearOptionValue: _kNoneApplicabilityValue,
+                selectedOptionsFirst: true,
                 searchable: true,
                 searchHint: 'Search items',
                 hint: _itemsLoading ? 'Loading...' : 'Select items',

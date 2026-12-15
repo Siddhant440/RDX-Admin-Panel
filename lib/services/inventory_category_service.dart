@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/inventory_category_model.dart';
+import '../models/inventory_page.dart';
 import 'admin_success_notification_service.dart';
 
 class InventoryCategoryService {
@@ -7,6 +8,9 @@ class InventoryCategoryService {
       : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
+
+  // Change this value to adjust how many inventory categories each request loads.
+  static const int categoryPageSize = 10;
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('inventory_categories');
@@ -18,6 +22,30 @@ class InventoryCategoryService {
         .toList()
       ..sort((a, b) => a.name.compareTo(b.name));
     return categories;
+  }
+
+  Future<InventoryPage<InventoryCategoryModel>> fetchCategoryPage({
+    InventoryPageCursor? cursor,
+  }) async {
+    Query<Map<String, dynamic>> query = _col
+        .orderBy('name')
+        .orderBy(FieldPath.documentId)
+        .limit(categoryPageSize);
+    if (cursor != null) {
+      query = query.startAfter([cursor.name, cursor.id]);
+    }
+
+    final snapshot = await query.get();
+    final items =
+        snapshot.docs.map(InventoryCategoryModel.fromFirestore).toList();
+    final lastItem = items.isEmpty ? null : items.last;
+    return InventoryPage(
+      items: items,
+      cursor: lastItem == null
+          ? cursor
+          : InventoryPageCursor(name: lastItem.name, id: lastItem.id),
+      hasMore: items.length == categoryPageSize,
+    );
   }
 
   Stream<List<InventoryCategoryModel>> streamCategories() {

@@ -2271,7 +2271,6 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                   (value) => setState(() => _dietaryType = value),
                   _dietaryTypeLabel,
                   required: true,
-                  clearable: true,
                 );
                 final prep = _dropdown(
                   'Preparation Style',

@@ -4,6 +4,7 @@ const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const {
   isMenuItemVisible,
+  hasNewMenuItemTag,
   isPromotionActive,
   notificationDocumentId,
   orderStatusNotificationEventId,
@@ -82,7 +83,7 @@ exports.notifyMenuItemCreated = functions
   .firestore.document("menu_items/{itemId}")
   .onCreate(async (snapshot, context) => {
     const item = snapshot.data() || {};
-    if (!isMenuItemVisible(item)) return null;
+    if (!isMenuItemVisible(item) || !hasNewMenuItemTag(item)) return null;
 
     return publishEvent(
       "menu",

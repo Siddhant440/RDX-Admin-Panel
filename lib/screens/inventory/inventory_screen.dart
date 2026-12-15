@@ -25,7 +25,11 @@ class InventoryScreen extends ConsumerStatefulWidget {
 }
 
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
+  static const int _categoryPageSize = 14;
+
   final _searchController = TextEditingController();
+  final _categoryScrollController = ScrollController();
+  int _visibleCategoryCount = _categoryPageSize;
 
   /// Separate controllers for Add vs Use so both can be entered at once.
   final Map<String, TextEditingController> _addStockControllers = {};
@@ -39,6 +43,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   @override
   void initState() {
     super.initState();
+    _categoryScrollController.addListener(_loadMoreCategoriesWhenNearEnd);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(inventoryProvider).load();
@@ -48,6 +53,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _categoryScrollController
+      ..removeListener(_loadMoreCategoriesWhenNearEnd)
+      ..dispose();
     for (final c in _addStockControllers.values) {
       c.dispose();
     }
@@ -380,26 +388,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           InventoryStockStatusBadge(status: item.status),
         ];
       }).toList(),
-      scrollFooter: provider.hasMore
+      scrollFooter: provider.isLoadingMore
           ? Padding(
-              padding: EdgeInsets.symmetric(vertical: context.h(8)),
-              child: Align(
-                alignment: Alignment.center,
-                child: OutlinedButton.icon(
-                  onPressed: provider.isLoadingMore || provider.isLoading
-                      ? null
-                      : provider.loadMore,
-                  icon: Icon(
-                    Icons.expand_more_rounded,
-                    size: context.h(18),
-                  ),
-                  label: Text(
-                    provider.isLoadingMore ? 'Loading…' : 'Load more',
-                  ),
+              padding: EdgeInsets.symmetric(vertical: context.h(12)),
+              child: Center(
+                child: SizedBox(
+                  height: context.h(20),
+                  width: context.h(20),
+                  child: const CircularProgressIndicator(strokeWidth: 2),
                 ),
               ),
             )
           : null,
+      onScrollNearEnd: provider.hasMore ? provider.loadMore : null,
       onRowTap: (index) => _openItemDetails(context, items[index]),
     );
   }
@@ -465,14 +466,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           Divider(height: context.h(1), color: colors.divider),
           Expanded(
             child: Scrollbar(
+              controller: _categoryScrollController,
               child: ListView(
+                controller: _categoryScrollController,
                 primary: false,
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: ClampingScrollPhysics(),
                 ),
                 padding: EdgeInsets.zero,
                 children: [
-                  for (final category in _categoryNames(provider))
+                  _categoryTile(context, provider, 'All'),
+                  for (final category in provider.categories
+                      .where((category) => category != 'All')
+                      .take(_visibleCategoryCount))
                     _categoryTile(context, provider, category),
                 ],
               ),
@@ -505,10 +511,21 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     );
   }
 
-  List<String> _categoryNames(InventoryProvider provider) => [
-        'All',
-        ...provider.categories.where((category) => category != 'All'),
-      ];
+  void _loadMoreCategoriesWhenNearEnd() {
+    if (!_categoryScrollController.hasClients ||
+        _categoryScrollController.position.extentAfter >= 120 ||
+        _visibleCategoryCount >=
+            ref
+                .read(inventoryProvider)
+                .categories
+                .where((category) => category != 'All')
+                .length) {
+      return;
+    }
+    setState(() {
+      _visibleCategoryCount += _categoryPageSize;
+    });
+  }
 
   Widget _categoryTile(
     BuildContext context,

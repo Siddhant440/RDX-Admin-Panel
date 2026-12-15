@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/category_page.dart';
 import '../models/regionality_model.dart';
 import 'admin_success_notification_service.dart';
 
@@ -16,6 +17,8 @@ class RegionalityService {
       : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
+
+  static const int regionalityPageSize = 10;
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('menu_regionalities');
@@ -37,6 +40,44 @@ class RegionalityService {
         ..sort((a, b) => a.name.compareTo(b.name));
       return regionalities;
     });
+  }
+
+  Query<Map<String, dynamic>> _pageQuery() => _col
+      .orderBy('name')
+      .orderBy(FieldPath.documentId)
+      .limit(regionalityPageSize);
+
+  Stream<MenuManagePage<RegionalityModel>> streamRegionalityPage() {
+    return _pageQuery().snapshots().map((snapshot) {
+      final items = snapshot.docs.map(RegionalityModel.fromFirestore).toList();
+      final last = items.isEmpty ? null : items.last;
+      return MenuManagePage(
+        items: items,
+        cursor: last == null
+            ? null
+            : MenuManagePageCursor(name: last.name, id: last.id),
+        hasMore: items.length == regionalityPageSize,
+      );
+    });
+  }
+
+  Future<MenuManagePage<RegionalityModel>> fetchRegionalityPage({
+    MenuManagePageCursor? cursor,
+  }) async {
+    var query = _pageQuery();
+    if (cursor != null) {
+      query = query.startAfter([cursor.name, cursor.id]);
+    }
+    final snapshot = await query.get();
+    final items = snapshot.docs.map(RegionalityModel.fromFirestore).toList();
+    final last = items.isEmpty ? null : items.last;
+    return MenuManagePage(
+      items: items,
+      cursor: last == null
+          ? cursor
+          : MenuManagePageCursor(name: last.name, id: last.id),
+      hasMore: items.length == regionalityPageSize,
+    );
   }
 
   /// Creates a regionality with a readable slug ID derived from the name

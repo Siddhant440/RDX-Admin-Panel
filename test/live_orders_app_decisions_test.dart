@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rdx_admin/core/store/order_screen_cache.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/models/order_model.dart';
+import 'package:rdx_admin/models/order_page.dart';
 import 'package:rdx_admin/providers/live_orders_provider.dart';
 import 'package:rdx_admin/providers/notification_provider.dart';
 import 'package:rdx_admin/providers/order_providers.dart';
@@ -20,7 +22,10 @@ import 'package:rdx_admin/core/utils/responsive_size.dart';
 void main() {
   test('unpaid orders can advance to delivered', () async {
     final service = _FakeOrderService([_appOrder('order-unpaid')]);
-    final liveOrders = LiveOrdersProvider(service);
+    final liveOrders = LiveOrdersProvider(
+      service,
+      screenCache: _TestOrderScreenCache(),
+    );
 
     await liveOrders.advanceStatus(
       _appOrder('order-unpaid', status: OrderStatus.ready),
@@ -31,13 +36,84 @@ void main() {
     expect(service.statusUpdates.single.newStatus, OrderStatus.delivered);
   });
 
+  test('live preparing orders advance directly to served', () async {
+    final service = _FakeOrderService([
+      _staffOrder('live-order', status: OrderStatus.preparing),
+    ]);
+    final liveOrders = LiveOrdersProvider(
+      service,
+      screenCache: _TestOrderScreenCache(),
+    );
+
+    await liveOrders.advanceLiveStatus(
+      _staffOrder('live-order', status: OrderStatus.preparing),
+    );
+
+    expect(service.statusUpdates, hasLength(1));
+    expect(service.statusUpdates.single.newStatus, OrderStatus.delivered);
+  });
+
+  testWidgets('live board only shows preparing, served, and cancelled',
+      (tester) async {
+    final service = _FakeOrderService([
+      _staffOrder('live-preparing', status: OrderStatus.preparing),
+      _staffOrder('live-served', status: OrderStatus.delivered),
+      _staffOrder('live-cancelled', status: OrderStatus.cancelled),
+    ]);
+    final liveOrders = LiveOrdersProvider(
+      service,
+      screenCache: _TestOrderScreenCache(),
+    );
+    final notifications = NotificationProvider(_FakeNotificationService());
+    await liveOrders.load();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          liveOrdersProvider.overrideWith((ref) => liveOrders),
+          notificationProvider.overrideWith((ref) => notifications),
+          orderServiceProvider.overrideWithValue(service),
+        ],
+        child: const MaterialApp(home: LiveOrdersScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(liveOrders.overviewStats.liveCount, 1);
+    expect(liveOrders.overviewStats.pendingPaymentCount, 2);
+    expect(
+      find.byKey(const ValueKey('live-orders-section-PREPARING')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('live-orders-section-SERVED')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('live-orders-section-CANCELLED')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('live-orders-section-LIVE ORDERS')),
+      findsNothing,
+    );
+    expect(
+        find.byKey(const ValueKey('live-orders-section-READY')), findsNothing);
+    expect(find.text('Mark Served'), findsOneWidget);
+    expect(find.text('Pay Now'), findsNWidgets(2));
+  });
+
   testWidgets('pending app orders can be accepted or rejected', (tester) async {
     final service = _FakeOrderService([
       _appOrder('order-1'),
       _appOrder('order-2'),
     ]);
-    final liveOrders = LiveOrdersProvider(service);
+    final liveOrders = LiveOrdersProvider(
+      service,
+      screenCache: _TestOrderScreenCache(),
+    );
     final notifications = NotificationProvider(_FakeNotificationService());
+    await liveOrders.load();
 
     await tester.pumpWidget(
       ProviderScope(
@@ -168,11 +244,40 @@ OrderModel _appOrder(
       deliveryAddress: '',
       status: status,
       total: 10,
-      createdAt: DateTime(2026, 12, 1),
+      createdAt:
+          id == 'order-2' ? DateTime(2026, 12, 1) : DateTime(2026, 12, 2),
       items: const [],
       orderSource: OrderSource.app,
       paymentStatus: PaymentStatus.unpaid,
     );
+
+OrderModel _staffOrder(
+  String id, {
+  OrderStatus status = OrderStatus.preparing,
+}) =>
+    OrderModel(
+      id: id,
+      customerName: 'Walk-in',
+      customerPhone: '',
+      deliveryAddress: '',
+      status: status,
+      total: 10,
+      createdAt: DateTime(2026, 12, 1),
+      items: const [],
+      orderSource: OrderSource.staff,
+      paymentStatus: PaymentStatus.unpaid,
+    );
+
+class _TestOrderScreenCache extends OrderScreenCache {
+  @override
+  Future<Map<String, dynamic>?> read(String sectionKey) async => null;
+
+  @override
+  Future<void> write(
+    String sectionKey,
+    Map<String, dynamic> snapshot,
+  ) async {}
+}
 
 class _FakeOrderService implements OrderService {
   _FakeOrderService(this.orders);
@@ -187,6 +292,68 @@ class _FakeOrderService implements OrderService {
             ? orders
             : orders.where((order) => order.orderSource == source).toList(),
       );
+
+  @override
+  Future<int> countOrders({
+    required List<OrderStatus> statuses,
+    OrderSource? source,
+    PaymentStatus? paymentStatus,
+  }) async =>
+      orders
+          .where((order) =>
+              statuses.contains(order.status) &&
+              (source == null || order.orderSource == source) &&
+              (paymentStatus == null || order.paymentStatus == paymentStatus))
+          .length;
+
+  @override
+  Stream<OrderPage> watchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    PaymentStatus? paymentStatus,
+  }) =>
+      Stream.value(_page(
+        orders.where((order) =>
+            statuses.contains(order.status) &&
+            order.orderSource == source &&
+            (paymentStatus == null || order.paymentStatus == paymentStatus)),
+      ));
+
+  @override
+  Future<OrderPage> fetchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    required OrderPageCursor cursor,
+    PaymentStatus? paymentStatus,
+  }) async {
+    final filtered = orders.where((order) =>
+        statuses.contains(order.status) &&
+        order.orderSource == source &&
+        (paymentStatus == null || order.paymentStatus == paymentStatus) &&
+        (order.createdAt.isBefore(cursor.createdAt) ||
+            (order.createdAt == cursor.createdAt &&
+                order.id.compareTo(cursor.id) < 0)));
+    return _page(filtered);
+  }
+
+  OrderPage _page(Iterable<OrderModel> source) {
+    final filtered = source.toList()
+      ..sort((first, second) {
+        final byDate = second.createdAt.compareTo(first.createdAt);
+        return byDate != 0 ? byDate : second.id.compareTo(first.id);
+      });
+    final pageOrders = filtered.take(OrderService.liveOrderPageSize).toList();
+    return OrderPage(
+      orders: pageOrders,
+      hasMore: filtered.length > OrderService.liveOrderPageSize,
+      cursor: pageOrders.isEmpty
+          ? null
+          : OrderPageCursor(
+              createdAt: pageOrders.last.createdAt,
+              id: pageOrders.last.id,
+            ),
+    );
+  }
 
   @override
   Future<void> updateOrderStatus({

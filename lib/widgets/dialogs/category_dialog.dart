@@ -33,6 +33,7 @@ class CategoryEntryDialog<T> extends StatefulWidget {
 
   /// Optional label for the primary action button (defaults to "Save").
   final String? saveButtonLabel;
+  final String? Function(String name)? validateName;
   final Future<T> Function(String name, List<String> subNames) onSave;
 
   const CategoryEntryDialog({
@@ -53,6 +54,7 @@ class CategoryEntryDialog<T> extends StatefulWidget {
     this.initialSelection,
     this.onSelectionChanged,
     this.saveButtonLabel,
+    this.validateName,
     required this.onSave,
   });
 
@@ -76,6 +78,7 @@ class CategoryEntryDialog<T> extends StatefulWidget {
     String? initialSelection,
     ValueChanged<String>? onSelectionChanged,
     String? saveButtonLabel,
+    String? Function(String name)? validateName,
     required Future<T> Function(String name, List<String> subNames) onSave,
   }) {
     return showDialog<T>(
@@ -98,6 +101,7 @@ class CategoryEntryDialog<T> extends StatefulWidget {
         initialSelection: initialSelection,
         onSelectionChanged: onSelectionChanged,
         saveButtonLabel: saveButtonLabel,
+        validateName: validateName,
         onSave: onSave,
       ),
     );
@@ -112,6 +116,7 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
   final TextEditingController _subItemController = TextEditingController();
   late final List<String> _subItems;
   String? _selection;
+  String? _nameError;
   bool _saving = false;
 
   /// True when this dialog is being used for categories (sub-items UI).
@@ -133,6 +138,7 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
   bool get _canSubmit {
     final nameFilled = _nameController.text.trim().isNotEmpty;
     return nameFilled &&
+        _nameError == null &&
         _subItemController.text.trim().isEmpty &&
         (!_showSelection || widget.selectionOptions.contains(_selection));
   }
@@ -179,6 +185,31 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
     setState(() {
       _subItems.remove(name);
     });
+  }
+
+  Future<void> _editSubItem(String currentName) async {
+    final updatedName = await CategoryEntryDialog.show<String>(
+      context,
+      title: 'Edit Subcategory',
+      editTitle: 'Edit Subcategory',
+      nameLabel: 'Subcategory Name *',
+      nameHint: 'e.g. Noodles',
+      initialName: currentName,
+      validateName: (name) {
+        if (name.isNotEmpty &&
+            name.toLowerCase() != currentName.toLowerCase() &&
+            _subItems.any((item) => item.toLowerCase() == name.toLowerCase())) {
+          return 'This subcategory already exists.';
+        }
+        return null;
+      },
+      onSave: (name, _) async => name.trim(),
+    );
+
+    if (updatedName == null || !mounted) return;
+    final index = _subItems.indexOf(currentName);
+    if (index == -1) return;
+    setState(() => _subItems[index] = updatedName);
   }
 
   Future<void> _submit() async {
@@ -260,8 +291,18 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
                 maxLength: widget.nameMaxLength,
                 label: widget.nameLabel,
                 hint: widget.nameHint,
-                onChanged: (_) => setState(() {}),
+                onChanged: (value) => setState(
+                  () => _nameError = widget.validateName?.call(value.trim()),
+                ),
               ),
+              if (_nameError != null) ...[
+                SizedBox(height: context.h(4)),
+                Text(
+                  _nameError!,
+                  style: AppTextStyles.bodySmall(context)
+                      .copyWith(color: AppColors.danger),
+                ),
+              ],
               if (_showSubItems) ...[
                 SizedBox(height: context.h(16)),
                 Text(
@@ -309,16 +350,24 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
                 ),
                 if (_subItems.isNotEmpty) ...[
                   SizedBox(height: context.h(10)),
-                  Wrap(
-                    spacing: context.w(8),
-                    runSpacing: context.h(8),
-                    children: [
-                      for (final name in _subItems)
-                        _SubItemChip(
-                          label: name,
-                          onDeleted: () => _removeSubItem(name),
-                        ),
-                    ],
+                  SizedBox(
+                    height: context.h(52),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final name in _subItems)
+                            Padding(
+                              padding: EdgeInsets.only(right: context.w(8)),
+                              child: _SubItemChip(
+                                label: name,
+                                onEdited: () => _editSubItem(name),
+                                onDeleted: () => _removeSubItem(name),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ],
@@ -359,10 +408,12 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
 
 class _SubItemChip extends StatelessWidget {
   final String label;
+  final VoidCallback onEdited;
   final VoidCallback onDeleted;
 
   const _SubItemChip({
     required this.label,
+    required this.onEdited,
     required this.onDeleted,
   });
 
@@ -371,8 +422,8 @@ class _SubItemChip extends StatelessWidget {
     final colors = AppColors.of(context);
     return Container(
       padding: EdgeInsets.only(
-        left: context.w(14),
-        right: context.w(4),
+        left: context.w(10),
+        right: context.w(8),
         top: context.h(8),
         bottom: context.h(8),
       ),
@@ -389,20 +440,36 @@ class _SubItemChip extends StatelessWidget {
             style: AppTextStyles.bodySemi(context)
                 .copyWith(color: colors.textSecondary),
           ),
-          SizedBox(width: context.w(4)),
-          InkWell(
-            onTap: onDeleted,
-            borderRadius: BorderRadius.circular(context.h(20)),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.w(4),
-                vertical: context.h(2),
-              ),
-              child: Icon(
-                Icons.close_rounded,
-                size: context.h(14),
-                color: colors.textMuted,
-              ),
+          SizedBox(width: context.w(8).clamp(8.0, 12.0)),
+          IconButton(
+            tooltip: 'Edit $label',
+            onPressed: onEdited,
+            visualDensity: VisualDensity.compact,
+            constraints: BoxConstraints.tightFor(
+              width: context.h(32),
+              height: context.h(32),
+            ),
+            padding: EdgeInsets.zero,
+            icon: Icon(
+              Icons.edit_outlined,
+              size: context.h(16),
+              color: colors.textMuted,
+            ),
+          ),
+          SizedBox(width: context.w(8).clamp(8.0, 12.0)),
+          IconButton(
+            tooltip: 'Remove $label',
+            onPressed: onDeleted,
+            visualDensity: VisualDensity.compact,
+            constraints: BoxConstraints.tightFor(
+              width: context.h(32),
+              height: context.h(32),
+            ),
+            padding: EdgeInsets.zero,
+            icon: Icon(
+              Icons.close_rounded,
+              size: context.h(16),
+              color: colors.textMuted,
             ),
           ),
         ],

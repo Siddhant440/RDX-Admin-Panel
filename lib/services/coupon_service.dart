@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/coupon_model.dart';
+import '../models/promotion_page.dart';
 import 'admin_success_notification_service.dart';
 
 class CouponService {
@@ -9,6 +10,28 @@ class CouponService {
   final FirebaseFirestore _db;
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('coupons');
+
+  Future<PromotionPage<CouponModel>> fetchCouponPage({String? cursor}) async {
+    Query<Map<String, dynamic>> query =
+        _col.orderBy(FieldPath.documentId).limit(promotionScreenPageSize);
+    if (cursor != null) query = query.startAfter([cursor]);
+
+    final snapshot = await query.get();
+    return PromotionPage(
+      items: snapshot.docs.map(CouponModel.fromFirestore).toList(),
+      cursor: snapshot.docs.isEmpty ? cursor : snapshot.docs.last.id,
+      hasMore: snapshot.docs.length == promotionScreenPageSize,
+    );
+  }
+
+  Future<int> fetchActiveCouponCount({PromotionAudience? audience}) async {
+    Query<Map<String, dynamic>> query =
+        _col.where('status', isEqualTo: CouponStatus.active.name);
+    if (audience != null) {
+      query = query.where('audience', isEqualTo: audience.name);
+    }
+    return (await query.count().get()).count ?? 0;
+  }
 
   Future<List<CouponModel>> fetchCoupons() async {
     final snap = await _col.get();

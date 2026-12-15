@@ -74,6 +74,34 @@ void main() {
     expect(find.text('Load more'), findsOneWidget);
   });
 
+  testWidgets('notifies when the table scrolls near its end', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 280));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var loadMoreCalls = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RdxTable(
+            columns: const [
+              RdxTableColumn(title: 'Item', minWidth: 180),
+            ],
+            rows: List.generate(
+              20,
+              (index) => [Text('Item $index')],
+            ),
+            onScrollNearEnd: () => loadMoreCalls++,
+          ),
+        ),
+      ),
+    );
+
+    await tester.dragFrom(const Offset(120, 240), const Offset(0, -600));
+    await tester.pumpAndSettle();
+
+    expect(loadMoreCalls, greaterThan(0));
+  });
+
   testWidgets('empty state keeps table headers visible', (tester) async {
     await tester.binding.setSurfaceSize(const Size(600, 400));
     addTearDown(() => tester.binding.setSurfaceSize(null));

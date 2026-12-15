@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/models/coupon_model.dart';
 import 'package:rdx_admin/models/offer_model.dart';
+import 'package:rdx_admin/models/promotion_page.dart';
 import 'package:rdx_admin/providers/coupon_provider.dart';
 import 'package:rdx_admin/providers/offer_provider.dart';
 import 'package:rdx_admin/services/coupon_service.dart';
@@ -73,6 +74,14 @@ class _FakeCouponService implements CouponService {
   Future<List<CouponModel>> fetchCoupons() async => coupons;
 
   @override
+  Future<PromotionPage<CouponModel>> fetchCouponPage({String? cursor}) async {
+    return PromotionPage(items: const [], cursor: cursor, hasMore: false);
+  }
+
+  @override
+  Future<int> fetchActiveCouponCount({PromotionAudience? audience}) async => 0;
+
+  @override
   Future<void> createCoupon(CouponModel coupon) async {}
 
   @override
@@ -95,6 +104,18 @@ class _FakeOfferService implements OfferService {
 
   @override
   Future<List<OfferModel>> fetchOffers() async => offers;
+
+  @override
+  Future<PromotionPage<OfferModel>> fetchOfferPage({String? cursor}) async {
+    return PromotionPage(items: const [], cursor: cursor, hasMore: false);
+  }
+
+  @override
+  Future<({int offers, int freebies})> fetchActiveOfferCounts({
+    PromotionAudience? audience,
+  }) async {
+    return (offers: 0, freebies: 0);
+  }
 
   @override
   Future<void> createOffer(OfferModel offer) async {}

@@ -3,34 +3,59 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/store/menu_screen_cache.dart';
 import '../models/category_model.dart';
 import '../models/menu_item_model.dart';
 import '../services/category_service.dart';
 import '../services/menu_service.dart';
 
 class MenuProvider extends ChangeNotifier {
-  MenuProvider(this._service, {CategoryService? categoryService})
-      : _categoryService = categoryService ?? CategoryService();
+  MenuProvider(
+    this._service, {
+    CategoryService? categoryService,
+    MenuScreenCache? menuScreenCache,
+    this.menuScreenCacheMaxAge = const Duration(minutes: 10),
+  })  : _categoryService = categoryService ?? CategoryService(),
+        _menuScreenCache = menuScreenCache ?? MenuScreenCache();
 
   final MenuService _service;
   final CategoryService _categoryService;
+  final MenuScreenCache _menuScreenCache;
+  final Duration menuScreenCacheMaxAge;
 
   List<MenuItemModel> _items = [];
+  List<MenuItemModel> _menuScreenItems = [];
   List<CategoryModel> _categoryList = [];
   StreamSubscription<List<MenuItemModel>>? _itemsSubscription;
   StreamSubscription<List<CategoryModel>>? _categoriesSubscription;
   bool _hasItemsSnapshot = false;
   bool _hasCategoriesSnapshot = false;
+  bool _hasMenuScreenSnapshot = false;
+  bool _menuScreenCacheRestored = false;
+  bool _disposed = false;
+  int _menuScreenRequestId = 0;
+  MenuItemPageCursor? _menuScreenCursor;
+  DateTime? menuScreenLastSyncedAt;
+  Future<void>? _menuScreenLoadFuture;
   String? _itemsError;
   String? _categoriesError;
 
   bool isLoading = false;
   String? errorMessage;
+  bool menuScreenIsLoading = false;
+  bool menuScreenIsLoadingMore = false;
+  bool menuScreenIsRefreshing = false;
+  bool menuScreenHasMore = false;
+  int menuScreenTotalItems = 0;
+  int menuScreenAvailableItems = 0;
+  String? menuScreenError;
 
   String selectedCategory = 'All';
   String searchQuery = '';
 
   List<MenuItemModel> get items => List.unmodifiable(_items);
+  List<MenuItemModel> get menuScreenItems =>
+      List.unmodifiable(_menuScreenItems);
 
   /// Categories as fetched from the `menu_categories` collection, each
   /// carrying its own (optional) subcategories. No hardcoded category.
@@ -40,9 +65,17 @@ class MenuProvider extends ChangeNotifier {
       ['All', ..._categoryList.map((category) => category.name)];
 
   List<MenuItemModel> get filteredItems {
+    return _filterItems(_items);
+  }
+
+  List<MenuItemModel> get filteredMenuScreenItems {
+    return _filterItems(_menuScreenItems);
+  }
+
+  List<MenuItemModel> _filterItems(List<MenuItemModel> source) {
     final query = searchQuery.trim().toLowerCase();
 
-    return _items.where((item) {
+    return source.where((item) {
       final matchesCategory = selectedCategory == 'All' ||
           item.primaryCategoryId == _categoryId(selectedCategory);
 
@@ -87,8 +120,8 @@ class MenuProvider extends ChangeNotifier {
     };
   }
 
-  /// Starts the menu and category listeners once. Calling this again after
-  /// navigation is harmless; a failed listener is restarted on retry.
+  /// Starts the full menu and category listeners for screens that need all
+  /// menu items. Calling this again after navigation is harmless.
   Future<void> load() {
     if (_itemsSubscription != null && _categoriesSubscription != null) {
       return Future<void>.value();
@@ -102,62 +135,246 @@ class MenuProvider extends ChangeNotifier {
     notifyListeners();
 
     if (_itemsSubscription == null) {
-      late final StreamSubscription<List<MenuItemModel>> subscription;
-      subscription = _service.streamMenuItems().listen(
-        _applyItemsSnapshot,
-        onError: (Object error, StackTrace stackTrace) {
-          _log('Menu item stream failed', error, stackTrace);
-          if (identical(_itemsSubscription, subscription)) {
-            _itemsSubscription = null;
-          }
-          unawaited(subscription.cancel());
-          _setStreamError(
-            'Unable to receive live menu item updates.',
-            isItems: true,
-          );
-        },
-        onDone: () {
-          if (identical(_itemsSubscription, subscription)) {
-            _itemsSubscription = null;
-            _setStreamError(
-              'Live menu item updates have stopped.',
-              isItems: true,
-            );
-          }
-        },
-      );
-      _itemsSubscription = subscription;
+      _startItemsListener();
     }
 
     if (_categoriesSubscription == null) {
-      late final StreamSubscription<List<CategoryModel>> subscription;
-      subscription = _categoryService.streamCategories().listen(
-        _applyCategoriesSnapshot,
-        onError: (Object error, StackTrace stackTrace) {
-          _log('Menu category stream failed', error, stackTrace);
-          if (identical(_categoriesSubscription, subscription)) {
-            _categoriesSubscription = null;
-          }
-          unawaited(subscription.cancel());
-          _setStreamError(
-            'Unable to receive live menu category updates.',
-            isItems: false,
-          );
-        },
-        onDone: () {
-          if (identical(_categoriesSubscription, subscription)) {
-            _categoriesSubscription = null;
-            _setStreamError(
-              'Live menu category updates have stopped.',
-              isItems: false,
-            );
-          }
-        },
-      );
-      _categoriesSubscription = subscription;
+      _startCategoriesListener();
     }
 
     return Future<void>.value();
+  }
+
+  /// Loads cached and paginated menu data for the menu screen only.
+  Future<void> loadMenuScreen({bool forceRefresh = false}) {
+    if (_categoriesSubscription == null) {
+      _categoriesError = null;
+      _startCategoriesListener();
+    }
+    if (forceRefresh && _itemsError == null) {
+      errorMessage = _categoriesError;
+    }
+    final existingLoad = _menuScreenLoadFuture;
+    if (existingLoad != null) return existingLoad;
+    final load = _loadMenuScreen(forceRefresh: forceRefresh);
+    _menuScreenLoadFuture = load;
+    return load.whenComplete(() {
+      if (identical(_menuScreenLoadFuture, load)) {
+        _menuScreenLoadFuture = null;
+      }
+    });
+  }
+
+  Future<void> _loadMenuScreen({required bool forceRefresh}) async {
+    await _restoreMenuScreenCache();
+    if (_disposed) return;
+
+    final age = menuScreenLastSyncedAt == null
+        ? null
+        : DateTime.now().difference(menuScreenLastSyncedAt!);
+    final isStale = age == null || age > menuScreenCacheMaxAge;
+    if (forceRefresh || !_hasMenuScreenSnapshot || isStale) {
+      await refreshMenuScreen(keepDepth: _menuScreenItems.isNotEmpty);
+    }
+  }
+
+  Future<void> _restoreMenuScreenCache() async {
+    if (_menuScreenCacheRestored) return;
+    _menuScreenCacheRestored = true;
+    final cached = await _menuScreenCache.read();
+    if (_disposed || cached == null) return;
+
+    final cachedItems = cached['items'];
+    if (cachedItems is! List) return;
+    final items = <MenuItemModel>[];
+    for (final entry in cachedItems) {
+      if (entry is Map) {
+        items.add(
+          MenuItemModel.fromJson(Map<String, dynamic>.from(entry)),
+        );
+      }
+    }
+
+    final rawCursor = cached['cursor'];
+    _menuScreenCursor = rawCursor is Map
+        ? MenuItemPageCursor.fromJson(Map<String, dynamic>.from(rawCursor))
+        : null;
+    _menuScreenItems = items;
+    menuScreenHasMore = cached['has_more'] == true && _menuScreenCursor != null;
+    menuScreenTotalItems = int.tryParse('${cached['total_items']}') ?? 0;
+    menuScreenAvailableItems =
+        int.tryParse('${cached['available_items']}') ?? 0;
+    menuScreenLastSyncedAt =
+        DateTime.tryParse(cached['saved_at']?.toString() ?? '');
+    _hasMenuScreenSnapshot = true;
+    menuScreenError = null;
+    notifyListeners();
+  }
+
+  Future<void> refreshMenuScreen({bool keepDepth = true}) async {
+    if (_disposed || menuScreenIsRefreshing) return;
+    final requestId = ++_menuScreenRequestId;
+    final targetCount = keepDepth && _menuScreenItems.isNotEmpty
+        ? _menuScreenItems.length
+        : MenuService.menuItemsPageSize;
+    menuScreenError = null;
+    menuScreenIsLoading = _menuScreenItems.isEmpty;
+    menuScreenIsLoadingMore = false;
+    menuScreenIsRefreshing = true;
+    notifyListeners();
+
+    final refreshedItems = <MenuItemModel>[];
+    MenuItemPageCursor? cursor;
+    var hasMore = false;
+    try {
+      do {
+        final page = await _service.fetchMenuItemsPage(cursor: cursor);
+        if (_disposed || requestId != _menuScreenRequestId) return;
+        refreshedItems.addAll(page.items);
+        cursor = page.cursor;
+        hasMore = page.hasMore;
+        if (page.items.isEmpty) break;
+      } while (refreshedItems.length < targetCount && hasMore);
+
+      try {
+        final counts = await _service.fetchMenuItemCounts();
+        if (_disposed || requestId != _menuScreenRequestId) return;
+        menuScreenTotalItems = counts.total;
+        menuScreenAvailableItems =
+            counts.available.clamp(0, counts.total).toInt();
+      } catch (error, stackTrace) {
+        _log('Fetching menu item counts failed', error, stackTrace);
+      }
+
+      _menuScreenItems = refreshedItems;
+      _menuScreenCursor = cursor;
+      menuScreenHasMore = hasMore;
+      menuScreenLastSyncedAt = DateTime.now();
+      _hasMenuScreenSnapshot = true;
+      await _persistMenuScreenCache();
+    } catch (error, stackTrace) {
+      _log('Refreshing paginated menu items failed', error, stackTrace);
+      if (_menuScreenItems.isEmpty) {
+        menuScreenError = 'Unable to load menu items.';
+      } else {
+        menuScreenError = 'Could not refresh menu items. Showing saved data.';
+      }
+    } finally {
+      if (!_disposed && requestId == _menuScreenRequestId) {
+        menuScreenIsLoading = false;
+        menuScreenIsRefreshing = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> loadMoreMenuScreenItems() async {
+    final cursor = _menuScreenCursor;
+    if (_disposed ||
+        !menuScreenHasMore ||
+        menuScreenIsLoading ||
+        menuScreenIsRefreshing ||
+        menuScreenIsLoadingMore ||
+        cursor == null) {
+      return;
+    }
+
+    final requestId = _menuScreenRequestId;
+    menuScreenIsLoadingMore = true;
+    menuScreenError = null;
+    notifyListeners();
+    try {
+      final page = await _service.fetchMenuItemsPage(cursor: cursor);
+      if (_disposed || requestId != _menuScreenRequestId) return;
+
+      final knownIds = _menuScreenItems.map((item) => item.id).toSet();
+      _menuScreenItems = [
+        ..._menuScreenItems,
+        ...page.items.where((item) => knownIds.add(item.id)),
+      ];
+      _menuScreenCursor = page.cursor;
+      menuScreenHasMore = page.hasMore;
+      menuScreenLastSyncedAt = DateTime.now();
+      await _persistMenuScreenCache();
+    } catch (error, stackTrace) {
+      _log('Loading another menu page failed', error, stackTrace);
+      menuScreenError =
+          'Could not load more menu items. Check your connection.';
+    } finally {
+      if (!_disposed && requestId == _menuScreenRequestId) {
+        menuScreenIsLoadingMore = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _persistMenuScreenCache() {
+    return _menuScreenCache.write({
+      'items': _menuScreenItems.map((item) {
+        return {...item.toJson(), 'id': item.id};
+      }).toList(growable: false),
+      'cursor': _menuScreenCursor?.toJson(),
+      'has_more': menuScreenHasMore,
+      'total_items': menuScreenTotalItems,
+      'available_items': menuScreenAvailableItems,
+      'saved_at': menuScreenLastSyncedAt?.toIso8601String(),
+    });
+  }
+
+  void _startItemsListener() {
+    late final StreamSubscription<List<MenuItemModel>> subscription;
+    subscription = _service.streamMenuItems().listen(
+      _applyItemsSnapshot,
+      onError: (Object error, StackTrace stackTrace) {
+        _log('Menu item stream failed', error, stackTrace);
+        if (identical(_itemsSubscription, subscription)) {
+          _itemsSubscription = null;
+        }
+        unawaited(subscription.cancel());
+        _setStreamError(
+          'Unable to receive live menu item updates.',
+          isItems: true,
+        );
+      },
+      onDone: () {
+        if (identical(_itemsSubscription, subscription)) {
+          _itemsSubscription = null;
+          _setStreamError(
+            'Live menu item updates have stopped.',
+            isItems: true,
+          );
+        }
+      },
+    );
+    _itemsSubscription = subscription;
+  }
+
+  void _startCategoriesListener() {
+    late final StreamSubscription<List<CategoryModel>> subscription;
+    subscription = _categoryService.streamCategories().listen(
+      _applyCategoriesSnapshot,
+      onError: (Object error, StackTrace stackTrace) {
+        _log('Menu category stream failed', error, stackTrace);
+        if (identical(_categoriesSubscription, subscription)) {
+          _categoriesSubscription = null;
+        }
+        unawaited(subscription.cancel());
+        _setStreamError(
+          'Unable to receive live menu category updates.',
+          isItems: false,
+        );
+      },
+      onDone: () {
+        if (identical(_categoriesSubscription, subscription)) {
+          _categoriesSubscription = null;
+          _setStreamError(
+            'Live menu category updates have stopped.',
+            isItems: false,
+          );
+        }
+      },
+    );
+    _categoriesSubscription = subscription;
   }
 
   void _applyItemsSnapshot(List<MenuItemModel> snapshot) {
@@ -222,8 +439,9 @@ class MenuProvider extends ChangeNotifier {
 
   void _refreshLoadingState() {
     errorMessage = _itemsError ?? _categoriesError;
-    isLoading =
-        errorMessage == null && (!_hasItemsSnapshot || !_hasCategoriesSnapshot);
+    isLoading = _itemsSubscription != null &&
+        errorMessage == null &&
+        (!_hasItemsSnapshot || !_hasCategoriesSnapshot);
     notifyListeners();
   }
 
@@ -369,6 +587,17 @@ class MenuProvider extends ChangeNotifier {
     errorMessage = null;
     try {
       await _service.toggleAvailability(item.id, !item.available);
+      final index =
+          _menuScreenItems.indexWhere((loaded) => loaded.id == item.id);
+      if (index >= 0) {
+        _menuScreenItems[index] = item.copyWith(available: !item.available);
+        menuScreenAvailableItems =
+            (menuScreenAvailableItems + (item.available ? -1 : 1))
+                .clamp(0, menuScreenTotalItems)
+                .toInt();
+        await _persistMenuScreenCache();
+        notifyListeners();
+      }
       return true;
     } catch (error, stackTrace) {
       _log('Updating menu item availability failed', error, stackTrace);
@@ -382,6 +611,21 @@ class MenuProvider extends ChangeNotifier {
     errorMessage = null;
     try {
       await _service.deleteItem(id);
+      final deletedIndex = _menuScreenItems.indexWhere((item) => item.id == id);
+      if (deletedIndex >= 0) {
+        final deletedItem = _menuScreenItems[deletedIndex];
+        _menuScreenItems.removeWhere((item) => item.id == id);
+        menuScreenTotalItems =
+            (menuScreenTotalItems - 1).clamp(0, menuScreenTotalItems).toInt();
+        if (deletedItem.available) {
+          menuScreenAvailableItems = (menuScreenAvailableItems - 1)
+              .clamp(0, menuScreenAvailableItems)
+              .toInt();
+        }
+        notifyListeners();
+        await _persistMenuScreenCache();
+        await refreshMenuScreen();
+      }
       return true;
     } catch (error, stackTrace) {
       _log('Deleting menu item failed', error, stackTrace);
@@ -414,6 +658,8 @@ class MenuProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _menuScreenRequestId++;
     final itemsSubscription = _itemsSubscription;
     final categoriesSubscription = _categoriesSubscription;
     _itemsSubscription = null;

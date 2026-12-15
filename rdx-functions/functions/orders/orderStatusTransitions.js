@@ -1,8 +1,13 @@
 "use strict";
 
-const validTransitions = {
+const appTransitions = {
   pending: ["preparing", "cancelled"],
   preparing: ["ready", "cancelled"],
+  ready: ["delivered", "cancelled"],
+};
+const liveTransitions = {
+  pending: ["preparing", "cancelled"],
+  preparing: ["delivered", "cancelled"],
   ready: ["delivered", "cancelled"],
 };
 
@@ -11,7 +16,12 @@ const validTransitions = {
  * Status and payment values are normalized to lowercase so mixed-case
  * documents from older clients still advance correctly.
  */
-function getOrderStatusTransitionError(currentStatus, newStatus, paymentStatus) {
+function getOrderStatusTransitionError(
+  currentStatus,
+  newStatus,
+  paymentStatus,
+  orderSource = "app"
+) {
   const current = String(currentStatus || "")
     .trim()
     .toLowerCase();
@@ -21,20 +31,24 @@ function getOrderStatusTransitionError(currentStatus, newStatus, paymentStatus) 
   const payment = String(paymentStatus || "unpaid")
     .trim()
     .toLowerCase();
+  const source = String(orderSource || "app")
+    .trim()
+    .toLowerCase();
+  const isLive = source === "staff";
 
   const allowedStatuses = Object.prototype.hasOwnProperty.call(
-    validTransitions,
+    isLive ? liveTransitions : appTransitions,
     current
   )
-    ? validTransitions[current]
+    ? (isLive ? liveTransitions : appTransitions)[current]
     : null;
 
   if (!allowedStatuses || !allowedStatuses.includes(next)) {
     return `Cannot change order status from ${current || "(empty)"} to ${next || "(empty)"}.`;
   }
 
-  // Delivery (or served) requires the order to be marked paid first.
-  if (next === "delivered" && payment !== "paid") {
+  // App delivery requires payment first; live orders may be served unpaid.
+  if (next === "delivered" && payment !== "paid" && !isLive) {
     return "Payment must be completed before an order can be delivered.";
   }
 

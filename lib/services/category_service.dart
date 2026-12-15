@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/category_model.dart';
+import '../models/category_page.dart';
 import 'admin_success_notification_service.dart';
 
 /// Handles reading and writing menu categories (and their nested
@@ -13,6 +14,9 @@ class CategoryService {
   /// may add as many as they need via the one-at-a-time dialog UX.
   @Deprecated('Subcategories are unlimited; do not enforce a max.')
   static const maxSubcategories = 9999;
+
+  // Change this value to adjust how many categories each table loads per request.
+  static const int categoryPageSize = 10;
 
   final FirebaseFirestore _db;
 
@@ -32,6 +36,49 @@ class CategoryService {
         ..sort((a, b) => a.name.compareTo(b.name));
       return categories;
     });
+  }
+
+  Stream<CategoryPage> streamCategoryPage({
+    required MenuCategoryType menuType,
+  }) {
+    return _categoryPageQuery(menuType).snapshots().map(_toCategoryPage);
+  }
+
+  Future<CategoryPage> fetchCategoryPage({
+    required MenuCategoryType menuType,
+    required CategoryPageCursor cursor,
+  }) async {
+    final snapshot = await _categoryPageQuery(menuType)
+        .startAfter([cursor.name, cursor.id]).get();
+    return _toCategoryPage(snapshot);
+  }
+
+  Future<int> countCategories({required MenuCategoryType menuType}) async {
+    final snapshot =
+        await _col.where('menu_type', isEqualTo: menuType.name).count().get();
+    return snapshot.count ?? 0;
+  }
+
+  Query<Map<String, dynamic>> _categoryPageQuery(MenuCategoryType menuType) {
+    return _col
+        .where('menu_type', isEqualTo: menuType.name)
+        .orderBy('name')
+        .orderBy(FieldPath.documentId)
+        .limit(categoryPageSize);
+  }
+
+  CategoryPage _toCategoryPage(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    final items = snapshot.docs.map(CategoryModel.fromFirestore).toList();
+    final lastItem = items.isEmpty ? null : items.last;
+    return CategoryPage(
+      items: items,
+      cursor: lastItem == null
+          ? null
+          : CategoryPageCursor(name: lastItem.name, id: lastItem.id),
+      hasMore: items.length == categoryPageSize,
+    );
   }
 
   Future<CategoryModel> fetchCategoryById(String id) async {

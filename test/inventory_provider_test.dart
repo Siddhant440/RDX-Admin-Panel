@@ -102,21 +102,28 @@ void main() {
       expect(provider.filteredItems.map((item) => item.id), ['sugar']);
     });
 
-    test('loads five items at a time and restores all loaded items offline',
+    test('loads ten items at a time and restores all loaded items offline',
         () async {
-      service.response = _responseWithItemCount(10);
+      service.response = _responseWithItemCount(20);
 
       await provider.load();
 
-      expect(provider.pageSize, 5);
-      expect(provider.items, hasLength(5));
-      expect(service.pageRequests.first['limit'], 5);
+      expect(provider.pageSize, 10);
+      expect(provider.items, hasLength(10));
+      expect(service.pageRequests.first['limit'], 10);
 
       await provider.loadMore();
 
-      expect(provider.items, hasLength(10));
-      expect(service.pageRequests.last['cursor'], '5');
-      expect(cache.snapshots['overall|All|All|']!['items'], hasLength(10));
+      expect(provider.items, hasLength(20));
+      expect(service.pageRequests.last['cursor'], '10');
+      expect(cache.snapshots['overall|All|All|']!['items'], hasLength(20));
+
+      await provider.refresh();
+      expect(provider.items, hasLength(20));
+      expect(
+        service.pageRequests.every((request) => request['limit'] == 10),
+        isTrue,
+      );
 
       cache.snapshots['overall|All|All|']!['saved_at'] =
           DateTime.now().subtract(const Duration(days: 1)).toIso8601String();
@@ -128,7 +135,7 @@ void main() {
 
       await offlineProvider.load();
 
-      expect(offlineProvider.items, hasLength(10));
+      expect(offlineProvider.items, hasLength(20));
       expect(offlineProvider.isOffline, isTrue);
 
       offlineProvider.dispose();

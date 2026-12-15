@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/coupons/create_coupon_screen.dart';
@@ -37,6 +39,8 @@ class CouponsScreen extends ConsumerStatefulWidget {
 
 class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   final _searchController = TextEditingController();
+  final _couponScrollController = ScrollController();
+  final _offerScrollController = ScrollController();
   String _query = '';
   bool _statsCollapsed = false;
   PromotionAudience? _audienceFilter;
@@ -44,19 +48,41 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   @override
   void initState() {
     super.initState();
+    _couponScrollController.addListener(_handleCouponScroll);
+    _offerScrollController.addListener(_handleOfferScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !ref.read(authProvider).permissions.canViewCoupons) {
         return;
       }
-      ref.read(couponProvider).load();
-      ref.read(offerProvider).load();
+      ref.read(couponProvider).loadScreen();
+      ref.read(couponProvider).loadScreenStats(_audienceFilter);
+      ref.read(offerProvider).loadScreen();
+      ref.read(offerProvider).loadScreenStats(_audienceFilter);
       ref.read(menuProvider).load();
     });
+  }
+
+  void _handleCouponScroll() {
+    if (!_couponScrollController.hasClients ||
+        _couponScrollController.position.extentAfter >= context.w(160)) {
+      return;
+    }
+    unawaited(ref.read(couponProvider).loadMoreScreen());
+  }
+
+  void _handleOfferScroll() {
+    if (!_offerScrollController.hasClients ||
+        _offerScrollController.position.extentAfter >= context.w(160)) {
+      return;
+    }
+    unawaited(ref.read(offerProvider).loadMoreScreen());
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _couponScrollController.dispose();
+    _offerScrollController.dispose();
     super.dispose();
   }
 
@@ -115,6 +141,10 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
               onTap: () => _openCreateCoupon(context, coupon: coupon),
             ),
             RdxActionMenuItem(
+              title: 'Copy',
+              onTap: () => _openCreateCoupon(context, copyFrom: coupon),
+            ),
+            RdxActionMenuItem(
               title: 'Delete',
               textColor: AppColors.danger,
               onTap: () => _confirmDeleteCoupon(context, coupon),
@@ -157,11 +187,23 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   }
 
   Future<void> _setCouponActive(CouponModel coupon, bool isActive) async {
-    await ref.read(couponProvider).setCouponActive(coupon, isActive);
+    final provider = ref.read(couponProvider);
+    if (await provider.setCouponActive(coupon, isActive)) {
+      await Future.wait([
+        provider.refreshScreen(),
+        provider.loadScreenStats(_audienceFilter),
+      ]);
+    }
   }
 
   Future<void> _setOfferActive(OfferModel offer, bool isActive) async {
-    await ref.read(offerProvider).setOfferActive(offer, isActive);
+    final provider = ref.read(offerProvider);
+    if (await provider.setOfferActive(offer, isActive)) {
+      await Future.wait([
+        provider.refreshScreen(),
+        provider.loadScreenStats(_audienceFilter),
+      ]);
+    }
   }
 
   Future<void> _confirmDeleteCoupon(
@@ -218,6 +260,10 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
     if (confirmed == true && context.mounted) {
       await ref.read(couponProvider).deleteCoupon(coupon.id);
+      await Future.wait([
+        ref.read(couponProvider).refreshScreen(),
+        ref.read(couponProvider).loadScreenStats(_audienceFilter),
+      ]);
     }
   }
 
@@ -275,31 +321,52 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
     if (confirmed == true && context.mounted) {
       await ref.read(offerProvider).deleteOffer(offer.id);
+      await Future.wait([
+        ref.read(offerProvider).refreshScreen(),
+        ref.read(offerProvider).loadScreenStats(_audienceFilter),
+      ]);
     }
   }
 
   Future<void> _openCreateCoupon(
     BuildContext context, {
     CouponModel? coupon,
+    CouponModel? copyFrom,
   }) async {
-    await Navigator.of(context).push(
+    final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CreateCouponScreen(existing: coupon),
+        builder: (_) =>
+            CreateCouponScreen(existing: coupon, copyFrom: copyFrom),
       ),
     );
+    if (created == true && context.mounted) {
+      await Future.wait([
+        ref.read(couponProvider).loadScreen(forceRefresh: true),
+        ref.read(couponProvider).loadScreenStats(_audienceFilter),
+        ref.read(offerProvider).loadScreen(forceRefresh: true),
+        ref.read(offerProvider).loadScreenStats(_audienceFilter),
+      ]);
+    }
   }
 
   Future<bool?> _openCreateOffer(
     BuildContext context, {
     OfferModel? offer,
   }) async {
-    return Navigator.of(context).push<bool>(
+    final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => offer?.isFreebie == true
             ? CreateFreebieScreen(existing: offer)
             : CreateOfferScreen(existing: offer),
       ),
     );
+    if (created == true && context.mounted) {
+      await Future.wait([
+        ref.read(offerProvider).loadScreen(forceRefresh: true),
+        ref.read(offerProvider).loadScreenStats(_audienceFilter),
+      ]);
+    }
+    return created;
   }
 
   Future<void> _createCoupon() async {
@@ -307,12 +374,28 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
   }
 
   void _retryFailedLoads() {
-    if (ref.read(couponProvider).errorMessage != null) {
-      ref.read(couponProvider).load();
-    }
-    if (ref.read(offerProvider).errorMessage != null) {
-      ref.read(offerProvider).load();
-    }
+    unawaited(ref.read(couponProvider).loadScreen(forceRefresh: true));
+    unawaited(ref.read(couponProvider).loadScreenStats(_audienceFilter));
+    unawaited(ref.read(offerProvider).loadScreen(forceRefresh: true));
+    unawaited(ref.read(offerProvider).loadScreenStats(_audienceFilter));
+  }
+
+  void _scheduleLoadMore({
+    required bool hasItems,
+    required bool hasMore,
+    required bool isLoading,
+    required ScrollController controller,
+    required Future<void> Function() loadMore,
+  }) {
+    if (!hasMore || isLoading) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!hasItems ||
+          !controller.hasClients ||
+          controller.position.extentAfter < context.w(160)) {
+        unawaited(loadMore());
+      }
+    });
   }
 
   Widget _buildPromotionGrid(
@@ -320,6 +403,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     List<CouponModel> coupons,
     List<OfferModel> offers,
     Map<String, String> menuItemNames,
+    CouponProvider couponState,
+    OfferProvider offerState,
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -359,8 +444,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
             )
             .toList();
 
-        Widget horizontalRow(List<Widget> cards) {
+        Widget horizontalRow(
+          List<Widget> cards, {
+          required ScrollController controller,
+          required bool isLoadingMore,
+        }) {
           return SingleChildScrollView(
+            controller: controller,
             scrollDirection: Axis.horizontal,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -369,12 +459,25 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                   if (index > 0) SizedBox(width: spacing),
                   cards[index],
                 ],
+                if (isLoadingMore) ...[
+                  if (cards.isNotEmpty) SizedBox(width: spacing),
+                  SizedBox(
+                    width: cardWidth,
+                    child: const Center(child: LoadingIndicator()),
+                  ),
+                ],
               ],
             ),
           );
         }
 
-        Widget section(String title, List<Widget> cards, Color color) {
+        Widget section(
+          String title,
+          List<Widget> cards,
+          Color color, {
+          required ScrollController controller,
+          required bool isLoadingMore,
+        }) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -407,7 +510,11 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                 ),
               ),
               SizedBox(height: context.h(12)),
-              horizontalRow(cards),
+              horizontalRow(
+                cards,
+                controller: controller,
+                isLoadingMore: isLoadingMore,
+              ),
             ],
           );
         }
@@ -416,7 +523,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (couponCards.isNotEmpty)
-              section('Coupons', couponCards, AppColors.primary),
+              section(
+                'Coupons',
+                couponCards,
+                AppColors.primary,
+                controller: _couponScrollController,
+                isLoadingMore: couponState.screenIsLoadingMore,
+              ),
             if (couponCards.isNotEmpty && offerCards.isNotEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: context.h(16)),
@@ -427,7 +540,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                 ),
               ),
             if (offerCards.isNotEmpty)
-              section('Offers', offerCards, AppColors.accent),
+              section(
+                'Offers',
+                offerCards,
+                AppColors.accent,
+                controller: _offerScrollController,
+                isLoadingMore: offerState.screenIsLoadingMore,
+              ),
           ],
         );
       },
@@ -447,26 +566,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     final menuItemNames = {
       for (final item in ref.watch(menuProvider).items) item.id: item.name,
     };
-    final channelCouponsForStats =
-        _filterCouponsByAudience(couponState.coupons);
-    final channelOffersForStats = _filterOffersByAudience(offerState.offers);
-    final activeCouponCount = channelCouponsForStats
-        .where((coupon) => coupon.status == CouponStatus.active)
-        .length;
-    final activeOfferCount = channelOffersForStats
-        .where(
-          (offer) => offer.status == CouponStatus.active && !offer.isFreebie,
-        )
-        .length;
-    final activeFreebieCount = channelOffersForStats
-        .where(
-          (offer) => offer.status == CouponStatus.active && offer.isFreebie,
-        )
-        .length;
+    final activeCouponCount = couponState.screenActiveCount;
+    final activeOfferCount = offerState.screenActiveOfferCount;
+    final activeFreebieCount = offerState.screenActiveFreebieCount;
 
     final visibleCoupons = _query.isEmpty
-        ? couponState.filteredCoupons
-        : couponState.filteredCoupons
+        ? couponState.filteredScreenCoupons
+        : couponState.filteredScreenCoupons
             .where(
               (coupon) =>
                   coupon.code.toLowerCase().contains(_query.toLowerCase()) ||
@@ -477,8 +583,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
             .toList();
 
     final visibleOffers = _query.isEmpty
-        ? offerState.filteredOffers
-        : offerState.filteredOffers
+        ? offerState.filteredScreenOffers
+        : offerState.filteredScreenOffers
             .where(
               (offer) =>
                   offer.title.toLowerCase().contains(_query.toLowerCase()) ||
@@ -499,16 +605,42 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
         _audienceFilter == null &&
         couponState.statusFilter == null &&
         offerState.statusFilter == null &&
-        couponState.filteredCoupons.isEmpty &&
-        offerState.filteredOffers.isEmpty;
-    final hasLoadError =
-        couponState.errorMessage != null || offerState.errorMessage != null;
+        couponState.screenCoupons.isEmpty &&
+        offerState.screenOffers.isEmpty &&
+        !couponState.screenHasMore &&
+        !offerState.screenHasMore;
+    final hasLoadError = couponState.screenError != null ||
+        offerState.screenError != null ||
+        couponState.screenStatsError != null ||
+        offerState.screenStatsError != null ||
+        couponState.errorMessage != null ||
+        offerState.errorMessage != null;
     const emptyMessage = 'No coupons or offers found';
 
     final pagePad = context.defaultScreenPadding();
+    _scheduleLoadMore(
+      hasItems: filteredCoupons.isNotEmpty,
+      hasMore: couponState.screenHasMore,
+      isLoading: couponState.screenIsLoading ||
+          couponState.screenIsRefreshing ||
+          couponState.screenIsLoadingMore ||
+          couponState.screenError != null,
+      controller: _couponScrollController,
+      loadMore: couponState.loadMoreScreen,
+    );
+    _scheduleLoadMore(
+      hasItems: filteredOffers.isNotEmpty,
+      hasMore: offerState.screenHasMore,
+      isLoading: offerState.screenIsLoading ||
+          offerState.screenIsRefreshing ||
+          offerState.screenIsLoadingMore ||
+          offerState.screenError != null,
+      controller: _offerScrollController,
+      loadMore: offerState.loadMoreScreen,
+    );
 
     final Widget listBody;
-    if (couponState.isLoading || offerState.isLoading) {
+    if (couponState.screenIsLoading || offerState.screenIsLoading) {
       listBody = const LoadingIndicator();
     } else if (!hasVisibleResults && hasLoadError) {
       listBody = Center(
@@ -526,6 +658,9 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           ),
         ),
       );
+    } else if (!hasVisibleResults &&
+        (couponState.screenHasMore || offerState.screenHasMore)) {
+      listBody = const LoadingIndicator();
     } else if (!hasVisibleResults && noPromotionsCreated) {
       listBody = Center(
         child: Padding(
@@ -579,6 +714,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
             filteredCoupons,
             filteredOffers,
             menuItemNames,
+            couponState,
+            offerState,
           ),
         ],
       );
@@ -721,6 +858,12 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                                 ? null
                                 : PromotionAudienceX.fromString(value);
                           });
+                          unawaited(ref
+                              .read(couponProvider)
+                              .loadScreenStats(_audienceFilter));
+                          unawaited(ref
+                              .read(offerProvider)
+                              .loadScreenStats(_audienceFilter));
                         },
                         isDense: true,
                       ),
@@ -760,8 +903,8 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
               ),
             ),
 
-            if (!couponState.isLoading &&
-                !offerState.isLoading &&
+            if (!couponState.screenIsLoading &&
+                !offerState.screenIsLoading &&
                 hasVisibleResults)
               SliverToBoxAdapter(
                 child: Padding(

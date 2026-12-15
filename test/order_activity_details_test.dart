@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rdx_admin/core/store/order_screen_cache.dart';
 import 'package:rdx_admin/core/router/app_router.dart';
 import 'package:rdx_admin/models/notification_model.dart';
 import 'package:rdx_admin/models/order_model.dart';
+import 'package:rdx_admin/models/order_page.dart';
 import 'package:rdx_admin/providers/live_orders_provider.dart';
 import 'package:rdx_admin/screens/order/order_details_screen.dart';
 import 'package:rdx_admin/services/order_service.dart';
@@ -221,13 +223,16 @@ void main() {
       category: 'order',
       sourceId: order.id,
     );
+    final provider = LiveOrdersProvider(
+      _FakeOrderService(),
+      screenCache: _TestOrderScreenCache(),
+    );
+    await provider.load();
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          liveOrdersProvider.overrideWith(
-            (ref) => LiveOrdersProvider(_FakeOrderService()),
-          ),
+          liveOrdersProvider.overrideWith((ref) => provider),
           orderDetailProvider(order.id).overrideWith(
             (ref) => Stream<OrderModel?>.value(order),
           ),
@@ -291,10 +296,46 @@ class _ReceiptLogoAssetBundle extends CachingAssetBundle {
   }
 }
 
+class _TestOrderScreenCache extends OrderScreenCache {
+  @override
+  Future<Map<String, dynamic>?> read(String sectionKey) async => null;
+
+  @override
+  Future<void> write(
+    String sectionKey,
+    Map<String, dynamic> snapshot,
+  ) async {}
+}
+
 class _FakeOrderService implements OrderService {
+  @override
+  Future<int> countOrders({
+    required List<OrderStatus> statuses,
+    OrderSource? source,
+    PaymentStatus? paymentStatus,
+  }) async =>
+      0;
+
   @override
   Stream<List<OrderModel>> watchLiveOrders({OrderSource? source}) =>
       Stream.value(const []);
+
+  @override
+  Stream<OrderPage> watchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    PaymentStatus? paymentStatus,
+  }) =>
+      Stream.value(const OrderPage(orders: [], hasMore: false));
+
+  @override
+  Future<OrderPage> fetchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    required OrderPageCursor cursor,
+    PaymentStatus? paymentStatus,
+  }) async =>
+      const OrderPage(orders: [], hasMore: false);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

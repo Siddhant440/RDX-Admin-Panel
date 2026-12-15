@@ -66,7 +66,7 @@ class InventoryProvider extends ChangeNotifier {
   InventoryProvider(
     this._service, {
     InventoryCache? cache,
-    this.pageSize = 5,
+    this.pageSize = 10,
     this.maxCacheAge = const Duration(minutes: 10),
   }) : _cache = cache ?? InventoryCache();
 
@@ -192,7 +192,7 @@ class InventoryProvider extends ChangeNotifier {
     if (_disposed) return;
     final requestId = ++_requestId;
     final key = _queryKey;
-    final limit = keepDepth
+    final targetCount = keepDepth
         ? math.min(math.max(_rawItems.length, pageSize), 100)
         : pageSize;
 
@@ -202,14 +202,36 @@ class InventoryProvider extends ChangeNotifier {
     }
 
     try {
-      final page = await _service.fetchPage(
+      var page = await _service.fetchPage(
         period: periodFilter.cloudKey,
         search: searchQuery,
         category: selectedCategory,
         stockLevel: stockLevelFilter,
-        limit: limit,
+        limit: pageSize,
       );
       if (_disposed || requestId != _requestId) return;
+      final loadedItems =
+          List<dynamic>.from(page['items'] as List? ?? const []);
+      var cursor = page['next_cursor']?.toString();
+      while (loadedItems.length < targetCount &&
+          page['has_more'] == true &&
+          cursor != null) {
+        final nextPage = await _service.fetchPage(
+          period: periodFilter.cloudKey,
+          search: searchQuery,
+          category: selectedCategory,
+          stockLevel: stockLevelFilter,
+          limit: pageSize,
+          cursor: cursor,
+        );
+        if (_disposed || requestId != _requestId) return;
+        if (_integer(nextPage['version']) != _integer(page['version'])) {
+          throw StateError('Inventory changed while refreshing pages.');
+        }
+        loadedItems.addAll(nextPage['items'] as List? ?? const []);
+        page = {...nextPage, 'items': loadedItems};
+        cursor = page['next_cursor']?.toString();
+      }
       _applyPage(page);
       errorMessage = null;
       refreshError = null;
@@ -304,17 +326,17 @@ class InventoryProvider extends ChangeNotifier {
     // Re-use existing model objects for rows whose data did not change, so
     // unchanged rows keep their identity and are not rebuilt.
     final Map<String, InventoryItemModel> oldModels = {
-  for (final m in items) m.id.toString(): m,
-};
-final Map<String, String> oldJson = {
-  for (final r in _rawItems) '${r['id']}': jsonEncode(r),
-};
-items = merged.map<InventoryItemModel>((raw) {
-  final id = '${raw['id']}';
-  final InventoryItemModel? old = oldModels[id];
-  if (old != null && oldJson[id] == jsonEncode(raw)) return old;
-  return InventoryItemModel.fromCloud(raw);
-}).toList(growable: false);
+      for (final m in items) m.id.toString(): m,
+    };
+    final Map<String, String> oldJson = {
+      for (final r in _rawItems) '${r['id']}': jsonEncode(r),
+    };
+    items = merged.map<InventoryItemModel>((raw) {
+      final id = '${raw['id']}';
+      final InventoryItemModel? old = oldModels[id];
+      if (old != null && oldJson[id] == jsonEncode(raw)) return old;
+      return InventoryItemModel.fromCloud(raw);
+    }).toList(growable: false);
     _rawItems = merged;
 
     _nextCursor = page['next_cursor']?.toString();

@@ -2,12 +2,48 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/coupon_model.dart';
 import '../models/offer_model.dart';
+import '../models/promotion_page.dart';
 import 'admin_success_notification_service.dart';
 
 class OfferService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  OfferService({FirebaseFirestore? firestore})
+      : _db = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _db;
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('offers');
+
+  Future<PromotionPage<OfferModel>> fetchOfferPage({String? cursor}) async {
+    Query<Map<String, dynamic>> query =
+        _col.orderBy(FieldPath.documentId).limit(promotionScreenPageSize);
+    if (cursor != null) query = query.startAfter([cursor]);
+
+    final snapshot = await query.get();
+    return PromotionPage(
+      items: snapshot.docs.map(OfferModel.fromFirestore).toList(),
+      cursor: snapshot.docs.isEmpty ? cursor : snapshot.docs.last.id,
+      hasMore: snapshot.docs.length == promotionScreenPageSize,
+    );
+  }
+
+  Future<({int offers, int freebies})> fetchActiveOfferCounts({
+    PromotionAudience? audience,
+  }) async {
+    Query<Map<String, dynamic>> query =
+        _col.where('status', isEqualTo: CouponStatus.active.name);
+    if (audience != null) {
+      query = query.where('audience', isEqualTo: audience.name);
+    }
+    final counts = await Future.wait([
+      query.count().get(),
+      query.where('offer_type', isEqualTo: 'freebie').count().get(),
+    ]);
+    final freebies = counts[1].count ?? 0;
+    return (
+      offers: (counts[0].count ?? 0) - freebies,
+      freebies: freebies,
+    );
+  }
 
   Future<List<OfferModel>> fetchOffers() async {
     final snap = await _col.get();

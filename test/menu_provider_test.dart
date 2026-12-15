@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/models/category_model.dart';
 import 'package:rdx_admin/models/menu_item_model.dart';
 import 'package:rdx_admin/providers/menu_provider.dart';
+import 'package:rdx_admin/core/store/menu_screen_cache.dart';
 import 'package:rdx_admin/services/category_service.dart';
 import 'package:rdx_admin/services/menu_service.dart';
 
@@ -21,6 +22,8 @@ class _RecordingMenuService extends MenuService {
   );
   bool? createUsedGeneratedId;
   bool saveItemCalled = false;
+  final List<MenuItemPageCursor?> pageCursors = [];
+  final List<MenuItemsPage> menuPages = [];
 
   @override
   Stream<List<MenuItemModel>> streamMenuItems() => itemsStream.stream;
@@ -41,6 +44,31 @@ class _RecordingMenuService extends MenuService {
   }) async {
     saveItemCalled = true;
     return item.id;
+  }
+
+  @override
+  Future<MenuItemsPage> fetchMenuItemsPage({
+    MenuItemPageCursor? cursor,
+  }) async {
+    pageCursors.add(cursor);
+    return menuPages.removeAt(0);
+  }
+
+  @override
+  Future<({int total, int available})> fetchMenuItemCounts() async {
+    return (total: 2, available: 2);
+  }
+}
+
+class _MemoryMenuScreenCache extends MenuScreenCache {
+  Map<String, dynamic>? snapshot;
+
+  @override
+  Future<Map<String, dynamic>?> read() async => snapshot;
+
+  @override
+  Future<void> write(Map<String, dynamic> value) async {
+    snapshot = value;
   }
 }
 
@@ -129,5 +157,88 @@ void main() {
     provider.dispose();
     await service.itemsStream.close();
     await categoryService.categoriesStream.close();
+  });
+
+  test('menu screen loads pages on demand and restores its cached pages',
+      () async {
+    final service = _RecordingMenuService();
+    final categoryService = _RecordingCategoryService();
+    final cache = _MemoryMenuScreenCache();
+    final firstPageItems = List.generate(
+      MenuService.menuItemsPageSize,
+      (index) => MenuItemModel(
+        id: 'item-${index + 1}',
+        name: 'Item ${index + 1}',
+        description: '',
+      ),
+    );
+    final nextItemNumber = MenuService.menuItemsPageSize + 1;
+    final secondItem = MenuItemModel(
+      id: 'item-$nextItemNumber',
+      name: 'Item $nextItemNumber',
+      description: '',
+    );
+    final firstCursor = MenuItemPageCursor(
+      name: 'Item ${MenuService.menuItemsPageSize}',
+      id: 'item-${MenuService.menuItemsPageSize}',
+    );
+    final secondCursor = MenuItemPageCursor(
+      name: 'Item $nextItemNumber',
+      id: 'item-$nextItemNumber',
+    );
+    service.menuPages
+      ..add(
+        MenuItemsPage(
+          items: firstPageItems,
+          cursor: firstCursor,
+          hasMore: true,
+        ),
+      )
+      ..add(
+        MenuItemsPage(
+          items: [secondItem],
+          cursor: secondCursor,
+          hasMore: false,
+        ),
+      );
+    final provider = MenuProvider(
+      service,
+      categoryService: categoryService,
+      menuScreenCache: cache,
+    );
+
+    await provider.loadMenuScreen();
+    expect(provider.menuScreenItems, firstPageItems);
+    expect(service.pageCursors, [null]);
+    expect(provider.menuScreenHasMore, isTrue);
+    expect(service.itemsStream.hasListener, isFalse);
+
+    await provider.loadMoreMenuScreenItems();
+    expect(provider.menuScreenItems, [...firstPageItems, secondItem]);
+    expect(service.pageCursors, [null, firstCursor]);
+    expect(provider.menuScreenHasMore, isFalse);
+    expect(cache.snapshot?['items'], hasLength(nextItemNumber));
+
+    final restoredService = _RecordingMenuService();
+    final restoredCategories = _RecordingCategoryService();
+    final restoredProvider = MenuProvider(
+      restoredService,
+      categoryService: restoredCategories,
+      menuScreenCache: cache,
+    );
+    await restoredProvider.loadMenuScreen();
+
+    expect(
+      restoredProvider.menuScreenItems.map((item) => item.id),
+      [...firstPageItems.map((item) => item.id), secondItem.id],
+    );
+    expect(restoredService.pageCursors, isEmpty);
+
+    provider.dispose();
+    restoredProvider.dispose();
+    await service.itemsStream.close();
+    await categoryService.categoriesStream.close();
+    await restoredService.itemsStream.close();
+    await restoredCategories.categoriesStream.close();
   });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
@@ -37,11 +38,51 @@ class RdxCategoryTabs extends StatefulWidget {
 
 class _RdxCategoryTabsState extends State<RdxCategoryTabs> {
   final ScrollController _scrollController = ScrollController();
+  late List<GlobalKey> _chipKeys;
 
   List<String> get _labels => [
         if (widget.allLabel != null) widget.allLabel!,
         ...widget.labels,
       ];
+
+  @override
+  void initState() {
+    super.initState();
+    _syncChipKeys();
+    _ensureSelectedChipVisible();
+  }
+
+  @override
+  void didUpdateWidget(covariant RdxCategoryTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final labelsChanged = oldWidget.allLabel != widget.allLabel ||
+        oldWidget.labels.length != widget.labels.length ||
+        !listEquals(oldWidget.labels, widget.labels);
+    if (labelsChanged) _syncChipKeys();
+    if (labelsChanged || oldWidget.selectedLabel != widget.selectedLabel) {
+      _ensureSelectedChipVisible();
+    }
+  }
+
+  void _syncChipKeys() {
+    _chipKeys = List.generate(_labels.length, (_) => GlobalKey());
+  }
+
+  void _ensureSelectedChipVisible() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final selectedIndex = _labels.indexOf(widget.selectedLabel);
+      if (selectedIndex < 0 || selectedIndex >= _chipKeys.length) return;
+      final chipContext = _chipKeys[selectedIndex].currentContext;
+      if (chipContext == null) return;
+      Scrollable.ensureVisible(
+        chipContext,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -84,6 +125,7 @@ class _RdxCategoryTabsState extends State<RdxCategoryTabs> {
                 for (var index = 0; index < _labels.length; index++) ...[
                   if (index > 0) SizedBox(width: context.w(8)),
                   _CategoryTabChip(
+                    key: _chipKeys[index],
                     label: _labels[index],
                     selected: widget.selectedLabel == _labels[index],
                     colors: colors,
@@ -108,6 +150,7 @@ class _CategoryTabChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _CategoryTabChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.colors,

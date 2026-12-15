@@ -2,7 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rdx_admin/core/store/order_screen_cache.dart';
 import 'package:rdx_admin/models/order_model.dart';
+import 'package:rdx_admin/models/order_page.dart';
 import 'package:rdx_admin/providers/live_orders_provider.dart';
 import 'package:rdx_admin/screens/order/live_orders_screen.dart';
 import 'package:rdx_admin/screens/order/widgets/live_order_card.dart';
@@ -20,12 +22,12 @@ void main() {
     await _pumpLiveOrders(tester, _orders(5));
 
     final section = find.byKey(
-      const ValueKey('live-orders-section-LIVE ORDERS'),
+      const ValueKey('live-orders-section-PREPARING'),
     );
     expect(section, findsOneWidget);
 
     final list = find.byKey(
-      const ValueKey('live-orders-row-list-LIVE ORDERS'),
+      const ValueKey('live-orders-row-list-PREPARING'),
     );
     final listRect = tester.getRect(list);
     final visibleOrderCards = [
@@ -45,7 +47,7 @@ void main() {
     final scrollable = tester.state<ScrollableState>(scrollables);
     final scrollbar = tester.widget<Scrollbar>(
       find.byKey(
-        const ValueKey('live-orders-row-scrollbar-LIVE ORDERS'),
+        const ValueKey('live-orders-row-scrollbar-PREPARING'),
       ),
     );
 
@@ -55,7 +57,8 @@ void main() {
     expect(scrollbar.trackVisibility, isFalse);
 
     await tester.drag(list, const Offset(-180, 0));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(scrollable.position.pixels, greaterThan(0));
 
     scrollable.position.jumpTo(0);
@@ -63,11 +66,12 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: rect.center);
     await mouse.moveTo(rect.center);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     final hoveredScrollbar = tester.widget<Scrollbar>(
       find.byKey(
-        const ValueKey('live-orders-row-scrollbar-LIVE ORDERS'),
+        const ValueKey('live-orders-row-scrollbar-PREPARING'),
       ),
     );
     expect(hoveredScrollbar.thumbVisibility, isTrue);
@@ -81,7 +85,8 @@ void main() {
         scrollDelta: const Offset(0, 180),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(scrollable.position.pixels, greaterThan(0));
 
     await mouse.removePointer();
@@ -95,7 +100,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await _pumpLiveOrders(tester, _orders(1));
+    await _pumpLiveOrders(tester, [
+      _order(
+        id: 'served-order',
+        customerName: 'Served Customer',
+        customerPhone: '',
+        status: OrderStatus.delivered,
+      ),
+    ]);
 
     final orderCard = find.byType(LiveOrderCard).first;
     final section = find.byKey(
@@ -153,11 +165,11 @@ void main() {
     await _pumpLiveOrders(tester, _orders(8));
 
     final liveSection = find.byKey(
-      const ValueKey('live-orders-section-LIVE ORDERS'),
+      const ValueKey('live-orders-section-PREPARING'),
     );
     expect(liveSection, findsOneWidget);
     expect(
-      find.descendant(of: liveSection, matching: find.text('Live Orders')),
+      find.descendant(of: liveSection, matching: find.text('Preparing')),
       findsOneWidget,
     );
     expect(
@@ -165,12 +177,12 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('live-orders-section-READY')),
+      find.byKey(const ValueKey('live-orders-section-SERVED')),
       findsOneWidget,
     );
 
     final list = find.byKey(
-      const ValueKey('live-orders-column-list-LIVE ORDERS'),
+      const ValueKey('live-orders-column-list-PREPARING'),
     );
     final scrollables = find.descendant(
       of: list,
@@ -180,6 +192,36 @@ void main() {
 
     expect(scrollable.position.axis, Axis.vertical);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('three live-order states keep four-column card sizing',
+      (tester) async {
+    tester.view.physicalSize = const Size(1366, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpLiveOrders(tester, _orders(1));
+
+    final preparing = tester.getRect(
+      find.byKey(const ValueKey('live-orders-section-PREPARING')),
+    );
+    final served = tester.getRect(
+      find.byKey(const ValueKey('live-orders-section-SERVED')),
+    );
+    final cancelled = tester.getRect(
+      find.byKey(const ValueKey('live-orders-section-CANCELLED')),
+    );
+    final columnGap = served.left - preparing.right;
+    final availableWidth = tester.view.physicalSize.width - 2 * preparing.left;
+
+    expect(
+      preparing.width,
+      closeTo((availableWidth - 3 * columnGap) / 4, 1),
+    );
+    expect(served.width, closeTo(preparing.width, 1));
+    expect(cancelled.width, closeTo(preparing.width, 1));
     expect(tester.takeException(), isNull);
   });
 
@@ -266,32 +308,32 @@ void main() {
       matching: find.byType(TextField),
     );
     await tester.enterText(searchField, 'ORDER-12345');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
     expect(find.byKey(const ValueKey('OTHER-PREPARING')), findsNothing);
     for (final section in [
-      'LIVE ORDERS',
       'PREPARING',
-      'READY',
       'SERVED',
       'CANCELLED',
     ]) {
       expect(
           find.byKey(ValueKey('live-orders-section-$section')), findsOneWidget);
     }
-    expect(find.text('No orders preparing'), findsOneWidget);
-    expect(find.text('No orders ready'), findsOneWidget);
 
     await tester.enterText(searchField, 'Mina Search');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
 
     await tester.enterText(searchField, '5550102020');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
 
     await tester.enterText(searchField, 'T-12');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ORDER-12345')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -324,6 +366,7 @@ void main() {
       matching: find.byType(TextField),
     );
     await tester.enterText(searchField, 'CANCELLED-12345');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
     expect(
@@ -333,7 +376,7 @@ void main() {
     expect(find.byKey(const ValueKey('CANCELLED-12345')), findsOneWidget);
     expect(find.byKey(const ValueKey('ACTIVE-12345')), findsNothing);
     expect(
-      find.byKey(const ValueKey('live-orders-section-LIVE ORDERS')),
+      find.byKey(const ValueKey('live-orders-section-PREPARING')),
       findsNothing,
     );
     expect(
@@ -343,7 +386,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('live POS board includes cancelled orders as a fifth state',
+  testWidgets('live POS board includes preparing, served, and cancelled states',
       (tester) async {
     tester.view.physicalSize = const Size(1366, 900);
     tester.view.devicePixelRatio = 1;
@@ -366,9 +409,7 @@ void main() {
     ]);
 
     for (final section in [
-      'LIVE ORDERS',
       'PREPARING',
-      'READY',
       'SERVED',
       'CANCELLED',
     ]) {
@@ -401,7 +442,10 @@ void main() {
         status: OrderStatus.pending,
       ),
     ]);
-    final provider = LiveOrdersProvider(service);
+    final provider = LiveOrdersProvider(
+      service,
+      screenCache: _TestOrderScreenCache(),
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -441,7 +485,11 @@ Future<void> _pumpLiveOrders(
   WidgetTester tester,
   List<OrderModel> orders,
 ) async {
-  final provider = LiveOrdersProvider(_FakeOrderService(orders));
+  final provider = LiveOrdersProvider(
+    _FakeOrderService(orders),
+    screenCache: _TestOrderScreenCache(),
+  );
+  await provider.load();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -450,7 +498,22 @@ Future<void> _pumpLiveOrders(
       child: const MaterialApp(home: LiveOrdersScreen()),
     ),
   );
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -500));
+  await tester.pump();
+  expect(provider.isLoading, isFalse);
+}
+
+class _TestOrderScreenCache extends OrderScreenCache {
+  @override
+  Future<Map<String, dynamic>?> read(String sectionKey) async => null;
+
+  @override
+  Future<void> write(
+    String sectionKey,
+    Map<String, dynamic> snapshot,
+  ) async {}
 }
 
 List<OrderModel> _orders(int count) => [
@@ -512,10 +575,72 @@ class _FakeOrderService implements OrderService {
   }
 
   @override
+  Future<int> countOrders({
+    required List<OrderStatus> statuses,
+    OrderSource? source,
+    PaymentStatus? paymentStatus,
+  }) async =>
+      orders
+          .where((order) =>
+              statuses.contains(order.status) &&
+              (source == null || order.orderSource == source) &&
+              (paymentStatus == null || order.paymentStatus == paymentStatus))
+          .length;
+
+  @override
   Stream<List<OrderModel>> watchLiveOrders({OrderSource? source}) {
     if (source == null) return Stream.value(orders);
     return Stream.value(
       orders.where((order) => order.orderSource == source).toList(),
+    );
+  }
+
+  @override
+  Stream<OrderPage> watchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    PaymentStatus? paymentStatus,
+  }) =>
+      Stream.value(_page(
+        orders.where((order) =>
+            statuses.contains(order.status) &&
+            order.orderSource == source &&
+            (paymentStatus == null || order.paymentStatus == paymentStatus)),
+      ));
+
+  @override
+  Future<OrderPage> fetchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    required OrderPageCursor cursor,
+    PaymentStatus? paymentStatus,
+  }) async {
+    final filtered = orders.where((order) =>
+        statuses.contains(order.status) &&
+        order.orderSource == source &&
+        (paymentStatus == null || order.paymentStatus == paymentStatus) &&
+        (order.createdAt.isBefore(cursor.createdAt) ||
+            (order.createdAt == cursor.createdAt &&
+                order.id.compareTo(cursor.id) < 0)));
+    return _page(filtered);
+  }
+
+  OrderPage _page(Iterable<OrderModel> source) {
+    final filtered = source.toList()
+      ..sort((first, second) {
+        final byDate = second.createdAt.compareTo(first.createdAt);
+        return byDate != 0 ? byDate : second.id.compareTo(first.id);
+      });
+    final pageOrders = filtered.take(OrderService.liveOrderPageSize).toList();
+    return OrderPage(
+      orders: pageOrders,
+      hasMore: filtered.length > OrderService.liveOrderPageSize,
+      cursor: pageOrders.isEmpty
+          ? null
+          : OrderPageCursor(
+              createdAt: pageOrders.last.createdAt,
+              id: pageOrders.last.id,
+            ),
     );
   }
 

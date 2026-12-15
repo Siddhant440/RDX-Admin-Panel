@@ -3,20 +3,83 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/store/order_screen_cache.dart';
 import '../models/order_model.dart';
+import '../models/order_page.dart';
 import '../services/order_service.dart';
 
 class LiveOrdersProvider extends ChangeNotifier {
-  final OrderService _service;
-  LiveOrdersProvider(this._service);
+  LiveOrdersProvider(
+    this._service, {
+    OrderScreenCache? screenCache,
+    this.maxCacheAge = const Duration(minutes: 10),
+  }) : _screenCache = screenCache ?? OrderScreenCache();
+
+  static const int pageSize = OrderService.liveOrderPageSize;
 
   List<OrderModel> _orders = [];
   final Map<String, OrderModel> _ordersById = {};
-  final Map<String, _CachedOrderList> _orderLists = {};
-  StreamSubscription<List<OrderModel>>? _ordersSubscription;
+  final Map<String, _OrderSectionState> _sections = {};
+  final Map<String, StreamSubscription<OrderPage>> _sectionSubscriptions = {};
+  final Set<String> _initialSections = {};
+  final OrderService _service;
+  final OrderScreenCache _screenCache;
+  final Duration maxCacheAge;
   bool isLoading = false;
   String? errorMessage;
-  bool _hasLoaded = false;
+  bool _started = false;
+  bool _disposed = false;
+  bool _statsLoadFailed = false;
+  ({
+    int totalOrders,
+    int liveCount,
+    int appCount,
+    int pendingPaymentCount,
+  })? _serverOverviewStats;
+
+  static final Map<String, _OrderSectionDefinition> _sectionDefinitions = {
+    'staff:preparing': _OrderSectionDefinition(
+      source: OrderSource.staff,
+      statuses: const [
+        OrderStatus.pending,
+        OrderStatus.preparing,
+        OrderStatus.ready,
+      ],
+    ),
+    'staff:served': _OrderSectionDefinition(
+      source: OrderSource.staff,
+      statuses: const [OrderStatus.delivered],
+    ),
+    'staff:cancelled': _OrderSectionDefinition(
+      source: OrderSource.staff,
+      statuses: const [OrderStatus.cancelled],
+    ),
+    'app:orders': _OrderSectionDefinition(
+      source: OrderSource.app,
+      statuses: const [OrderStatus.pending],
+    ),
+    'app:preparing': _OrderSectionDefinition(
+      source: OrderSource.app,
+      statuses: const [OrderStatus.preparing],
+    ),
+    'app:ready': _OrderSectionDefinition(
+      source: OrderSource.app,
+      statuses: const [OrderStatus.ready],
+    ),
+    'app:delivered': _OrderSectionDefinition(
+      source: OrderSource.app,
+      statuses: const [OrderStatus.delivered],
+    ),
+    'app:cancelled': _OrderSectionDefinition(
+      source: OrderSource.app,
+      statuses: const [OrderStatus.cancelled],
+    ),
+    'app:pending-payment': _OrderSectionDefinition(
+      source: OrderSource.app,
+      statuses: const [OrderStatus.ready, OrderStatus.delivered],
+      paymentStatus: PaymentStatus.unpaid,
+    ),
+  };
 
   void _log(String message) {
     if (kDebugMode) debugPrint('[LiveOrdersProvider] $message');
@@ -25,8 +88,7 @@ class LiveOrdersProvider extends ChangeNotifier {
   List<OrderModel> get pending =>
       _orders.where((o) => o.status == OrderStatus.pending).toList();
 
-  /// Same as [pending] — UI labels this column "Live Orders".
-  /// Prefer [liveWalkIn] for the walk-in board column.
+  /// Legacy getter for orders still in the pending status.
   List<OrderModel> get live => pending;
   List<OrderModel> get preparing =>
       _orders.where((o) => o.status == OrderStatus.preparing).toList();
@@ -112,30 +174,98 @@ class LiveOrdersProvider extends ChangeNotifier {
     required OrderSource source,
     PaymentStatus? paymentStatus,
   }) {
-    final statusNames = statuses.map((status) => status.name).toList()..sort();
-    final key =
-        '${source.name}:${statusNames.join(",")}:${paymentStatus?.name ?? "*"}';
-    return _orderLists
-        .putIfAbsent(
-          key,
-          () => _CachedOrderList(
-            statuses: statuses.toSet(),
-            source: source,
-            paymentStatus: paymentStatus,
-            orderIds: List.unmodifiable(
-              _orders
-                  .where(
-                    (order) =>
-                        statuses.contains(order.status) &&
-                        order.orderSource == source &&
-                        (paymentStatus == null ||
-                            order.paymentStatus == paymentStatus),
-                  )
-                  .map((order) => order.id),
-            ),
-          ),
+    return _orders
+        .where(
+          (order) =>
+              statuses.contains(order.status) &&
+              order.orderSource == source &&
+              (paymentStatus == null || order.paymentStatus == paymentStatus),
         )
-        .orderIds;
+        .map((order) => order.id)
+        .toList(growable: false);
+  }
+
+  OrderSectionView sectionView(
+    String key, {
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    PaymentStatus? paymentStatus,
+    String searchQuery = '',
+  }) {
+    final section = _sections[key];
+    final query = searchQuery.trim().toLowerCase();
+    final phoneDigits = query.replaceAll(RegExp(r'\D'), '');
+    final isPhoneQuery =
+        RegExp(r'^[+0-9\s().-]+$').hasMatch(query) && phoneDigits.isNotEmpty;
+    final matchingOrders = (section?.orders ?? const <OrderModel>[]).where(
+      (order) {
+        if (!statuses.contains(order.status) ||
+            order.orderSource != source ||
+            (paymentStatus != null && order.paymentStatus != paymentStatus)) {
+          return false;
+        }
+        if (query.isEmpty) return true;
+        if (order.id.toLowerCase().contains(query) ||
+            order.customerName.toLowerCase().contains(query) ||
+            (order.tableNumber?.toLowerCase().contains(query) ?? false)) {
+          return true;
+        }
+        if (!isPhoneQuery) return false;
+        return order.customerPhone.replaceAll(RegExp(r'\D'), '').contains(
+              phoneDigits,
+            );
+      },
+    );
+    final matchingIds =
+        matchingOrders.map((order) => order.id).toList(growable: false);
+    return OrderSectionView(
+      orderIds: matchingIds,
+      hasMore: section?.hasMore ?? false,
+      isLoadingMore: section?.isLoadingMore ?? false,
+      error: section?.error,
+    );
+  }
+
+  Future<void> loadMoreSection(String key) async {
+    final definition = _sectionDefinitions[key];
+    final section = _sections[key];
+    if (definition == null ||
+        section == null ||
+        !section.hasMore ||
+        section.isLoadingMore ||
+        section.cursor == null) {
+      return;
+    }
+
+    section.isLoadingMore = true;
+    section.error = null;
+    _notify();
+    try {
+      final page = await _service.fetchOrderPage(
+        statuses: definition.statuses,
+        source: definition.source,
+        cursor: section.cursor!,
+        paymentStatus: definition.paymentStatus,
+      );
+      if (_disposed) return;
+      final existingIds = section.orders.map((order) => order.id).toSet();
+      section.orders = <OrderModel>[
+        ...section.orders,
+        ...page.orders.where((order) => !existingIds.contains(order.id)),
+      ]..sort(_sortNewestFirst);
+      section.cursor = page.cursor ?? section.cursor;
+      section.hasMore = page.hasMore;
+      section.error = null;
+      _syncOrders();
+      await _writeSectionCache(key, section);
+    } catch (error) {
+      if (_disposed) return;
+      section.error = 'Could not load more orders. Check your connection.';
+      _log('Section $key pagination failed: $error');
+    } finally {
+      section.isLoadingMore = false;
+      _notify();
+    }
   }
 
   ({
@@ -144,156 +274,261 @@ class LiveOrdersProvider extends ChangeNotifier {
     int appCount,
     int pendingPaymentCount,
   }) get overviewStats {
-    final liveCount = liveWalkIn.length;
+    final serverStats = _serverOverviewStats;
+    if (serverStats != null) return serverStats;
+
+    final liveCount = staffOrders
+        .where(
+          (order) =>
+              order.status == OrderStatus.pending ||
+              order.status == OrderStatus.preparing ||
+              order.status == OrderStatus.ready,
+        )
+        .length;
     final appCount = appOrdersActive.length;
     final completedPaidCount = delivered
         .where((order) => order.paymentStatus == PaymentStatus.paid)
         .length;
-    final pendingPaymentCount = [
-      ...ready,
-      ...delivered,
-    ].where((order) => order.paymentStatus != PaymentStatus.paid).length;
+    final pendingPaymentCount = _orders.where((order) {
+      if (!order.isUnpaid || order.status == OrderStatus.cancelled) {
+        return false;
+      }
+      return order.orderSource == OrderSource.staff ||
+          order.status == OrderStatus.ready ||
+          order.status == OrderStatus.delivered;
+    }).length;
 
     return (
-      totalOrders: liveCount +
-          preparingWalkIn.length +
-          readyWalkIn.length +
-          appCount +
-          completedPaidCount,
+      totalOrders: liveCount + appCount + completedPaidCount,
       liveCount: liveCount,
       appCount: appCount,
       pendingPaymentCount: pendingPaymentCount,
     );
   }
 
-  Future<void> load() {
-    if (_ordersSubscription != null) return Future<void>.value();
+  Future<void> load() async {
+    if (_started) return;
+    _started = true;
+    isLoading = true;
+    errorMessage =
+        _statsLoadFailed ? 'Order statistics could not be refreshed.' : null;
+    _initialSections.addAll(_sectionDefinitions.keys);
+    _notify();
 
-    _log('Live order subscription started.');
-    isLoading = !_hasLoaded;
-    errorMessage = null;
-    notifyListeners();
-
-    late final StreamSubscription<List<OrderModel>> subscription;
-    subscription = _service.watchLiveOrders().listen(
-      _applySnapshot,
-      onError: (Object error, StackTrace stackTrace) {
-        _log('Live order subscription failed (${error.runtimeType}): $error');
-        if (identical(_ordersSubscription, subscription)) {
-          _ordersSubscription = null;
-        }
-        errorMessage = 'Live order updates are unavailable.';
-        isLoading = false;
-        notifyListeners();
-      },
-      onDone: () {
-        if (identical(_ordersSubscription, subscription)) {
-          _ordersSubscription = null;
-          errorMessage = 'Live order updates have stopped.';
-          isLoading = false;
-          notifyListeners();
-        }
-      },
+    final cachedSections = await Future.wait(
+      _sectionDefinitions.keys.map(
+        (key) async => MapEntry(key, await _screenCache.read(key)),
+      ),
     );
-    _ordersSubscription = subscription;
-    return Future<void>.value();
+    if (_disposed) return;
+    for (final entry in cachedSections) {
+      final snapshot = entry.value;
+      if (snapshot == null) continue;
+      final savedAt = DateTime.tryParse('${snapshot['saved_at'] ?? ''}');
+      if (savedAt == null || DateTime.now().difference(savedAt) > maxCacheAge) {
+        continue;
+      }
+      _applyCachedSection(entry.key, snapshot);
+    }
+    _syncOrders();
+    isLoading = _orders.isEmpty && _initialSections.isNotEmpty;
+    _notify();
+
+    for (final entry in _sectionDefinitions.entries) {
+      final key = entry.key;
+      final definition = entry.value;
+      final subscription = _service
+          .watchOrderPage(
+        statuses: definition.statuses,
+        source: definition.source,
+        paymentStatus: definition.paymentStatus,
+      )
+          .listen(
+        (page) {
+          if (_disposed) return;
+          _applyFirstPage(key, page);
+          _initialSections.remove(key);
+          isLoading = _orders.isEmpty && _initialSections.isNotEmpty;
+          errorMessage = null;
+          _notify();
+          unawaited(_writeSectionCache(key, _sections[key]!));
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          _log('Section $key stream failed (${error.runtimeType}): $error');
+          _initialSections.remove(key);
+          isLoading = _orders.isEmpty && _initialSections.isNotEmpty;
+          errorMessage ??= 'Live order updates are unavailable.';
+          _notify();
+        },
+      );
+      _sectionSubscriptions[key] = subscription;
+    }
+    unawaited(_loadOverviewStats());
   }
 
-  void _applySnapshot(List<OrderModel> snapshot) {
-    final snapshotById = {for (final order in snapshot) order.id: order};
-    final previousOrders = <OrderModel>[];
-    final addedOrders = <OrderModel>[];
-    final nextOrders = <OrderModel>[];
+  Future<void> _loadOverviewStats() async {
+    try {
+      final counts = await Future.wait([
+        _service.countOrders(
+          statuses: const [
+            OrderStatus.pending,
+            OrderStatus.preparing,
+            OrderStatus.ready,
+          ],
+          source: OrderSource.staff,
+        ),
+        _service.countOrders(
+          statuses: const [
+            OrderStatus.pending,
+            OrderStatus.preparing,
+            OrderStatus.ready,
+          ],
+          source: OrderSource.app,
+        ),
+        _service.countOrders(
+          statuses: const [OrderStatus.delivered],
+          paymentStatus: PaymentStatus.paid,
+        ),
+        _service.countOrders(
+          statuses: const [
+            OrderStatus.pending,
+            OrderStatus.preparing,
+            OrderStatus.ready,
+            OrderStatus.delivered,
+            OrderStatus.paymentPending,
+          ],
+          source: OrderSource.staff,
+          paymentStatus: PaymentStatus.unpaid,
+        ),
+        _service.countOrders(
+          statuses: const [OrderStatus.ready, OrderStatus.delivered],
+          source: OrderSource.app,
+          paymentStatus: PaymentStatus.unpaid,
+        ),
+      ]);
+      if (_disposed) return;
+      final liveCount = counts[0];
+      final appCount = counts[1];
+      _serverOverviewStats = (
+        totalOrders: liveCount + appCount + counts[2],
+        liveCount: liveCount,
+        appCount: appCount,
+        pendingPaymentCount: counts[3] + counts[4],
+      );
+      _notify();
+    } catch (error) {
+      _log('Could not refresh order overview counts: $error');
+      if (_disposed) return;
+      _statsLoadFailed = true;
+      errorMessage ??= 'Order statistics could not be refreshed.';
+      _notify();
+    }
+  }
 
-    for (final order in snapshot) {
-      final previousOrder = _ordersById[order.id];
-      if (previousOrder == null) {
-        addedOrders.add(order);
-        nextOrders.add(order);
-      } else if (_sameOrder(previousOrder, order)) {
-        nextOrders.add(previousOrder);
-      } else {
-        previousOrders.add(previousOrder);
-        nextOrders.add(order);
+  Future<void> retry() async {
+    for (final subscription in _sectionSubscriptions.values) {
+      await subscription.cancel();
+    }
+    _sectionSubscriptions.clear();
+    _started = false;
+    _initialSections.clear();
+    _statsLoadFailed = false;
+    errorMessage = null;
+    await load();
+  }
+
+  void _applyCachedSection(String key, Map<String, dynamic> snapshot) {
+    final orders = (snapshot['orders'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (order) => OrderModel.fromJson(Map<String, dynamic>.from(order)),
+        )
+        .toList()
+      ..sort(_sortNewestFirst);
+    OrderPageCursor? cursor;
+    final rawCursor = snapshot['cursor'];
+    if (rawCursor is Map) {
+      try {
+        cursor = OrderPageCursor.fromMap(Map<String, dynamic>.from(rawCursor));
+      } on FormatException {
+        cursor = null;
       }
     }
+    if (cursor == null && orders.isNotEmpty) {
+      cursor = OrderPageCursor(
+        createdAt: orders.last.createdAt,
+        id: orders.last.id,
+      );
+    }
+    _sections[key] = _OrderSectionState(
+      orders: orders,
+      cursor: cursor,
+      hasMore: snapshot['has_more'] == true,
+    );
+  }
 
-    for (final order in _orders) {
-      if (!snapshotById.containsKey(order.id)) {
-        previousOrders.add(order);
+  void _applyFirstPage(String key, OrderPage page) {
+    final previous = _sections[key];
+    final firstPageIds = page.orders.map((order) => order.id).toSet();
+    final olderOrders = page.hasMore
+        ? (previous?.orders ?? const <OrderModel>[])
+            .where((order) => !firstPageIds.contains(order.id))
+        : const <OrderModel>[];
+    final List<OrderModel> merged = [...page.orders, ...olderOrders]
+      ..sort(_sortNewestFirst);
+    final cursor = merged.isEmpty
+        ? null
+        : OrderPageCursor(
+            createdAt: merged.last.createdAt,
+            id: merged.last.id,
+          );
+    _sections[key] = _OrderSectionState(
+      orders: merged,
+      cursor: cursor,
+      hasMore: page.hasMore,
+    );
+    _syncOrders();
+  }
+
+  Future<void> _writeSectionCache(
+    String key,
+    _OrderSectionState section,
+  ) {
+    return _screenCache.write(key, {
+      'orders': section.orders
+          .map(
+            (order) => {
+              ...order.toJson(),
+              'id': order.id,
+              'created_at': order.createdAt.toIso8601String(),
+            }..remove('updated_at'),
+          )
+          .toList(),
+      'cursor': section.cursor?.toMap(),
+      'has_more': section.hasMore,
+      'saved_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  void _syncOrders() {
+    final byId = <String, OrderModel>{};
+    for (final section in _sections.values) {
+      for (final order in section.orders) {
+        byId[order.id] = order;
       }
     }
-
-    if (_hasLoaded && addedOrders.isEmpty && previousOrders.isEmpty) return;
-
-    _orders = nextOrders;
+    _orders = byId.values.toList()..sort(_sortNewestFirst);
     _ordersById
       ..clear()
       ..addEntries(_orders.map((order) => MapEntry(order.id, order)));
-    _hasLoaded = true;
-    isLoading = false;
-    errorMessage = null;
-
-    if (previousOrders.isEmpty && addedOrders.isEmpty) {
-      _orderLists.clear();
-    } else {
-      for (final previousOrder in previousOrders) {
-        _invalidateOrderListMembership(
-          previousOrder,
-          snapshotById[previousOrder.id],
-        );
-      }
-      for (final addedOrder in addedOrders) {
-        _invalidateOrderListMembership(null, addedOrder);
-      }
-    }
-
-    _log('Live order snapshot applied (${_orders.length} orders).');
-    notifyListeners();
   }
 
-  bool _sameOrder(OrderModel first, OrderModel second) {
-    if (first.id != second.id ||
-        first.customerName != second.customerName ||
-        first.customerPhone != second.customerPhone ||
-        first.deliveryAddress != second.deliveryAddress ||
-        first.status != second.status ||
-        first.total != second.total ||
-        first.itemTotal != second.itemTotal ||
-        first.taxes != second.taxes ||
-        first.gstPercent != second.gstPercent ||
-        first.deliveryFee != second.deliveryFee ||
-        first.lateNightFee != second.lateNightFee ||
-        first.longDistanceFee != second.longDistanceFee ||
-        first.couponDiscount != second.couponDiscount ||
-        first.rewardDiscount != second.rewardDiscount ||
-        first.createdAt != second.createdAt ||
-        first.deliveryLat != second.deliveryLat ||
-        first.deliveryLng != second.deliveryLng ||
-        first.customerId != second.customerId ||
-        first.notes != second.notes ||
-        first.orderType != second.orderType ||
-        first.tableNumber != second.tableNumber ||
-        first.paymentMethod != second.paymentMethod ||
-        first.paymentStatus != second.paymentStatus ||
-        first.orderSource != second.orderSource ||
-        first.items.length != second.items.length) {
-      return false;
-    }
-
-    for (var index = 0; index < first.items.length; index++) {
-      final firstItem = first.items[index];
-      final secondItem = second.items[index];
-      if (firstItem.name != secondItem.name ||
-          firstItem.quantity != secondItem.quantity ||
-          firstItem.price != secondItem.price ||
-          firstItem.notes != secondItem.notes ||
-          !listEquals(firstItem.addOns, secondItem.addOns)) {
-        return false;
-      }
-    }
-    return true;
+  void _notify() {
+    if (!_disposed) notifyListeners();
   }
+
+  static int _sortNewestFirst(OrderModel first, OrderModel second) =>
+      second.createdAt.compareTo(first.createdAt);
 
   /// Marks the order as cancelled. Order is kept (not deleted) for history.
   Future<void> cancelOrder(OrderModel order, {String? reason}) async {
@@ -329,77 +564,126 @@ class LiveOrdersProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> advanceLiveStatus(OrderModel order) async {
+    if (order.orderSource != OrderSource.staff) {
+      throw StateError('Only live staff orders use the live status flow.');
+    }
+
+    final OrderStatus? next;
+    switch (order.status) {
+      case OrderStatus.pending:
+        next = OrderStatus.preparing;
+      case OrderStatus.preparing:
+      case OrderStatus.ready:
+        next = OrderStatus.delivered;
+      case OrderStatus.paymentPending:
+      case OrderStatus.cancelled:
+      case OrderStatus.delivered:
+        next = null;
+    }
+    if (next == null) {
+      throw StateError('Order ${order.id} has no next live status.');
+    }
+
+    _log(
+      'Live status advance requested (order: ${order.id}, '
+      '${order.status.name} -> ${next.name}).',
+    );
+    await _service.updateOrderStatus(orderId: order.id, newStatus: next);
+    applyOrderUpdate(order.copyWith(status: next));
+  }
+
   Future<void> deleteCancelledOrders({
     required OrderSource source,
   }) async {
     final deletedIds = await _service.deleteCancelledOrders(source: source);
     if (deletedIds.isEmpty) return;
 
-    final deletedOrders = _orders
-        .where((order) => deletedIds.contains(order.id))
-        .toList(growable: false);
-    _orders = _orders
-        .where((order) => !deletedIds.contains(order.id))
-        .toList(growable: false);
-    _ordersById.removeWhere((id, _) => deletedIds.contains(id));
-    for (final order in deletedOrders) {
-      _invalidateOrderListMembership(order, null);
+    for (final entry in _sections.entries) {
+      entry.value.orders.removeWhere((order) => deletedIds.contains(order.id));
+      unawaited(_writeSectionCache(entry.key, entry.value));
     }
-    notifyListeners();
+    _syncOrders();
+    _notify();
   }
 
   void applyOrderUpdate(OrderModel updatedOrder) {
-    final index = _orders.indexWhere((order) => order.id == updatedOrder.id);
-    if (index == -1) return;
+    final wasLoaded = _ordersById.containsKey(updatedOrder.id);
+    if (!wasLoaded) return;
 
-    final previousOrder = _orders[index];
-    _orders = [..._orders]..[index] = updatedOrder;
-    _ordersById[updatedOrder.id] = updatedOrder;
-    _invalidateOrderListMembership(previousOrder, updatedOrder);
-    notifyListeners();
-  }
-
-  void _invalidateOrderListMembership(
-    OrderModel? previousOrder,
-    OrderModel? updatedOrder,
-  ) {
-    _orderLists.removeWhere((_, cached) {
-      final matchedBefore =
-          previousOrder != null && cached.matches(previousOrder);
-      final matchesNow = updatedOrder != null && cached.matches(updatedOrder);
-      return matchedBefore != matchesNow ||
-          (matchedBefore &&
-              matchesNow &&
-              previousOrder.createdAt != updatedOrder.createdAt);
-    });
+    for (final entry in _sections.entries) {
+      final definition = _sectionDefinitions[entry.key]!;
+      final loadedCount = entry.value.orders.length;
+      entry.value.orders.removeWhere((order) => order.id == updatedOrder.id);
+      if (definition.matches(updatedOrder)) {
+        entry.value.orders.add(updatedOrder);
+        entry.value.orders.sort(_sortNewestFirst);
+        if (loadedCount > 0 && entry.value.orders.length > loadedCount) {
+          entry.value.orders.removeLast();
+        }
+      }
+      unawaited(_writeSectionCache(entry.key, entry.value));
+    }
+    _syncOrders();
+    _notify();
   }
 
   @override
   void dispose() {
-    final subscription = _ordersSubscription;
-    _ordersSubscription = null;
-    if (subscription != null) unawaited(subscription.cancel());
+    _disposed = true;
+    for (final subscription in _sectionSubscriptions.values) {
+      unawaited(subscription.cancel());
+    }
+    _sectionSubscriptions.clear();
     super.dispose();
   }
 }
 
-class _CachedOrderList {
-  final Set<OrderStatus> statuses;
+class _OrderSectionDefinition {
   final OrderSource source;
+  final List<OrderStatus> statuses;
   final PaymentStatus? paymentStatus;
-  final List<String> orderIds;
 
-  const _CachedOrderList({
+  const _OrderSectionDefinition({
     required this.statuses,
     required this.source,
-    required this.paymentStatus,
-    required this.orderIds,
+    this.paymentStatus,
   });
 
-  bool matches(OrderModel order) =>
-      statuses.contains(order.status) &&
-      source == order.orderSource &&
-      (paymentStatus == null || paymentStatus == order.paymentStatus);
+  bool matches(OrderModel order) {
+    return statuses.contains(order.status) &&
+        order.orderSource == source &&
+        (paymentStatus == null || order.paymentStatus == paymentStatus);
+  }
+}
+
+class _OrderSectionState {
+  _OrderSectionState({
+    required this.orders,
+    required this.cursor,
+    required this.hasMore,
+  })  : isLoadingMore = false,
+        error = null;
+
+  List<OrderModel> orders;
+  OrderPageCursor? cursor;
+  bool hasMore;
+  bool isLoadingMore;
+  String? error;
+}
+
+class OrderSectionView {
+  const OrderSectionView({
+    required this.orderIds,
+    required this.hasMore,
+    required this.isLoadingMore,
+    this.error,
+  });
+
+  final List<String> orderIds;
+  final bool hasMore;
+  final bool isLoadingMore;
+  final String? error;
 }
 
 /// Riverpod binding for [LiveOrdersProvider].

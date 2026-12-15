@@ -220,6 +220,13 @@ function isMenuItemVisible(data = {}) {
   return isAvailable !== false && showOnMobile !== false;
 }
 
+function hasNewMenuItemTag(data = {}) {
+  return Array.isArray(data.tags) &&
+    data.tags.some((tag) =>
+      typeof tag === "string" && tag.trim().toLowerCase() === "new"
+    );
+}
+
 function toDate(value) {
   if (!value) return null;
   if (value instanceof Date) return value;
@@ -310,6 +317,7 @@ module.exports = {
   createFcmMessage,
   customerNotificationTarget,
   isMenuItemVisible,
+  hasNewMenuItemTag,
   isNotificationDue,
   isPromotionActive,
   isLivePosPromotion,

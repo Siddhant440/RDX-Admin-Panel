@@ -917,6 +917,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
               hint: _categoriesLoading ? 'Loading...' : 'Select categories',
               allOptionValue: _kAllCategoryValue,
               clearOptionValue: _kNoneApplicabilityValue,
+              selectedOptionsFirst: true,
               searchable: true,
               searchHint: 'Search categories',
               enabled: !_categoriesLoading,
@@ -969,6 +970,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
                 labelBuilder: _subCategoryLabel,
                 allOptionValue: _kAllSubCategoryValue,
                 clearOptionValue: _kNoneApplicabilityValue,
+                selectedOptionsFirst: true,
                 searchable: true,
                 searchHint: 'Search subcategories',
                 hint:
@@ -1017,6 +1019,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
                 labelBuilder: _itemLabel,
                 allOptionValue: _kAllItemValue,
                 clearOptionValue: _kNoneApplicabilityValue,
+                selectedOptionsFirst: true,
                 searchable: true,
                 searchHint: 'Search items',
                 hint: _itemsLoading ? 'Loading...' : 'Select items',

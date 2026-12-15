@@ -18,6 +18,7 @@ const {
   createFcmMessage,
   customerNotificationTarget,
   isMenuItemVisible,
+  hasNewMenuItemTag,
   isNotificationDue,
   isPromotionActive,
   isLivePosPromotion,
@@ -133,6 +134,14 @@ test("menu notifications require the item to be visible and available", () => {
   assert.equal(isMenuItemVisible({}), true);
   assert.equal(isMenuItemVisible({ is_available: false }), false);
   assert.equal(isMenuItemVisible({ show_on_mobile_app: false }), false);
+});
+
+test("menu notifications require the New tag", () => {
+  assert.equal(hasNewMenuItemTag({ tags: ["New"] }), true);
+  assert.equal(hasNewMenuItemTag({ tags: [" Bestseller ", " new "] }), true);
+  assert.equal(hasNewMenuItemTag({ tags: ["Featured", "Popular"] }), false);
+  assert.equal(hasNewMenuItemTag({ tags: [] }), false);
+  assert.equal(hasNewMenuItemTag({}), false);
 });
 
 test("promotions are sent only while their effective dates are active", () => {

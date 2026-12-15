@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/category_page.dart';
 import '../models/preparation_model.dart';
 import 'admin_success_notification_service.dart';
 
@@ -15,6 +16,8 @@ class PreparationService {
       : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
+
+  static const int preparationPageSize = 10;
 
   CollectionReference<Map<String, dynamic>> get _col =>
       _db.collection('menu_preparations');
@@ -36,6 +39,44 @@ class PreparationService {
         ..sort((a, b) => a.name.compareTo(b.name));
       return preparations;
     });
+  }
+
+  Query<Map<String, dynamic>> _pageQuery() => _col
+      .orderBy('name')
+      .orderBy(FieldPath.documentId)
+      .limit(preparationPageSize);
+
+  Stream<MenuManagePage<PreparationModel>> streamPreparationPage() {
+    return _pageQuery().snapshots().map((snapshot) {
+      final items = snapshot.docs.map(PreparationModel.fromFirestore).toList();
+      final last = items.isEmpty ? null : items.last;
+      return MenuManagePage(
+        items: items,
+        cursor: last == null
+            ? null
+            : MenuManagePageCursor(name: last.name, id: last.id),
+        hasMore: items.length == preparationPageSize,
+      );
+    });
+  }
+
+  Future<MenuManagePage<PreparationModel>> fetchPreparationPage({
+    MenuManagePageCursor? cursor,
+  }) async {
+    var query = _pageQuery();
+    if (cursor != null) {
+      query = query.startAfter([cursor.name, cursor.id]);
+    }
+    final snapshot = await query.get();
+    final items = snapshot.docs.map(PreparationModel.fromFirestore).toList();
+    final last = items.isEmpty ? null : items.last;
+    return MenuManagePage(
+      items: items,
+      cursor: last == null
+          ? cursor
+          : MenuManagePageCursor(name: last.name, id: last.id),
+      hasMore: items.length == preparationPageSize,
+    );
   }
 
   Future<PreparationModel> createPreparation({required String name}) async {

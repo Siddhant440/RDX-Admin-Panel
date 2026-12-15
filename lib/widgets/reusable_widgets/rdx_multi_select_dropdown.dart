@@ -28,6 +28,7 @@ class RdxMultiDropdown<T> extends StatefulWidget {
   /// Values in [items] that should clear the selection or select all.
   final T? allOptionValue;
   final T? clearOptionValue;
+  final bool selectedOptionsFirst;
 
   /// Max number of selected labels shown in the trigger before collapsing to "N selected".
   final int maxDisplayLabels;
@@ -49,6 +50,7 @@ class RdxMultiDropdown<T> extends StatefulWidget {
     this.searchHint = 'Search...',
     this.allOptionValue,
     this.clearOptionValue,
+    this.selectedOptionsFirst = false,
     this.maxDisplayLabels = 2,
   });
 
@@ -60,6 +62,8 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
   final LayerLink _layerLink = LayerLink();
   final GlobalKey _triggerKey = GlobalKey();
   OverlayEntry? _overlay;
+  List<T>? _openedMenuItems;
+  List<T>? _pinnedMenuItems;
   bool _open = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -96,6 +100,8 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
   void _removeOverlay({bool rebuild = true}) {
     _overlay?.remove();
     _overlay = null;
+    _openedMenuItems = null;
+    _pinnedMenuItems = null;
     _searchController.clear();
     if (rebuild && _open && mounted) {
       setState(() => _open = false);
@@ -118,6 +124,7 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
     if (box == null || !box.hasSize) return;
 
     final triggerSize = box.size;
+    _openedMenuItems = widget.selectedOptionsFirst ? _itemsForOpenMenu() : null;
     final overlay = Overlay.of(context);
     final media = MediaQuery.of(context);
     final triggerOffset = box.localToGlobal(Offset.zero);
@@ -154,7 +161,7 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
                 child: SizedBox(
                   width: triggerSize.width,
                   child: _MultiDropdownMenuPanel<T>(
-                    items: widget.items,
+                    items: _openedMenuItems ?? widget.items,
                     selected: _selected,
                     labelBuilder: widget.labelBuilder,
                     maxHeight: menuMaxH,
@@ -191,6 +198,7 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
                               _selected.where((e) => e != item).toList();
                         } else {
                           _selected = [..._selected, item];
+                          _pinSelectedOption(item);
                         }
                       });
                       widget.onChanged?.call(List<T>.from(_selected));
@@ -225,6 +233,56 @@ class _RdxMultiDropdownState<T> extends State<RdxMultiDropdown<T>> {
         }
       });
     }
+  }
+
+  List<T> _itemsForOpenMenu() {
+    if (!widget.selectedOptionsFirst) {
+      return List<T>.from(widget.items);
+    }
+
+    final options = _optionItems();
+    final allSelected = widget.allOptionValue != null &&
+        _selected.contains(widget.allOptionValue);
+    _pinnedMenuItems = allSelected
+        ? options
+        : options.where((item) => _selected.contains(item)).toList();
+    return _orderedItemsWithPinnedOptions();
+  }
+
+  List<T> _optionItems() => widget.items
+      .where(
+        (item) =>
+            item != widget.allOptionValue && item != widget.clearOptionValue,
+      )
+      .toList();
+
+  void _pinSelectedOption(T item) {
+    if (!widget.selectedOptionsFirst ||
+        item == widget.allOptionValue ||
+        item == widget.clearOptionValue ||
+        _pinnedMenuItems == null ||
+        _pinnedMenuItems!.contains(item)) {
+      return;
+    }
+
+    _pinnedMenuItems = [..._pinnedMenuItems!, item];
+    _openedMenuItems = _orderedItemsWithPinnedOptions();
+  }
+
+  List<T> _orderedItemsWithPinnedOptions() {
+    final specialOptions = widget.items
+        .where(
+          (item) =>
+              item == widget.allOptionValue || item == widget.clearOptionValue,
+        )
+        .toList();
+    final options = _optionItems();
+    final pinnedOptions = _pinnedMenuItems ?? const [];
+    return [
+      ...specialOptions,
+      ...pinnedOptions.where(options.contains),
+      ...options.where((item) => !pinnedOptions.contains(item)),
+    ];
   }
 
   String _displayText(AppColorScheme colors) {

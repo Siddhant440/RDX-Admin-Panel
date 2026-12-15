@@ -28,6 +28,7 @@ class RdxTable extends StatefulWidget {
   final List<RdxTableColumn> columns;
   final List<List<Widget>> rows;
   final Widget? scrollFooter;
+  final VoidCallback? onScrollNearEnd;
   final Widget? emptyState;
   final Widget? footer;
   final bool showFooter;
@@ -39,6 +40,7 @@ class RdxTable extends StatefulWidget {
     required this.columns,
     required this.rows,
     this.scrollFooter,
+    this.onScrollNearEnd,
     this.emptyState,
     this.footer,
     this.showFooter = false,
@@ -111,26 +113,39 @@ class _RdxTableState extends State<RdxTable> {
                     ? widget.emptyState == null
                         ? const SizedBox.shrink()
                         : Center(child: widget.emptyState)
-                    : ListView.builder(
-                        physics: const ClampingScrollPhysics(),
-                        itemCount: widget.rows.length +
-                            (widget.scrollFooter == null ? 0 : 1),
-                        itemBuilder: (context, index) {
-                          if (index >= widget.rows.length) {
-                            return widget.scrollFooter!;
+                    : NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.metrics.axis == Axis.vertical &&
+                              notification.metrics.extentAfter < 240) {
+                            widget.onScrollNearEnd?.call();
                           }
-                          return _row(
-                            context,
-                            colors,
-                            widget.rows[index],
-                            index,
-                            widths,
-                            gap,
-                            hPad,
-                            rowMinHeight,
-                            rowVPad,
-                          );
+                          return false;
                         },
+                        child: ListView.builder(
+                          physics: widget.onScrollNearEnd == null
+                              ? const ClampingScrollPhysics()
+                              : const AlwaysScrollableScrollPhysics(
+                                  parent: ClampingScrollPhysics(),
+                                ),
+                          itemCount: widget.rows.length +
+                              (widget.scrollFooter == null ? 0 : 1),
+                          itemBuilder: (context, index) {
+                            if (index >= widget.rows.length) {
+                              return widget.scrollFooter!;
+                            }
+                            return _row(
+                              context,
+                              colors,
+                              widget.rows[index],
+                              index,
+                              widths,
+                              gap,
+                              hPad,
+                              rowMinHeight,
+                              rowVPad,
+                            );
+                          },
+                        ),
                       ),
               ),
               if (widget.showFooter && widget.footer != null) ...[

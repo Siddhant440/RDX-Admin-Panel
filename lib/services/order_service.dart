@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/order_model.dart';
+import '../models/order_page.dart';
 import 'admin_success_notification_service.dart';
 
 /// Complete Admin OrderService.
@@ -30,6 +31,9 @@ class OrderService {
 
   CollectionReference<Map<String, dynamic>> get _ordersCol =>
       _db.collection('orders');
+
+  // Change this value to adjust the maximum orders fetched per state page.
+  static const int liveOrderPageSize = 6;
 
   List<Map<String, dynamic>> _cleanStaffOrderItems(
     List<Map<String, dynamic>> items,
@@ -411,6 +415,101 @@ class OrderService {
     });
   }
 
+  Query<Map<String, dynamic>> _orderFilterQuery({
+    required List<OrderStatus> statuses,
+    OrderSource? source,
+    PaymentStatus? paymentStatus,
+  }) {
+    if (statuses.isEmpty) {
+      throw ArgumentError('At least one order status is required.');
+    }
+
+    Query<Map<String, dynamic>> query = _ordersCol;
+    if (source != null) {
+      query = query.where('order_source', isEqualTo: source.name);
+    }
+    if (statuses.length == 1) {
+      query = query.where('status', isEqualTo: statuses.single.name);
+    } else {
+      query = query.where(
+        'status',
+        whereIn: statuses.map((status) => status.name).toList(),
+      );
+    }
+    if (paymentStatus != null) {
+      query = query.where('payment_status', isEqualTo: paymentStatus.name);
+    }
+    return query;
+  }
+
+  Query<Map<String, dynamic>> _orderPageQuery({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    required PaymentStatus? paymentStatus,
+    required OrderPageCursor? cursor,
+  }) {
+    Query<Map<String, dynamic>> query = _orderFilterQuery(
+      statuses: statuses,
+      source: source,
+      paymentStatus: paymentStatus,
+    )
+        .orderBy('created_at', descending: true)
+        .orderBy(FieldPath.documentId, descending: true);
+    if (cursor != null) {
+      query = query.startAfter([
+        Timestamp.fromDate(cursor.createdAt),
+        cursor.id,
+      ]);
+    }
+    return query.limit(liveOrderPageSize);
+  }
+
+  Future<int> countOrders({
+    required List<OrderStatus> statuses,
+    OrderSource? source,
+    PaymentStatus? paymentStatus,
+  }) async {
+    final result = await _orderFilterQuery(
+      statuses: statuses,
+      source: source,
+      paymentStatus: paymentStatus,
+    ).count().get();
+    return result.count ?? 0;
+  }
+
+  Stream<OrderPage> watchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    PaymentStatus? paymentStatus,
+  }) {
+    return _orderPageQuery(
+      statuses: statuses,
+      source: source,
+      paymentStatus: paymentStatus,
+      cursor: null,
+    ).snapshots().map(
+          (snapshot) => OrderPage.fromSnapshot(
+            snapshot,
+            pageSize: liveOrderPageSize,
+          ),
+        );
+  }
+
+  Future<OrderPage> fetchOrderPage({
+    required List<OrderStatus> statuses,
+    required OrderSource source,
+    required OrderPageCursor cursor,
+    PaymentStatus? paymentStatus,
+  }) async {
+    final snapshot = await _orderPageQuery(
+      statuses: statuses,
+      source: source,
+      paymentStatus: paymentStatus,
+      cursor: cursor,
+    ).get();
+    return OrderPage.fromSnapshot(snapshot, pageSize: liveOrderPageSize);
+  }
+
   /// Real-time stream of all recent orders (history).
   Stream<List<OrderModel>> watchAllOrders({int limit = 100}) {
     return _ordersCol
@@ -442,10 +541,7 @@ class OrderService {
 
   /// Advances or cancels an order via the secure `updateOrderStatus` function.
   ///
-  /// Allowed transitions (enforced server-side):
-  /// - pending → preparing | cancelled
-  /// - preparing → ready | cancelled
-  /// - ready → delivered | cancelled
+  /// Allowed transitions are enforced server-side and vary by order source.
   Future<void> updateOrderStatus({
     required String orderId,
     required OrderStatus newStatus,

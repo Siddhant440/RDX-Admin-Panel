@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/models/coupon_model.dart';
 import 'package:rdx_admin/models/offer_model.dart';
+import 'package:rdx_admin/models/promotion_page.dart';
 import 'package:rdx_admin/providers/offer_provider.dart';
 import 'package:rdx_admin/services/offer_service.dart';
 
@@ -37,6 +38,18 @@ class _FakeOfferService implements OfferService {
   Future<List<OfferModel>> fetchOffers() async {
     fetchCount++;
     return List<OfferModel>.of(storedOffers);
+  }
+
+  @override
+  Future<PromotionPage<OfferModel>> fetchOfferPage({String? cursor}) async {
+    return PromotionPage(items: const [], cursor: cursor, hasMore: false);
+  }
+
+  @override
+  Future<({int offers, int freebies})> fetchActiveOfferCounts({
+    PromotionAudience? audience,
+  }) async {
+    return (offers: 0, freebies: 0);
   }
 
   @override
