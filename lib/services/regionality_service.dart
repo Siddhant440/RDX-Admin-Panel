@@ -113,7 +113,28 @@ class RegionalityService {
       'name': regionality.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    await _rewriteRegionalityReferences(regionality);
     AdminSuccessNotificationService.show('Regionality updated successfully.');
+  }
+
+  Future<void> _rewriteRegionalityReferences(
+    RegionalityModel regionality,
+  ) async {
+    final snapshot = await _db
+        .collection('menu_items')
+        .where('regionality_id', isEqualTo: regionality.id)
+        .get();
+    for (var start = 0; start < snapshot.docs.length; start += 450) {
+      final batch = _db.batch();
+      for (final document
+          in snapshot.docs.skip(start).take(450).toList(growable: false)) {
+        batch.update(document.reference, {
+          'regionality': regionality.name,
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
   }
 
   Future<void> deleteRegionality(String id) async {

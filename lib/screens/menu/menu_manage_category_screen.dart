@@ -922,17 +922,30 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
       initialSelection: _categoryTypeLabel(menuType),
       onSelectionChanged: (value) => menuType = _categoryTypeFromLabel(value),
       onSave: (name, subNames) async {
+        final preservedSubcategories = <SubcategoryModel>[
+          for (var index = 0; index < subNames.length; index++)
+            () {
+              final subName = subNames[index].trim();
+              final exact = category.subcategories.where(
+                (sub) => sub.name.trim().toLowerCase() == subName.toLowerCase(),
+              );
+              final matched = exact.isNotEmpty
+                  ? exact.first
+                  : index < category.subcategories.length
+                      ? category.subcategories[index]
+                      : null;
+              return SubcategoryModel(
+                id: matched?.id ??
+                    '${category.id}-${subName.toLowerCase().replaceAll(RegExp(r'\s+'), '-')}',
+                name: subName,
+              );
+            }(),
+        ];
         final updated = CategoryModel(
           id: category.id,
           name: name,
           menuType: menuType,
-          subcategories: [
-            for (final subName in subNames)
-              SubcategoryModel(
-                id: '${category.id}-${subName.toLowerCase().replaceAll(RegExp(r'\s+'), '-')}',
-                name: subName,
-              ),
-          ],
+          subcategories: preservedSubcategories,
         );
         await _categoryService.updateCategory(updated);
         return updated;

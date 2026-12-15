@@ -25,6 +25,18 @@ class MenuProvider extends ChangeNotifier {
 
   List<MenuItemModel> _items = [];
   List<MenuItemModel> _menuScreenItems = [];
+  final Map<MenuItemType, List<MenuItemModel>> _menuScreenItemsByType = {
+    MenuItemType.main: [],
+    MenuItemType.side: [],
+  };
+  final Map<MenuItemType, MenuItemPageCursor?> _menuScreenCursors = {
+    MenuItemType.main: null,
+    MenuItemType.side: null,
+  };
+  final Map<MenuItemType, bool> _menuScreenHasMoreByType = {
+    MenuItemType.main: false,
+    MenuItemType.side: false,
+  };
   List<CategoryModel> _categoryList = [];
   StreamSubscription<List<MenuItemModel>>? _itemsSubscription;
   StreamSubscription<List<CategoryModel>>? _categoriesSubscription;
@@ -52,10 +64,22 @@ class MenuProvider extends ChangeNotifier {
 
   String selectedCategory = 'All';
   String searchQuery = '';
+  MenuItemType selectedMenuItemType = MenuItemType.main;
 
   List<MenuItemModel> get items => List.unmodifiable(_items);
   List<MenuItemModel> get menuScreenItems =>
       List.unmodifiable(_menuScreenItems);
+
+  void setMenuItemType(MenuItemType itemType) {
+    if (selectedMenuItemType == itemType) return;
+    selectedMenuItemType = itemType;
+    _menuScreenItems =
+        List<MenuItemModel>.from(_menuScreenItemsByType[itemType]!);
+    _menuScreenCursor = _menuScreenCursors[itemType];
+    menuScreenHasMore = _menuScreenHasMoreByType[itemType] ?? false;
+    notifyListeners();
+    unawaited(refreshMenuScreen(keepDepth: _menuScreenItems.isNotEmpty));
+  }
 
   /// Categories as fetched from the `menu_categories` collection, each
   /// carrying its own (optional) subcategories. No hardcoded category.
@@ -76,6 +100,7 @@ class MenuProvider extends ChangeNotifier {
     final query = searchQuery.trim().toLowerCase();
 
     return source.where((item) {
+      final matchesMenuItemType = item.itemType == selectedMenuItemType;
       final matchesCategory = selectedCategory == 'All' ||
           item.primaryCategoryId == _categoryId(selectedCategory);
 
@@ -90,7 +115,7 @@ class MenuProvider extends ChangeNotifier {
             _dietaryLabel(item.dietaryType),
           ].any((value) => value.toLowerCase().contains(query));
 
-      return matchesCategory && matchesSearch;
+      return matchesMenuItemType && matchesCategory && matchesSearch;
     }).toList();
   }
 
@@ -185,22 +210,55 @@ class MenuProvider extends ChangeNotifier {
     if (_disposed || cached == null) return;
 
     final cachedItems = cached['items'];
-    if (cachedItems is! List) return;
-    final items = <MenuItemModel>[];
-    for (final entry in cachedItems) {
-      if (entry is Map) {
-        items.add(
-          MenuItemModel.fromJson(Map<String, dynamic>.from(entry)),
-        );
+    final sections = cached['sections'];
+    if (sections is Map) {
+      for (final type in MenuItemType.values) {
+        final section = sections[type.name];
+        if (section is! Map) continue;
+        final items = <MenuItemModel>[];
+        for (final entry
+            in section['items'] is List ? section['items'] as List : const []) {
+          if (entry is Map) {
+            items.add(
+              MenuItemModel.fromJson(Map<String, dynamic>.from(entry)),
+            );
+          }
+        }
+        final rawCursor = section['cursor'];
+        _menuScreenItemsByType[type] = items;
+        _menuScreenCursors[type] = rawCursor is Map
+            ? MenuItemPageCursor.fromJson(Map<String, dynamic>.from(rawCursor))
+            : null;
+        _menuScreenHasMoreByType[type] =
+            section['has_more'] == true && _menuScreenCursors[type] != null;
       }
+    } else if (cachedItems is List) {
+      final items = <MenuItemModel>[];
+      for (final entry in cachedItems) {
+        if (entry is Map) {
+          items.add(
+            MenuItemModel.fromJson(Map<String, dynamic>.from(entry)),
+          );
+        }
+      }
+      final mainItems =
+          items.where((item) => item.itemType == MenuItemType.main).toList();
+      final sideItems =
+          items.where((item) => item.itemType == MenuItemType.side).toList();
+      _menuScreenItemsByType[MenuItemType.main] = mainItems;
+      _menuScreenItemsByType[MenuItemType.side] = sideItems;
+      final rawCursor = cached['cursor'];
+      final cursor = rawCursor is Map
+          ? MenuItemPageCursor.fromJson(Map<String, dynamic>.from(rawCursor))
+          : null;
+      _menuScreenCursors[selectedMenuItemType] = cursor;
+      _menuScreenHasMoreByType[selectedMenuItemType] =
+          cached['has_more'] == true && cursor != null;
     }
-
-    final rawCursor = cached['cursor'];
-    _menuScreenCursor = rawCursor is Map
-        ? MenuItemPageCursor.fromJson(Map<String, dynamic>.from(rawCursor))
-        : null;
-    _menuScreenItems = items;
-    menuScreenHasMore = cached['has_more'] == true && _menuScreenCursor != null;
+    _menuScreenItems =
+        List<MenuItemModel>.from(_menuScreenItemsByType[selectedMenuItemType]!);
+    _menuScreenCursor = _menuScreenCursors[selectedMenuItemType];
+    menuScreenHasMore = _menuScreenHasMoreByType[selectedMenuItemType] ?? false;
     menuScreenTotalItems = int.tryParse('${cached['total_items']}') ?? 0;
     menuScreenAvailableItems =
         int.tryParse('${cached['available_items']}') ?? 0;
@@ -228,7 +286,10 @@ class MenuProvider extends ChangeNotifier {
     var hasMore = false;
     try {
       do {
-        final page = await _service.fetchMenuItemsPage(cursor: cursor);
+        final page = await _service.fetchMenuItemsPage(
+          cursor: cursor,
+          itemType: selectedMenuItemType,
+        );
         if (_disposed || requestId != _menuScreenRequestId) return;
         refreshedItems.addAll(page.items);
         cursor = page.cursor;
@@ -237,7 +298,9 @@ class MenuProvider extends ChangeNotifier {
       } while (refreshedItems.length < targetCount && hasMore);
 
       try {
-        final counts = await _service.fetchMenuItemCounts();
+        final counts = await _service.fetchMenuItemCounts(
+          itemType: selectedMenuItemType,
+        );
         if (_disposed || requestId != _menuScreenRequestId) return;
         menuScreenTotalItems = counts.total;
         menuScreenAvailableItems =
@@ -247,8 +310,12 @@ class MenuProvider extends ChangeNotifier {
       }
 
       _menuScreenItems = refreshedItems;
+      _menuScreenItemsByType[selectedMenuItemType] =
+          List<MenuItemModel>.from(refreshedItems);
       _menuScreenCursor = cursor;
+      _menuScreenCursors[selectedMenuItemType] = cursor;
       menuScreenHasMore = hasMore;
+      _menuScreenHasMoreByType[selectedMenuItemType] = hasMore;
       menuScreenLastSyncedAt = DateTime.now();
       _hasMenuScreenSnapshot = true;
       await _persistMenuScreenCache();
@@ -284,7 +351,10 @@ class MenuProvider extends ChangeNotifier {
     menuScreenError = null;
     notifyListeners();
     try {
-      final page = await _service.fetchMenuItemsPage(cursor: cursor);
+      final page = await _service.fetchMenuItemsPage(
+        cursor: cursor,
+        itemType: selectedMenuItemType,
+      );
       if (_disposed || requestId != _menuScreenRequestId) return;
 
       final knownIds = _menuScreenItems.map((item) => item.id).toSet();
@@ -292,8 +362,12 @@ class MenuProvider extends ChangeNotifier {
         ..._menuScreenItems,
         ...page.items.where((item) => knownIds.add(item.id)),
       ];
+      _menuScreenItemsByType[selectedMenuItemType] =
+          List<MenuItemModel>.from(_menuScreenItems);
       _menuScreenCursor = page.cursor;
+      _menuScreenCursors[selectedMenuItemType] = page.cursor;
       menuScreenHasMore = page.hasMore;
+      _menuScreenHasMoreByType[selectedMenuItemType] = page.hasMore;
       menuScreenLastSyncedAt = DateTime.now();
       await _persistMenuScreenCache();
     } catch (error, stackTrace) {
@@ -310,9 +384,19 @@ class MenuProvider extends ChangeNotifier {
 
   Future<void> _persistMenuScreenCache() {
     return _menuScreenCache.write({
-      'items': _menuScreenItems.map((item) {
-        return {...item.toJson(), 'id': item.id};
-      }).toList(growable: false),
+      'items': _menuScreenItems
+          .map((item) => {...item.toJson(), 'id': item.id})
+          .toList(growable: false),
+      'sections': {
+        for (final type in MenuItemType.values)
+          type.name: {
+            'items': _menuScreenItemsByType[type]!
+                .map((item) => {...item.toJson(), 'id': item.id})
+                .toList(growable: false),
+            'cursor': _menuScreenCursors[type]?.toJson(),
+            'has_more': _menuScreenHasMoreByType[type] ?? false,
+          },
+      },
       'cursor': _menuScreenCursor?.toJson(),
       'has_more': menuScreenHasMore,
       'total_items': menuScreenTotalItems,

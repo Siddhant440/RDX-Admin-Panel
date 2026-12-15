@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
@@ -114,6 +115,7 @@ class CategoryEntryDialog<T> extends StatefulWidget {
 class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
   late final TextEditingController _nameController;
   final TextEditingController _subItemController = TextEditingController();
+  final ScrollController _subItemsScrollController = ScrollController();
   late final List<String> _subItems;
   String? _selection;
   String? _nameError;
@@ -159,7 +161,23 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
   void dispose() {
     _nameController.dispose();
     _subItemController.dispose();
+    _subItemsScrollController.dispose();
     super.dispose();
+  }
+
+  void _handleSubItemsPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_subItemsScrollController.hasClients) {
+      return;
+    }
+
+    final position = _subItemsScrollController.position;
+    final delta =
+        event.scrollDelta.dx != 0 ? event.scrollDelta.dx : event.scrollDelta.dy;
+    final offset = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    _subItemsScrollController.jumpTo(offset);
   }
 
   void _addSubItem() {
@@ -352,20 +370,28 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
                   SizedBox(height: context.h(10)),
                   SizedBox(
                     height: context.h(52),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final name in _subItems)
-                            Padding(
-                              padding: EdgeInsets.only(right: context.w(8)),
-                              child: _SubItemChip(
-                                label: name,
-                                onEdited: () => _editSubItem(name),
-                                onDeleted: () => _removeSubItem(name),
-                              ),
-                            ),
-                        ],
+                    child: Listener(
+                      onPointerSignal: _handleSubItemsPointerSignal,
+                      child: ScrollConfiguration(
+                        behavior: const _SubItemsScrollBehavior(),
+                        child: SingleChildScrollView(
+                          controller: _subItemsScrollController,
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          child: Row(
+                            children: [
+                              for (final name in _subItems)
+                                Padding(
+                                  padding: EdgeInsets.only(right: context.w(8)),
+                                  child: _SubItemChip(
+                                    label: name,
+                                    onEdited: () => _editSubItem(name),
+                                    onDeleted: () => _removeSubItem(name),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -404,6 +430,18 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
       ),
     );
   }
+}
+
+class _SubItemsScrollBehavior extends MaterialScrollBehavior {
+  const _SubItemsScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.trackpad,
+      };
 }
 
 class _SubItemChip extends StatelessWidget {

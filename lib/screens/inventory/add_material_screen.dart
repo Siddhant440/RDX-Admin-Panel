@@ -8,8 +8,10 @@ import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
+import '../../core/store/inventory_cache.dart';
 import '../../models/inventory_category_model.dart';
 import '../../models/inventory_item_model.dart';
+import '../../models/inventory_page.dart';
 import '../../models/unit_model.dart';
 import '../../providers/inventory_provider.dart';
 import '../../services/inventory_category_service.dart';
@@ -62,6 +64,13 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
   List<UnitModel> _units = [];
   bool _categoriesLoading = true;
   bool _unitsLoading = true;
+  InventoryPageCursor? _categoryCursor;
+  InventoryPageCursor? _unitCursor;
+  bool _hasMoreCategories = false;
+  bool _hasMoreUnits = false;
+  bool _loadingMoreCategories = false;
+  bool _loadingMoreUnits = false;
+  final _inventoryCache = InventoryCache();
 
   bool get isEdit => widget.existing != null && widget.existing!.id.isNotEmpty;
 
@@ -124,13 +133,11 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
         _costAsUnitPrice,
       ].join('\u001f');
 
-  bool get _hasUnsavedChanges =>
-      _currentFormSnapshot() != _baselineSnapshot;
+  bool get _hasUnsavedChanges => _currentFormSnapshot() != _baselineSnapshot;
 
   Future<void> _handleBack() async {
     if (_saving) return;
-    if (_hasUnsavedChanges &&
-        !await confirmDiscardUnsavedChanges(context)) {
+    if (_hasUnsavedChanges && !await confirmDiscardUnsavedChanges(context)) {
       return;
     }
     if (mounted) Navigator.of(context).pop();
@@ -139,10 +146,43 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
   Future<void> _loadCategories() async {
     setState(() => _categoriesLoading = true);
     try {
-      final list = await _categoryService.fetchCategories();
+      final cached = await _inventoryCache.read('add_material_categories');
+      if (!mounted) return;
+      if (cached != null) {
+        final records = cached['categories'] as List? ?? const [];
+        setState(() {
+          _categories = _sortedByName(
+            records
+                .whereType<Map>()
+                .map(
+                  (record) => InventoryCategoryModel(
+                    id: '${record['id'] ?? ''}',
+                    name: '${record['name'] ?? ''}',
+                  ),
+                )
+                .toList(),
+            (category) => category.name,
+          );
+          final rawCursor = cached['cursor'];
+          _categoryCursor = rawCursor is Map
+              ? InventoryPageCursor.fromJson(
+                  Map<String, dynamic>.from(rawCursor),
+                )
+              : null;
+          _hasMoreCategories =
+              cached['has_more'] == true && _categoryCursor != null;
+        });
+      }
+
+      final page = await _categoryService.fetchCategoryPage();
       if (!mounted) return;
       setState(() {
-        _categories = _sortedByName(list, (c) => c.name);
+        _categories = _sortedByName(
+          page.items,
+          (category) => category.name,
+        );
+        _categoryCursor = page.cursor;
+        _hasMoreCategories = page.hasMore;
         _categoriesLoading = false;
         // If existing value is a name (not an id), resolve to id.
         if (_category != null && !_categories.any((c) => c.id == _category)) {
@@ -163,6 +203,14 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
           }
         }
       });
+      await _inventoryCache.write('add_material_categories', {
+        'categories': [
+          for (final category in _categories)
+            {...category.toFirestore(), 'id': category.id},
+        ],
+        'cursor': _categoryCursor?.toJson(),
+        'has_more': _hasMoreCategories,
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _categoriesLoading = false);
@@ -172,10 +220,39 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
   Future<void> _loadUnits() async {
     setState(() => _unitsLoading = true);
     try {
-      final list = await _unitService.fetchUnits();
+      final cached = await _inventoryCache.read('add_material_units');
+      if (!mounted) return;
+      if (cached != null) {
+        final records = cached['units'] as List? ?? const [];
+        setState(() {
+          _units = _sortedByName(
+            records
+                .whereType<Map>()
+                .map(
+                  (record) => UnitModel(
+                    id: '${record['id'] ?? ''}',
+                    name: '${record['name'] ?? ''}',
+                  ),
+                )
+                .toList(),
+            (unit) => unit.name,
+          );
+          final rawCursor = cached['cursor'];
+          _unitCursor = rawCursor is Map
+              ? InventoryPageCursor.fromJson(
+                  Map<String, dynamic>.from(rawCursor),
+                )
+              : null;
+          _hasMoreUnits = cached['has_more'] == true && _unitCursor != null;
+        });
+      }
+
+      final page = await _unitService.fetchUnitPage();
       if (!mounted) return;
       setState(() {
-        _units = _sortedByName(list, (u) => u.name);
+        _units = _sortedByName(page.items, (unit) => unit.name);
+        _unitCursor = page.cursor;
+        _hasMoreUnits = page.hasMore;
         _unitsLoading = false;
         if (_unit != null && !_units.any((u) => u.id == _unit)) {
           final byName = _units.where(
@@ -186,9 +263,86 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
           }
         }
       });
+      await _inventoryCache.write('add_material_units', {
+        'units': [
+          for (final unit in _units) {...unit.toFirestore(), 'id': unit.id},
+        ],
+        'cursor': _unitCursor?.toJson(),
+        'has_more': _hasMoreUnits,
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() => _unitsLoading = false);
+    }
+  }
+
+  Future<void> _loadMoreCategories() async {
+    if (!_hasMoreCategories ||
+        _loadingMoreCategories ||
+        _categoryCursor == null) {
+      return;
+    }
+    setState(() => _loadingMoreCategories = true);
+    try {
+      final page =
+          await _categoryService.fetchCategoryPage(cursor: _categoryCursor);
+      if (!mounted) return;
+      setState(() {
+        final seen = _categories.map((category) => category.id).toSet();
+        _categories = _sortedByName(
+          [
+            ..._categories,
+            ...page.items.where((category) => !seen.contains(category.id)),
+          ],
+          (category) => category.name,
+        );
+        _categoryCursor = page.cursor ?? _categoryCursor;
+        _hasMoreCategories = page.hasMore;
+        _loadingMoreCategories = false;
+      });
+      await _inventoryCache.write('add_material_categories', {
+        'categories': [
+          for (final category in _categories)
+            {...category.toFirestore(), 'id': category.id},
+        ],
+        'cursor': _categoryCursor?.toJson(),
+        'has_more': _hasMoreCategories,
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMoreCategories = false);
+    }
+  }
+
+  Future<void> _loadMoreUnits() async {
+    if (!_hasMoreUnits || _loadingMoreUnits || _unitCursor == null) return;
+    setState(() => _loadingMoreUnits = true);
+    try {
+      final page = await _unitService.fetchUnitPage(cursor: _unitCursor);
+      if (!mounted) return;
+      setState(() {
+        final seen = _units.map((unit) => unit.id).toSet();
+        _units = _sortedByName(
+          [
+            ..._units,
+            ...page.items.where((unit) => !seen.contains(unit.id)),
+          ],
+          (unit) => unit.name,
+        );
+        _unitCursor = page.cursor ?? _unitCursor;
+        _hasMoreUnits = page.hasMore;
+        _loadingMoreUnits = false;
+      });
+      await _inventoryCache.write('add_material_units', {
+        'units': [
+          for (final unit in _units) {...unit.toFirestore(), 'id': unit.id},
+        ],
+        'cursor': _unitCursor?.toJson(),
+        'has_more': _hasMoreUnits,
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMoreUnits = false);
     }
   }
 
@@ -205,6 +359,14 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
     setState(() {
       _categories = _sortedByName([..._categories, created], (c) => c.name);
       _category = created.id;
+    });
+    await _inventoryCache.write('add_material_categories', {
+      'categories': [
+        for (final category in _categories)
+          {...category.toFirestore(), 'id': category.id},
+      ],
+      'cursor': _categoryCursor?.toJson(),
+      'has_more': _hasMoreCategories,
     });
   }
 
@@ -225,6 +387,13 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       } else {
         _unit = created.id;
       }
+    });
+    await _inventoryCache.write('add_material_units', {
+      'units': [
+        for (final unit in _units) {...unit.toFirestore(), 'id': unit.id},
+      ],
+      'cursor': _unitCursor?.toJson(),
+      'has_more': _hasMoreUnits,
     });
   }
 
@@ -430,67 +599,67 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
               showBackButton: true,
               onBack: _handleBack,
             ),
-          Expanded(
-            child: Form(
-              key: _formKey,
-              child: isNarrow
-                  ? SingleChildScrollView(
-                      padding: Responsive.pagePadding(
-                        context,
-                        top: context.h(16),
-                        bottom: context.h(32),
-                      ),
-                      child: Column(
-                        children: [
-                          _basicInfoSection(context, colors),
-                          SizedBox(height: context.h(16)),
-                          _stockTrackingSection(context, colors),
-                          SizedBox(height: context.h(16)),
-                          _actionButtons(context),
-                        ],
-                      ),
-                    )
-                  : Padding(
-                      padding: Responsive.pagePadding(
-                        context,
-                        top: context.h(16),
-                        bottom: context.h(24),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: SingleChildScrollView(
-                              padding: EdgeInsets.only(right: context.w(20)),
-                              child: _basicInfoSection(context, colors),
+            Expanded(
+              child: Form(
+                key: _formKey,
+                child: isNarrow
+                    ? SingleChildScrollView(
+                        padding: Responsive.pagePadding(
+                          context,
+                          top: context.h(16),
+                          bottom: context.h(32),
+                        ),
+                        child: Column(
+                          children: [
+                            _basicInfoSection(context, colors),
+                            SizedBox(height: context.h(16)),
+                            _stockTrackingSection(context, colors),
+                            SizedBox(height: context.h(16)),
+                            _actionButtons(context),
+                          ],
+                        ),
+                      )
+                    : Padding(
+                        padding: Responsive.pagePadding(
+                          context,
+                          top: context.h(16),
+                          bottom: context.h(24),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: SingleChildScrollView(
+                                padding: EdgeInsets.only(right: context.w(20)),
+                                child: _basicInfoSection(context, colors),
+                              ),
                             ),
-                          ),
-                          VerticalDivider(
-                            width: context.w(1),
-                            thickness: context.h(1),
-                            color: colors.border,
-                          ),
-                          SizedBox(width: context.w(20)),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: SingleChildScrollView(
-                                    child:
-                                        _stockTrackingSection(context, colors),
+                            VerticalDivider(
+                              width: context.w(1),
+                              thickness: context.h(1),
+                              color: colors.border,
+                            ),
+                            SizedBox(width: context.w(20)),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      child: _stockTrackingSection(
+                                          context, colors),
+                                    ),
                                   ),
-                                ),
-                                SizedBox(height: context.h(16)),
-                                _actionButtons(context),
-                              ],
+                                  SizedBox(height: context.h(16)),
+                                  _actionButtons(context),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+              ),
             ),
-          ),
           ],
         ),
       ),
@@ -562,6 +731,9 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
             labelBuilder: _categoryLabel,
             searchable: true,
             enabled: !isEdit,
+            hasMore: _hasMoreCategories,
+            isLoadingMore: _loadingMoreCategories,
+            onLoadMore: _loadMoreCategories,
             hint: _categoriesLoading
                 ? 'Loading categories...'
                 : 'Select category',
@@ -878,6 +1050,9 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       ],
       labelBuilder: _unitLabel,
       searchable: true,
+      hasMore: _hasMoreUnits,
+      isLoadingMore: _loadingMoreUnits,
+      onLoadMore: _loadMoreUnits,
       hint: _unitsLoading ? 'Loading units...' : 'Select unit',
       onChanged: (value) {
         if (value == _kCreateUnitValue) {
@@ -905,6 +1080,9 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
       labelBuilder: _unitLabel,
       searchable: true,
       enabled: enabled,
+      hasMore: _hasMoreUnits,
+      isLoadingMore: _loadingMoreUnits,
+      onLoadMore: _loadMoreUnits,
       hint: enabled
           ? (_unitsLoading ? 'Loading units...' : 'Select unit')
           : 'Enter a portion size',

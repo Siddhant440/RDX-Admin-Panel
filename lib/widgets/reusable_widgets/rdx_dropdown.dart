@@ -352,6 +352,10 @@ class RdxDropdown<T> extends StatefulWidget {
   /// Adds a clear-only option above the selectable items in the menu.
   final String? clearOptionLabel;
 
+  final bool hasMore;
+  final bool isLoadingMore;
+  final VoidCallback? onLoadMore;
+
   const RdxDropdown({
     super.key,
     required this.items,
@@ -369,6 +373,9 @@ class RdxDropdown<T> extends StatefulWidget {
     this.searchable = false, // default: normal dropdown
     this.searchHint = 'Search...',
     this.clearOptionLabel,
+    this.hasMore = false,
+    this.isLoadingMore = false,
+    this.onLoadMore,
   });
 
   @override
@@ -462,6 +469,9 @@ class _RdxDropdownState<T> extends State<RdxDropdown<T>> {
                     searchable: widget.searchable,
                     searchHint: widget.searchHint,
                     clearOptionLabel: widget.clearOptionLabel,
+                    hasMore: widget.hasMore,
+                    isLoadingMore: widget.isLoadingMore,
+                    onLoadMore: widget.onLoadMore,
                     searchController: _searchController,
                     searchFocus: _searchFocus,
                     onClear: () {
@@ -607,6 +617,9 @@ class _DropdownMenuPanel<T> extends StatefulWidget {
   final TextEditingController searchController;
   final FocusNode searchFocus;
   final VoidCallback onClear;
+  final bool hasMore;
+  final bool isLoadingMore;
+  final VoidCallback? onLoadMore;
 
   const _DropdownMenuPanel({
     required this.items,
@@ -621,6 +634,9 @@ class _DropdownMenuPanel<T> extends StatefulWidget {
     required this.searchController,
     required this.searchFocus,
     required this.onClear,
+    this.hasMore = false,
+    this.isLoadingMore = false,
+    this.onLoadMore,
   });
 
   @override
@@ -750,57 +766,85 @@ class _DropdownMenuPanelState<T> extends State<_DropdownMenuPanel<T>> {
                       style: optionTextStyle,
                     ),
                   )
-                : ListView.separated(
-                    padding: EdgeInsets.symmetric(vertical: context.h(6)),
-                    shrinkWrap: true,
-                    itemCount: _filtered.length,
-                    separatorBuilder: (_, __) => Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: widget.colors.divider.withValues(alpha: 0.6),
-                      indent: context.w(12),
-                      endIndent: context.w(12),
-                    ),
-                    itemBuilder: (context, index) {
-                      final item = _filtered[index];
-                      final selected = item == widget.value;
-                      return Material(
-                        color: selected
-                            ? AppColors.primary.withValues(alpha: 0.08)
-                            : Colors.transparent,
-                        child: InkWell(
-                          onTap: () => widget.onSelect(item),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: context.w(14),
-                              vertical: context.h(11),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    widget.labelBuilder(item),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: selected
-                                        ? optionTextStyle.copyWith(
-                                            color: AppColors.primary,
-                                          )
-                                        : optionTextStyle,
+                : NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.axis == Axis.vertical &&
+                          notification.metrics.extentAfter < 80 &&
+                          widget.hasMore &&
+                          !widget.isLoadingMore) {
+                        widget.onLoadMore?.call();
+                      }
+                      return false;
+                    },
+                    child: ListView.separated(
+                      padding: EdgeInsets.symmetric(vertical: context.h(6)),
+                      shrinkWrap: true,
+                      itemCount: _filtered.length +
+                          (widget.hasMore || widget.isLoadingMore ? 1 : 0),
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: widget.colors.divider.withValues(alpha: 0.6),
+                        indent: context.w(12),
+                        endIndent: context.w(12),
+                      ),
+                      itemBuilder: (context, index) {
+                        if (index >= _filtered.length) {
+                          return SizedBox(
+                            height: context.h(36),
+                            child: widget.isLoadingMore
+                                ? const Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          );
+                        }
+                        final item = _filtered[index];
+                        final selected = item == widget.value;
+                        return Material(
+                          color: selected
+                              ? AppColors.primary.withValues(alpha: 0.08)
+                              : Colors.transparent,
+                          child: InkWell(
+                            onTap: () => widget.onSelect(item),
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: context.w(14),
+                                vertical: context.h(11),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      widget.labelBuilder(item),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: selected
+                                          ? optionTextStyle.copyWith(
+                                              color: AppColors.primary,
+                                            )
+                                          : optionTextStyle,
+                                    ),
                                   ),
-                                ),
-                                if (selected)
-                                  Icon(
-                                    Icons.check_rounded,
-                                    size: context.h(16),
-                                    color: AppColors.primary,
-                                  ),
-                              ],
+                                  if (selected)
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: context.h(16),
+                                      color: AppColors.primary,
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
           ),
         ],

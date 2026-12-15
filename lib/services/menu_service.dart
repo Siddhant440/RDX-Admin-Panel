@@ -48,8 +48,13 @@ class MenuService {
 
   Future<MenuItemsPage> fetchMenuItemsPage({
     MenuItemPageCursor? cursor,
+    MenuItemType? itemType,
   }) async {
-    Query<Map<String, dynamic>> query = _col
+    Query<Map<String, dynamic>> query = _col;
+    if (itemType != null) {
+      query = query.where('item_type', isEqualTo: itemType.name);
+    }
+    query = query
         .orderBy('name')
         .orderBy(FieldPath.documentId)
         .limit(menuItemsPageSize);
@@ -69,10 +74,19 @@ class MenuService {
     );
   }
 
-  Future<({int total, int available})> fetchMenuItemCounts() async {
+  Future<({int total, int available})> fetchMenuItemCounts({
+    MenuItemType? itemType,
+  }) async {
+    Query<Map<String, dynamic>> totalQuery = _col;
+    Query<Map<String, dynamic>> availableQuery = _col;
+    if (itemType != null) {
+      totalQuery = totalQuery.where('item_type', isEqualTo: itemType.name);
+      availableQuery =
+          availableQuery.where('item_type', isEqualTo: itemType.name);
+    }
     final counts = await Future.wait([
-      _col.count().get(),
-      _col.where('is_available', isEqualTo: true).count().get(),
+      totalQuery.count().get(),
+      availableQuery.where('is_available', isEqualTo: true).count().get(),
     ]);
     return (
       total: counts[0].count ?? 0,

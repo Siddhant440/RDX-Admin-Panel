@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
-import 'package:rdx_admin/core/theme/rdx_picker_theme.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/notification_target_section_picker.dart';
@@ -115,6 +114,13 @@ class _NotificationResendScreenState
                         ],
                       ),
                       SizedBox(height: context.h(20)),
+                      NotificationTargetSectionPicker(
+                        selected: _selectedTargetSection,
+                        onSelected: (section) {
+                          setState(() => _selectedTargetSection = section);
+                        },
+                      ),
+                      SizedBox(height: context.h(18)),
                       RdxTextField(
                         controller: _titleController,
                         label: 'Notification Title',
@@ -134,13 +140,6 @@ class _NotificationResendScreenState
                         maxLines: 7,
                         maxLength: 500,
                         counterText: '${_messageController.text.length}/500',
-                      ),
-                      SizedBox(height: context.h(18)),
-                      NotificationTargetSectionPicker(
-                        selected: _selectedTargetSection,
-                        onSelected: (section) {
-                          setState(() => _selectedTargetSection = section);
-                        },
                       ),
                       SizedBox(height: context.h(16)),
                       Text(
@@ -164,15 +163,6 @@ class _NotificationResendScreenState
   }
 
   Widget _buildActions(AppColorScheme colors) {
-    final scheduleButton = RdxActionButton(
-      key: const ValueKey('schedule-history-notification'),
-      label: 'Schedule Again',
-      onPressed: _workingAction == null && _canSubmit ? _scheduleAgain : null,
-      isPrimary: false,
-      isLoading: _workingAction == 'schedule',
-      leadingIcon: Icons.calendar_month_outlined,
-      iconSize: context.h(17),
-    );
     final resendButton = RdxActionButton(
       key: const ValueKey('resend-history-notification'),
       label: 'Resend Now',
@@ -193,14 +183,7 @@ class _NotificationResendScreenState
             preferredWidth < availableWidth ? preferredWidth : availableWidth;
         return Align(
           alignment: Alignment.centerRight,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(width: buttonWidth, child: scheduleButton),
-              SizedBox(width: spacing),
-              SizedBox(width: buttonWidth, child: resendButton),
-            ],
-          ),
+          child: SizedBox(width: buttonWidth, child: resendButton),
         );
       },
     );
@@ -220,78 +203,6 @@ class _NotificationResendScreenState
     } else {
       setState(() => _workingAction = null);
     }
-  }
-
-  Future<void> _scheduleAgain() async {
-    final scheduledAt = await _pickScheduledDateTime();
-    if (scheduledAt == null || !mounted) return;
-
-    setState(() => _workingAction = 'schedule');
-    final provider = ref.read(notificationProvider);
-    final success = await provider.scheduleBroadcast(
-      title: _titleController.text,
-      message: _messageController.text,
-      targetSection: _selectedTargetSection,
-      scheduledAt: scheduledAt,
-    );
-    if (!mounted) return;
-    if (success) {
-      _returnToHistory();
-    } else {
-      setState(() => _workingAction = null);
-    }
-  }
-
-  Future<DateTime?> _pickScheduledDateTime() async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final original = widget.notification.sentAt ??
-        widget.notification.scheduledAt ??
-        widget.notification.createdAt;
-    final initialDate = DateTime(
-      now.year,
-      now.month,
-      now.day + 1,
-      original.hour,
-      original.minute,
-    );
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: today,
-      lastDate: DateTime(now.year + 5),
-      builder: (context, child) {
-        return Theme(
-          data: RdxPickerTheme.apply(context, Theme.of(context)),
-          child: child!,
-        );
-      },
-    );
-    if (pickedDate == null || !mounted) return null;
-
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(original),
-      builder: (context, child) {
-        return Theme(
-          data: RdxPickerTheme.apply(context, Theme.of(context)),
-          child: child!,
-        );
-      },
-    );
-    if (pickedTime == null || !mounted) return null;
-
-    final scheduledAt = DateTime(
-      pickedDate.year,
-      pickedDate.month,
-      pickedDate.day,
-      pickedTime.hour,
-      pickedTime.minute,
-    );
-    if (!scheduledAt.isAfter(DateTime.now())) {
-      return null;
-    }
-    return scheduledAt;
   }
 
   void _returnToHistory() {

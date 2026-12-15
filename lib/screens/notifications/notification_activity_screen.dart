@@ -67,36 +67,28 @@ class _NotificationActivityScreenState
         color: AppColors.info,
         icon: Icons.fiber_new_rounded,
         emptyText: 'No new orders',
-        notifications: provider.activity.where(_isNewOrder).toList(),
+        notifications: provider.activityForSection('New Orders'),
       ),
       _ActivitySection(
         title: 'Order Status',
         color: AppColors.warning,
         icon: Icons.local_shipping_outlined,
         emptyText: 'No order status updates',
-        notifications: provider.activity
-            .where((item) => item.category == 'order' && !_isNewOrder(item))
-            .toList(),
+        notifications: provider.activityForSection('Order Status'),
       ),
       _ActivitySection(
         title: 'Payment',
         color: AppColors.accent,
         icon: Icons.payments_outlined,
         emptyText: 'No payments or refunds',
-        notifications: provider.activity
-            .where(
-              (item) => item.category == 'payment' || item.category == 'refund',
-            )
-            .toList(),
+        notifications: provider.activityForSection('Payment'),
       ),
       _ActivitySection(
         title: 'Support',
         color: AppColors.success,
         icon: Icons.support_agent_rounded,
         emptyText: 'No support requests',
-        notifications: provider.activity
-            .where((item) => item.category == 'support')
-            .toList(),
+        notifications: provider.activityForSection('Support'),
       ),
     ];
     return Scaffold(
@@ -199,7 +191,7 @@ class _NotificationActivityScreenState
                 Expanded(
                   child: provider.isActivityLoading && provider.activity.isEmpty
                       ? const LoadingIndicator()
-                      : _buildActivityBoard(context, sections, uid),
+                      : _buildActivityBoard(context, sections, uid, provider),
                 ),
               ],
             ),
@@ -322,21 +314,11 @@ class _NotificationActivityScreenState
     await ref.read(notificationProvider).deleteAdminActivity();
   }
 
-  bool _isNewOrder(NotificationModel notification) {
-    if (notification.category != 'order') return false;
-    final title = notification.title.toLowerCase();
-    final message = notification.message.toLowerCase();
-    return title.contains('new app order') ||
-        title.contains('new order') ||
-        title.contains('order placed') ||
-        title.contains('order received') ||
-        message.contains('placed order');
-  }
-
   Widget _buildActivityBoard(
     BuildContext context,
     List<_ActivitySection> sections,
     String? uid,
+    NotificationProvider provider,
   ) {
     Future<void> onRefresh() =>
         ref.read(notificationProvider).refreshAdminActivity();
@@ -402,6 +384,14 @@ class _NotificationActivityScreenState
                   ),
                   horizontalCards: true,
                   scrollable: false,
+                  hasMore:
+                      provider.hasMoreActivitySection(sections[index].title),
+                  isLoadingMore: provider.isLoadingMoreActivitySection(
+                    sections[index].title,
+                  ),
+                  onLoadMore: () => provider.loadMoreActivitySection(
+                    sections[index].title,
+                  ),
                 ),
               ),
             ),
@@ -506,6 +496,17 @@ class _NotificationActivityScreenState
                                   hovered,
                                 ),
                                 scrollable: true,
+                                hasMore: provider.hasMoreActivitySection(
+                                  sections[index].title,
+                                ),
+                                isLoadingMore:
+                                    provider.isLoadingMoreActivitySection(
+                                  sections[index].title,
+                                ),
+                                onLoadMore: () =>
+                                    provider.loadMoreActivitySection(
+                                  sections[index].title,
+                                ),
                               ),
                             ),
                             if (index < sections.length - 1)
@@ -556,6 +557,9 @@ class _ActivitySectionPanel extends StatelessWidget {
     this.onListHover,
     this.horizontalCards = false,
     required this.scrollable,
+    this.hasMore = false,
+    this.isLoadingMore = false,
+    this.onLoadMore,
   });
 
   final _ActivitySection section;
@@ -571,6 +575,9 @@ class _ActivitySectionPanel extends StatelessWidget {
   final ValueChanged<bool>? onListHover;
   final bool horizontalCards;
   final bool scrollable;
+  final bool hasMore;
+  final bool isLoadingMore;
+  final VoidCallback? onLoadMore;
 
   Widget _notificationCard(NotificationModel notification) {
     final isRead = uid == null || notification.isReadBy(uid!);
@@ -638,37 +645,64 @@ class _ActivitySectionPanel extends StatelessWidget {
                       trackVisibility: false,
                       thickness: listHovered ? 6 : 0,
                       radius: const Radius.circular(8),
-                      child: SingleChildScrollView(
-                        key: ValueKey(
-                          'activity-horizontal-list-${section.title}',
-                        ),
-                        controller: listController,
-                        primary: false,
-                        scrollDirection: Axis.horizontal,
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: context.h(14)),
-                          child: IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (var index = 0;
-                                    index < section.notifications.length;
-                                    index++)
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                      right: index ==
-                                              section.notifications.length - 1
-                                          ? 0
-                                          : context.w(12),
-                                    ),
-                                    child: SizedBox(
-                                      width: cardWidth,
-                                      child: _notificationCard(
-                                        section.notifications[index],
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.metrics.axis == Axis.horizontal &&
+                              notification.metrics.extentAfter < 120 &&
+                              hasMore &&
+                              !isLoadingMore) {
+                            onLoadMore?.call();
+                          }
+                          return false;
+                        },
+                        child: SingleChildScrollView(
+                          key: ValueKey(
+                            'activity-horizontal-list-${section.title}',
+                          ),
+                          controller: listController,
+                          primary: false,
+                          scrollDirection: Axis.horizontal,
+                          child: Padding(
+                            padding: EdgeInsets.only(bottom: context.h(14)),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (var index = 0;
+                                      index < section.notifications.length;
+                                      index++)
+                                    Padding(
+                                      padding: EdgeInsets.only(
+                                        right: index ==
+                                                section.notifications.length - 1
+                                            ? 0
+                                            : context.w(12),
+                                      ),
+                                      child: SizedBox(
+                                        width: cardWidth,
+                                        child: _notificationCard(
+                                          section.notifications[index],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                  if (hasMore || isLoadingMore)
+                                    SizedBox(
+                                      width: cardWidth,
+                                      child: isLoadingMore
+                                          ? const Center(
+                                              child: SizedBox(
+                                                width: 20,
+                                                height: 20,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -791,18 +825,49 @@ class _ActivitySectionPanel extends StatelessWidget {
                     child: RefreshIndicator(
                       color: AppColors.primary,
                       onRefresh: onRefresh,
-                      child: ListView.separated(
-                        key: ValueKey('activity-list-${section.title}'),
-                        controller: listController,
-                        primary: false,
-                        shrinkWrap: true,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.all(context.h(8)),
-                        itemCount: section.notifications.length,
-                        separatorBuilder: (_, __) =>
-                            SizedBox(height: context.h(8)),
-                        itemBuilder: (context, index) =>
-                            _notificationCard(section.notifications[index]),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification.metrics.axis == Axis.vertical &&
+                              notification.metrics.extentAfter < 120 &&
+                              hasMore &&
+                              !isLoadingMore) {
+                            onLoadMore?.call();
+                          }
+                          return false;
+                        },
+                        child: ListView.separated(
+                          key: ValueKey('activity-list-${section.title}'),
+                          controller: listController,
+                          primary: false,
+                          shrinkWrap: true,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.all(context.h(8)),
+                          itemCount: section.notifications.length +
+                              (hasMore || isLoadingMore ? 1 : 0),
+                          separatorBuilder: (_, __) =>
+                              SizedBox(height: context.h(8)),
+                          itemBuilder: (context, index) {
+                            if (index >= section.notifications.length) {
+                              return SizedBox(
+                                height: context.h(36),
+                                child: isLoadingMore
+                                    ? const Center(
+                                        child: SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              );
+                            }
+                            return _notificationCard(
+                              section.notifications[index],
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),

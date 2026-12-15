@@ -10,7 +10,8 @@ import 'package:rdx_admin/screens/notifications/notification_history_screen.dart
 import 'package:rdx_admin/services/notification_service.dart';
 
 void main() {
-  testWidgets('load more appends five cards without replacing the first page',
+  testWidgets(
+      'scroll paging appends eight cards without replacing the first page',
       (tester) async {
     final service = _PaginatedNotificationService(_notifications(12));
     final provider = NotificationProvider(
@@ -29,18 +30,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Notification 12'), findsOneWidget);
-    expect(find.text('Notification 8'), findsOneWidget);
-    expect(find.text('Notification 7'), findsNothing);
-    expect(find.text('Load more'), findsOneWidget);
+    expect(find.text('Notification 4'), findsNothing);
+    expect(find.text('Load more'), findsNothing);
 
-    await tester.ensureVisible(find.text('Load more'));
-    await tester.tap(find.text('Load more'));
+    await tester.drag(
+      find.byType(ListView).last,
+      const Offset(0, -1600),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Notification 12'), findsOneWidget);
-    expect(find.text('Notification 8'), findsOneWidget);
-    expect(find.text('Notification 7'), findsOneWidget);
-    expect(provider.paginatedHistory, hasLength(10));
+    await tester.scrollUntilVisible(
+      find.text('Notification 4'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Notification 4'), findsOneWidget);
+    expect(provider.paginatedHistory, hasLength(12));
   });
 
   test('loaded pages are restored from cache when refresh is unavailable',
@@ -53,8 +58,8 @@ void main() {
 
     await provider.loadHistory();
     await provider.loadMoreHistory();
-    expect(provider.paginatedHistory, hasLength(10));
-    expect((cache.snapshot!['notifications'] as List), hasLength(10));
+    expect(provider.paginatedHistory, hasLength(12));
+    expect((cache.snapshot!['notifications'] as List), hasLength(12));
 
     final offlineProvider = NotificationProvider(
       _PaginatedNotificationService(const [], failRequests: true),
@@ -62,9 +67,9 @@ void main() {
     );
     await offlineProvider.loadHistory();
 
-    expect(offlineProvider.paginatedHistory, hasLength(10));
+    expect(offlineProvider.paginatedHistory, hasLength(12));
     expect(offlineProvider.paginatedHistory.first.title, 'Notification 12');
-    expect(offlineProvider.historyHasMore, isTrue);
+    expect(offlineProvider.historyHasMore, isFalse);
     expect(offlineProvider.historyErrorMessage, isNotNull);
   });
 }

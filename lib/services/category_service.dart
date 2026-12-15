@@ -147,13 +147,114 @@ class CategoryService {
       throw ArgumentError('Cannot update a category without an ID.');
     }
 
+    final oldSnapshot = await _col.doc(category.id).get();
+    final oldData = oldSnapshot.data();
+    final oldSubcategories = <SubcategoryModel>[];
+    if (oldData != null && oldData['subcategories'] is List) {
+      for (final raw in oldData['subcategories'] as List) {
+        if (raw is Map) {
+          oldSubcategories.add(
+            SubcategoryModel.fromMap(Map<String, dynamic>.from(raw)),
+          );
+        }
+      }
+    }
+
     await _col.doc(category.id).update({
       'name': category.name,
       'menu_type': category.menuType.name,
       'subcategories': category.subcategories.map((s) => s.toMap()).toList(),
       'updated_at': FieldValue.serverTimestamp(),
     });
+    await _rewriteCategoryReferences(
+      category: category,
+      oldSubcategories: oldSubcategories,
+      oldName: oldData?['name']?.toString() ?? '',
+    );
     AdminSuccessNotificationService.show('Menu category updated successfully.');
+  }
+
+  Future<void> _rewriteCategoryReferences({
+    required CategoryModel category,
+    required List<SubcategoryModel> oldSubcategories,
+    required String oldName,
+  }) async {
+    final menuItems = _db.collection('menu_items');
+    final primarySnapshot = await menuItems
+        .where('primary_category_id', isEqualTo: category.id)
+        .get();
+    final servedSnapshot = await menuItems
+        .where('served_with_category_id', isEqualTo: category.id)
+        .get();
+    final documents = <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final document in primarySnapshot.docs) {
+      documents[document.id] = document;
+    }
+    for (final document in servedSnapshot.docs) {
+      documents[document.id] = document;
+    }
+
+    final docs = documents.values.toList(growable: false);
+    for (var start = 0; start < docs.length; start += 450) {
+      final batch = _db.batch();
+      for (final document
+          in docs.skip(start).take(450).toList(growable: false)) {
+        final data = document.data();
+        final updates = <String, dynamic>{
+          'category': category.name,
+          'updated_at': FieldValue.serverTimestamp(),
+        };
+
+        final subId = data['sub_category_id']?.toString() ?? '';
+        SubcategoryModel? oldSub;
+        SubcategoryModel? newSub;
+        for (final candidate in oldSubcategories) {
+          if (candidate.id == subId) {
+            oldSub = candidate;
+            break;
+          }
+        }
+        if (oldSub != null) {
+          for (final candidate in category.subcategories) {
+            if (candidate.id == oldSub.id) {
+              newSub = candidate;
+              break;
+            }
+          }
+        }
+        if (newSub != null) {
+          updates['sub_category'] = newSub.name;
+        }
+
+        final targets = data['served_with_targets'];
+        if (targets is List) {
+          updates['served_with_targets'] = targets.map((raw) {
+            if (raw is! Map) return raw;
+            final target = Map<String, dynamic>.from(raw);
+            if (target['category_id'] == category.id ||
+                target['category'] == oldName) {
+              target['category'] = category.name;
+              target['category_id'] = category.id;
+            }
+            if (target['subcategory_id'] == subId && newSub != null) {
+              target['subcategory'] = newSub.name;
+              target['subcategory_id'] = newSub.id;
+            }
+            return target;
+          }).toList();
+        }
+        if (data['served_with_category_id'] == category.id) {
+          updates['served_with_category'] = category.name;
+        }
+        if (data['served_with_subcategory_id'] == subId && newSub != null) {
+          updates['served_with_subcategory'] = newSub.name;
+          updates['served_with_subcategory_id'] = newSub.id;
+        }
+
+        batch.update(document.reference, updates);
+      }
+      await batch.commit();
+    }
   }
 
   Future<void> deleteCategory(String id) async {

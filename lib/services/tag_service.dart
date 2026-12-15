@@ -106,11 +106,59 @@ class TagService {
       throw ArgumentError('Cannot update a tag without an ID.');
     }
 
+    final oldSnapshot = await _col.doc(tag.id).get();
+    final oldName = oldSnapshot.data()?['name']?.toString() ?? '';
+    final oldTagKey = _tagKey(oldName);
+    final newTagKey = _tagKey(tag.name);
+
     await _col.doc(tag.id).update({
       'name': tag.name,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    await _rewriteTagReferences(
+      oldTagKey: oldTagKey,
+      newTagKey: newTagKey,
+      oldName: oldName,
+    );
     AdminSuccessNotificationService.show('Tag updated successfully.');
+  }
+
+  String _tagKey(String name) =>
+      name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+
+  Future<void> _rewriteTagReferences({
+    required String oldTagKey,
+    required String newTagKey,
+    required String oldName,
+  }) async {
+    if (oldTagKey.isEmpty || oldTagKey == newTagKey) return;
+    final snapshot = await _db.collection('menu_items').get();
+    for (var start = 0; start < snapshot.docs.length; start += 450) {
+      final batch = _db.batch();
+      for (final document
+          in snapshot.docs.skip(start).take(450).toList(growable: false)) {
+        final data = document.data();
+        final rawTags = data['tags'];
+        if (rawTags is! List) continue;
+        final tags = rawTags.map((tag) => tag.toString()).toList();
+        var changed = false;
+        for (var index = 0; index < tags.length; index++) {
+          final normalized = tags[index].trim();
+          if (normalized == oldTagKey ||
+              _tagKey(normalized) == oldTagKey ||
+              normalized.toLowerCase() == oldName.trim().toLowerCase()) {
+            tags[index] = newTagKey;
+            changed = true;
+          }
+        }
+        if (!changed) continue;
+        batch.update(document.reference, {
+          'tags': tags.toSet().toList(),
+          'updated_at': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
   }
 
   Future<void> deleteTag(String id) async {

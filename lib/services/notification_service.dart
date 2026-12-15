@@ -43,6 +43,18 @@ class NotificationHistoryPage {
   final bool hasMore;
 }
 
+class NotificationActivityPage {
+  const NotificationActivityPage({
+    required this.notifications,
+    required this.nextCursor,
+    required this.hasMore,
+  });
+
+  final List<NotificationModel> notifications;
+  final NotificationHistoryCursor? nextCursor;
+  final bool hasMore;
+}
+
 class NotificationService {
   NotificationService({
     FirebaseFirestore? firestore,
@@ -70,7 +82,7 @@ class NotificationService {
 
   Future<NotificationHistoryPage> fetchHistoryPage({
     required NotificationHistoryCursor? cursor,
-    int limit = 5,
+    int limit = 8,
   }) async {
     if (limit <= 0) {
       throw ArgumentError.value(limit, 'limit', 'Must be greater than zero.');
@@ -144,6 +156,65 @@ class NotificationService {
   Future<List<NotificationModel>> fetchAdminActivity() async {
     final snapshot = await _adminActivityQuery().get();
     return _latestActivity(snapshot);
+  }
+
+  Future<NotificationActivityPage> fetchAdminActivityPage({
+    required String sectionTitle,
+    required NotificationHistoryCursor? cursor,
+    int limit = 6,
+  }) async {
+    if (limit <= 0) {
+      throw ArgumentError.value(limit, 'limit', 'Must be greater than zero.');
+    }
+
+    final notifications = <NotificationModel>[];
+    var nextCursor = cursor;
+    var hasMore = true;
+    final scanLimit = limit + 1;
+
+    while (notifications.length < limit && hasMore) {
+      Query<Map<String, dynamic>> query = _adminActivityQuery()
+          .orderBy('created_at', descending: true)
+          .orderBy(FieldPath.documentId, descending: true);
+      if (nextCursor != null) {
+        query = query.startAfter([
+          Timestamp.fromDate(nextCursor.createdAt),
+          nextCursor.documentId,
+        ]);
+      }
+
+      final snapshot = await query.limit(scanLimit).get();
+      if (snapshot.docs.isEmpty) {
+        hasMore = false;
+        break;
+      }
+
+      for (var index = 0; index < snapshot.docs.length; index++) {
+        final document = snapshot.docs[index];
+        final notification = NotificationModel.fromFirestore(document);
+        nextCursor = NotificationHistoryCursor(
+          createdAt: notification.createdAt,
+          documentId: document.id,
+        );
+        if (_matchesActivitySection(notification, sectionTitle)) {
+          notifications.add(notification);
+          if (notifications.length == limit) {
+            hasMore = index < snapshot.docs.length - 1 ||
+                snapshot.docs.length == scanLimit;
+            break;
+          }
+        }
+      }
+
+      if (notifications.length == limit) break;
+      hasMore = snapshot.docs.length == scanLimit;
+    }
+
+    return NotificationActivityPage(
+      notifications: notifications,
+      nextCursor: nextCursor,
+      hasMore: hasMore,
+    );
   }
 
   List<NotificationModel> _latestActivity(

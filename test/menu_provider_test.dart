@@ -23,6 +23,7 @@ class _RecordingMenuService extends MenuService {
   bool? createUsedGeneratedId;
   bool saveItemCalled = false;
   final List<MenuItemPageCursor?> pageCursors = [];
+  final List<MenuItemType?> pageItemTypes = [];
   final List<MenuItemsPage> menuPages = [];
 
   @override
@@ -49,13 +50,17 @@ class _RecordingMenuService extends MenuService {
   @override
   Future<MenuItemsPage> fetchMenuItemsPage({
     MenuItemPageCursor? cursor,
+    MenuItemType? itemType,
   }) async {
     pageCursors.add(cursor);
+    pageItemTypes.add(itemType);
     return menuPages.removeAt(0);
   }
 
   @override
-  Future<({int total, int available})> fetchMenuItemCounts() async {
+  Future<({int total, int available})> fetchMenuItemCounts({
+    MenuItemType? itemType,
+  }) async {
     return (total: 2, available: 2);
   }
 }

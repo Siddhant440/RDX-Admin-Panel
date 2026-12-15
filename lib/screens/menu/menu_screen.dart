@@ -512,6 +512,20 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        RdxCategoryTabs(
+          labels: const ['Main', 'Side'],
+          selectedLabel: provider.selectedMenuItemType == MenuItemType.main
+              ? 'Main'
+              : 'Side',
+          allLabel: null,
+          expand: false,
+          onSelected: (label) {
+            provider.setMenuItemType(
+              label == 'Side' ? MenuItemType.side : MenuItemType.main,
+            );
+          },
+        ),
+        SizedBox(width: context.w(10)),
         Expanded(
           child: RdxSearchBar(
             height: searchHeight,

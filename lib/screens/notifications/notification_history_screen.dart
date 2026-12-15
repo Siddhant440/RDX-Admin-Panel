@@ -293,52 +293,56 @@ class _NotificationHistoryScreenState
     }
 
     final visibleCardCount = notifications.isEmpty ? 1 : notifications.length;
-    return ListView.separated(
-      padding: EdgeInsets.only(bottom: context.h(8)),
-      itemCount: visibleCardCount + (provider.historyHasMore ? 1 : 0),
-      separatorBuilder: (_, __) => SizedBox(height: context.h(12)),
-      itemBuilder: (context, index) {
-        if (index == visibleCardCount) {
-          final isLoading =
-              provider.isHistoryLoading || provider.isHistoryLoadingMore;
-          return Padding(
-            padding: EdgeInsets.symmetric(vertical: context.h(8)),
-            child: Align(
-              alignment: Alignment.center,
-              child: OutlinedButton.icon(
-                onPressed: isLoading ? null : provider.loadMoreHistory,
-                icon: Icon(
-                  Icons.expand_more_rounded,
-                  size: context.h(18),
-                ),
-                label: Text(
-                  isLoading ? 'Loading…' : 'Load more',
-                ),
-              ),
-            ),
-          );
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.axis == Axis.vertical &&
+            notification.metrics.extentAfter < 180 &&
+            provider.historyHasMore &&
+            !provider.isHistoryLoading &&
+            !provider.isHistoryLoadingMore) {
+          provider.loadMoreHistory();
         }
-
-        if (notifications.isEmpty) {
-          return Padding(
-            padding: EdgeInsets.symmetric(vertical: context.h(48)),
-            child: Center(
-              child: Text(
-                'No notifications found.',
-                style: AppTextStyles.bodySecondary(context),
-              ),
-            ),
-          );
-        }
-
-        final notification = notifications[index];
-        return NotificationCardTile(
-          notification: notification,
-          keyPrefix: 'history-notification',
-          showStatus: true,
-          onTap: () => _openNotification(notification),
-        );
+        return false;
       },
+      child: ListView.separated(
+        padding: EdgeInsets.only(bottom: context.h(8)),
+        itemCount: visibleCardCount + (provider.isHistoryLoadingMore ? 1 : 0),
+        separatorBuilder: (_, __) => SizedBox(height: context.h(12)),
+        itemBuilder: (context, index) {
+          if (provider.isHistoryLoadingMore && index == visibleCardCount) {
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: context.h(12)),
+              child: const Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            );
+          }
+
+          if (notifications.isEmpty) {
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: context.h(48)),
+              child: Center(
+                child: Text(
+                  'No notifications found.',
+                  style: AppTextStyles.bodySecondary(context),
+                ),
+              ),
+            );
+          }
+
+          final notification = notifications[index];
+          return NotificationCardTile(
+            notification: notification,
+            keyPrefix: 'history-notification',
+            showStatus: true,
+            onTap: () => _openNotification(notification),
+          );
+        },
+      ),
     );
   }
 

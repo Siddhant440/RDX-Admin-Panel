@@ -279,6 +279,37 @@ class CreateMenuScreen extends ConsumerStatefulWidget {
 }
 
 class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
+  static const _kNoneServedCategory = ServedWithTarget(
+    type: ServedWithTargetType.category,
+    categoryId: '__none_served_category__',
+    categoryName: 'None',
+  );
+  static const _kAllServedCategory = ServedWithTarget(
+    type: ServedWithTargetType.category,
+    categoryId: '__all_served_category__',
+    categoryName: 'All',
+  );
+  static const _kNoneServedSubcategory = ServedWithTarget(
+    type: ServedWithTargetType.subcategory,
+    categoryId: '__none_served_subcategory__',
+    categoryName: 'None',
+  );
+  static const _kAllServedSubcategory = ServedWithTarget(
+    type: ServedWithTargetType.subcategory,
+    categoryId: '__all_served_subcategory__',
+    categoryName: 'All',
+  );
+  static const _kNoneServedItem = ServedWithTarget(
+    type: ServedWithTargetType.item,
+    categoryId: '__none_served_item__',
+    categoryName: 'None',
+  );
+  static const _kAllServedItem = ServedWithTarget(
+    type: ServedWithTargetType.item,
+    categoryId: '__all_served_item__',
+    categoryName: 'All',
+  );
+
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _description = TextEditingController();
@@ -399,6 +430,12 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     ], (target) => target.subcategoryName);
   }
 
+  bool get _allServedCategoriesSelected =>
+      _servedWithTargets.contains(_kAllServedCategory);
+
+  bool get _allServedSubcategoriesSelected =>
+      _servedWithTargets.contains(_kAllServedSubcategory);
+
   List<ServedWithTarget> _servedWithItemOptions(
     List<MenuItemModel> allItems,
   ) {
@@ -457,6 +494,27 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   }
 
   void _updateServedWithCategories(List<ServedWithTarget> selected) {
+    if (selected.contains(_kAllServedCategory)) {
+      setState(() {
+        _servedWithTargets
+          ..removeWhere((target) =>
+              target.type == ServedWithTargetType.category ||
+              target.type == ServedWithTargetType.subcategory ||
+              target.type == ServedWithTargetType.item)
+          ..add(_kAllServedCategory);
+      });
+      return;
+    }
+    if (selected.isEmpty ||
+        selected.every((target) => target == _kNoneServedCategory)) {
+      setState(() {
+        _servedWithTargets.removeWhere((target) =>
+            target.type == ServedWithTargetType.category ||
+            target.type == ServedWithTargetType.subcategory ||
+            target.type == ServedWithTargetType.item);
+      });
+      return;
+    }
     final categoryIds = selected.map((target) => target.categoryId).toSet();
     setState(() {
       _servedWithTargets
@@ -471,6 +529,32 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
     ServedWithTargetType type,
     List<ServedWithTarget> selected,
   ) {
+    if (selected.contains(_kAllServedSubcategory) &&
+        type == ServedWithTargetType.subcategory) {
+      setState(() {
+        _servedWithTargets
+          ..removeWhere((target) =>
+              target.type == ServedWithTargetType.subcategory ||
+              target.type == ServedWithTargetType.item)
+          ..add(_kAllServedSubcategory);
+      });
+      return;
+    }
+    if (selected.contains(_kAllServedItem) &&
+        type == ServedWithTargetType.item) {
+      setState(() {
+        _servedWithTargets
+          ..removeWhere((target) => target.type == ServedWithTargetType.item)
+          ..add(_kAllServedItem);
+      });
+      return;
+    }
+    if (selected.isEmpty) {
+      setState(() {
+        _servedWithTargets.removeWhere((target) => target.type == type);
+      });
+      return;
+    }
     setState(() {
       _servedWithTargets.removeWhere((target) => target.type == type);
       _servedWithTargets.addAll(selected);
@@ -1177,12 +1261,23 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       (tags) {
         if (!mounted) return;
         setState(() {
+          final renamedSelections = <String>{};
+          for (final oldTag in _customTags) {
+            final renamed = tags.where((tag) => tag.id == oldTag.id).toList();
+            if (renamed.isNotEmpty && renamed.first.name != oldTag.name) {
+              if (_tags.contains(oldTag.name)) {
+                _tags.remove(oldTag.name);
+                renamedSelections.add(renamed.first.name);
+              }
+            }
+          }
           _customTags = _sortedByName(tags, (t) => t.name);
           _customTagsLoading = false;
           final availableTags = _customTags.map((tag) => tag.name).toSet();
           _tags.removeWhere(
             (tag) => !_tagOptions.contains(tag) && !availableTags.contains(tag),
           );
+          _tags.addAll(renamedSelections);
         });
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -2388,13 +2483,20 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                 SizedBox(height: context.h(14)),
                 RdxMultiDropdown<ServedWithTarget>(
                   label: 'Categories',
-                  items: _servedWithCategoryOptions,
+                  items: [
+                    _kNoneServedCategory,
+                    _kAllServedCategory,
+                    ..._servedWithCategoryOptions,
+                  ],
                   value: _selectedServedWithTargets
                       .where((target) =>
                           target.type == ServedWithTargetType.category)
                       .toList(),
                   labelBuilder: _servedWithTargetLabel,
                   onChanged: _updateServedWithCategories,
+                  allOptionValue: _kAllServedCategory,
+                  clearOptionValue: _kNoneServedCategory,
+                  selectedOptionsFirst: true,
                   searchable: true,
                   searchHint: 'Search categories...',
                   hint: _categoriesLoading
@@ -2404,7 +2506,11 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                 SizedBox(height: context.h(14)),
                 RdxMultiDropdown<ServedWithTarget>(
                   label: 'Subcategories',
-                  items: _servedWithSubcategoryOptions,
+                  items: [
+                    _kNoneServedSubcategory,
+                    _kAllServedSubcategory,
+                    ..._servedWithSubcategoryOptions,
+                  ],
                   value: _selectedServedWithTargets
                       .where((target) =>
                           target.type == ServedWithTargetType.subcategory)
@@ -2414,10 +2520,16 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                     ServedWithTargetType.subcategory,
                     selected,
                   ),
-                  enabled: _servedWithSubcategoryOptions.isNotEmpty,
+                  allOptionValue: _kAllServedSubcategory,
+                  clearOptionValue: _kNoneServedSubcategory,
+                  selectedOptionsFirst: true,
+                  enabled: !_allServedCategoriesSelected &&
+                      _servedWithSubcategoryOptions.isNotEmpty,
                   searchable: true,
                   searchHint: 'Search subcategories...',
-                  hint: 'Select categories first',
+                  hint: _allServedCategoriesSelected
+                      ? 'Included by All categories'
+                      : 'Select categories first',
                 ),
                 SizedBox(height: context.h(14)),
                 Builder(builder: (context) {
@@ -2425,7 +2537,11 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                       _servedWithItemOptions(ref.watch(menuProvider).items);
                   return RdxMultiDropdown<ServedWithTarget>(
                     label: 'Menu Items',
-                    items: itemOptions,
+                    items: [
+                      _kNoneServedItem,
+                      _kAllServedItem,
+                      ...itemOptions,
+                    ],
                     value: _selectedServedWithTargets
                         .where((target) =>
                             target.type == ServedWithTargetType.item)
@@ -2435,10 +2551,19 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
                       ServedWithTargetType.item,
                       selected,
                     ),
-                    enabled: itemOptions.isNotEmpty,
+                    allOptionValue: _kAllServedItem,
+                    clearOptionValue: _kNoneServedItem,
+                    selectedOptionsFirst: true,
+                    enabled: !_allServedCategoriesSelected &&
+                        !_allServedSubcategoriesSelected &&
+                        itemOptions.isNotEmpty,
                     searchable: true,
                     searchHint: 'Search menu items...',
-                    hint: 'Select categories first',
+                    hint: _allServedCategoriesSelected
+                        ? 'Included by All categories'
+                        : _allServedSubcategoriesSelected
+                            ? 'Included by All subcategories'
+                            : 'Select categories first',
                   );
                 }),
               ],
@@ -2666,6 +2791,18 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
   }
 
   String _servedWithTargetLabel(ServedWithTarget target) {
+    if (target.categoryId == '__none_served_category__' ||
+        target.categoryId == '__all_served_category__') {
+      return target.categoryName;
+    }
+    if (target.categoryId == '__none_served_subcategory__' ||
+        target.categoryId == '__all_served_subcategory__') {
+      return target.categoryName;
+    }
+    if (target.categoryId == '__none_served_item__' ||
+        target.categoryId == '__all_served_item__') {
+      return target.categoryName;
+    }
     switch (target.type) {
       case ServedWithTargetType.category:
         return target.categoryName;

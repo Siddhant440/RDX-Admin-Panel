@@ -222,12 +222,12 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Broadcast System',
+                'Notifications',
                 style: AppTextStyles.h2(context),
               ),
               SizedBox(height: context.h(6)),
               Text(
-                'Send important updates and announcements to your app users.',
+                'Send and receive important updates and announcements.',
                 style: AppTextStyles.body(context),
               ),
             ],

@@ -25,7 +25,7 @@ class InventoryScreen extends ConsumerStatefulWidget {
 }
 
 class _InventoryScreenState extends ConsumerState<InventoryScreen> {
-  static const int _categoryPageSize = 14;
+  static const int _categoryPageSize = 10;
 
   final _searchController = TextEditingController();
   final _categoryScrollController = ScrollController();
@@ -506,6 +506,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           allLabel: 'All',
           onSelected: provider.setCategory,
           expand: false,
+          pageSize: _categoryPageSize,
         ),
       ),
     );

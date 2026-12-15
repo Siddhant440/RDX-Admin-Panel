@@ -12,6 +12,8 @@ class RdxCategoryTabs extends StatefulWidget {
   final ValueChanged<String> onSelected;
   final String? allLabel;
   final bool expand;
+  final int? pageSize;
+  final VoidCallback? onLoadMore;
 
   const RdxCategoryTabs({
     super.key,
@@ -20,6 +22,8 @@ class RdxCategoryTabs extends StatefulWidget {
     required this.onSelected,
     this.allLabel,
     this.expand = true,
+    this.pageSize,
+    this.onLoadMore,
   });
 
   static double chipHeight(BuildContext context) {
@@ -39,15 +43,20 @@ class RdxCategoryTabs extends StatefulWidget {
 class _RdxCategoryTabsState extends State<RdxCategoryTabs> {
   final ScrollController _scrollController = ScrollController();
   late List<GlobalKey> _chipKeys;
+  int _visibleLabelCount = 10;
 
   List<String> get _labels => [
         if (widget.allLabel != null) widget.allLabel!,
-        ...widget.labels,
+        ...(widget.pageSize == null
+            ? widget.labels
+            : widget.labels.take(_visibleLabelCount)),
       ];
 
   @override
   void initState() {
     super.initState();
+    _visibleLabelCount = widget.pageSize ?? 10;
+    _scrollController.addListener(_loadNearEnd);
     _syncChipKeys();
     _ensureSelectedChipVisible();
   }
@@ -59,6 +68,9 @@ class _RdxCategoryTabsState extends State<RdxCategoryTabs> {
         oldWidget.labels.length != widget.labels.length ||
         !listEquals(oldWidget.labels, widget.labels);
     if (labelsChanged) _syncChipKeys();
+    if (oldWidget.pageSize != widget.pageSize) {
+      _visibleLabelCount = widget.pageSize ?? widget.labels.length;
+    }
     if (labelsChanged || oldWidget.selectedLabel != widget.selectedLabel) {
       _ensureSelectedChipVisible();
     }
@@ -86,8 +98,26 @@ class _RdxCategoryTabsState extends State<RdxCategoryTabs> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_loadNearEnd);
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _loadNearEnd() {
+    if (widget.pageSize == null ||
+        !_scrollController.hasClients ||
+        _scrollController.position.extentAfter >= 120 ||
+        _visibleLabelCount >= widget.labels.length) {
+      return;
+    }
+    final nextCount = (_visibleLabelCount + widget.pageSize!).clamp(
+      0,
+      widget.labels.length,
+    );
+    setState(() {
+      _visibleLabelCount = nextCount.toInt();
+    });
+    widget.onLoadMore?.call();
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {

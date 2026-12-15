@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/store/notification_activity_cache.dart';
 import '../core/store/notification_history_cache.dart';
 import '../models/order_model.dart';
 import '../models/notification_model.dart';
@@ -13,13 +14,15 @@ class NotificationProvider extends ChangeNotifier {
   NotificationProvider(
     this._service, {
     NotificationHistoryCache? historyCache,
-    this.historyPageSize = 5,
+    NotificationActivityCache? activityCache,
+    this.historyPageSize = 8,
     OrderService Function()? orderServiceFactory,
     Future<void> Function()? playSound,
     Future<void> Function()? playOrderAlert,
     Future<void> Function()? stopOrderAlert,
   })  : _orderServiceFactory = orderServiceFactory ?? (() => OrderService()),
         _historyCache = historyCache ?? NotificationHistoryCache(),
+        _activityCache = activityCache ?? NotificationActivityCache(),
         _playSound = playSound ?? NotificationSoundService.play,
         _playOrderAlert =
             playOrderAlert ?? NotificationSoundService.playOrderAlert,
@@ -28,6 +31,7 @@ class NotificationProvider extends ChangeNotifier {
 
   final NotificationService _service;
   final NotificationHistoryCache _historyCache;
+  final NotificationActivityCache _activityCache;
   final int historyPageSize;
   final OrderService Function() _orderServiceFactory;
   final Future<void> Function() _playSound;
@@ -45,6 +49,13 @@ class NotificationProvider extends ChangeNotifier {
   bool _historyCacheRestored = false;
 
   List<NotificationModel> activity = [];
+  static const int activityPageSize = 6;
+  final Map<String, _NotificationActivityState> _activitySections = {
+    'New Orders': _NotificationActivityState(),
+    'Order Status': _NotificationActivityState(),
+    'Payment': _NotificationActivityState(),
+    'Support': _NotificationActivityState(),
+  };
   final List<NotificationModel> incomingActivity = [];
   final Map<String, OrderModel> incomingOrders = {};
   final Set<String> _ringingOrderIds = {};
@@ -85,6 +96,48 @@ class NotificationProvider extends ChangeNotifier {
     return activity.where((notification) => !notification.isReadBy(uid)).length;
   }
 
+  List<NotificationModel> activityForSection(String title) =>
+      _activitySections[title]?.notifications ?? const [];
+
+  bool hasMoreActivitySection(String title) =>
+      _activitySections[title]?.hasMore ?? false;
+
+  bool isLoadingMoreActivitySection(String title) =>
+      _activitySections[title]?.isLoadingMore ?? false;
+
+  Future<void> loadMoreActivitySection(String title) async {
+    final state = _activitySections[title];
+    if (state == null ||
+        !state.hasMore ||
+        state.isLoadingMore ||
+        state.cursor == null) {
+      return;
+    }
+    state.isLoadingMore = true;
+    activityErrorMessage = null;
+    notifyListeners();
+    try {
+      final page = await _service.fetchAdminActivityPage(
+        sectionTitle: title,
+        cursor: state.cursor,
+        limit: activityPageSize,
+      );
+      final seen = state.notifications.map((item) => item.id).toSet();
+      state.notifications = [
+        ...state.notifications,
+        ...page.notifications.where((item) => !seen.contains(item.id)),
+      ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      state.cursor = page.nextCursor;
+      state.hasMore = page.hasMore;
+      await _persistActivityCache();
+    } catch (error) {
+      activityErrorMessage = 'Could not load more $title notifications.';
+    } finally {
+      state.isLoadingMore = false;
+      notifyListeners();
+    }
+  }
+
   void watchAdminActivity(String uid) {
     if (_activityUid == uid && _activitySubscription != null) return;
 
@@ -96,12 +149,14 @@ class NotificationProvider extends ChangeNotifier {
     activityErrorMessage = null;
     isActivityLoading = true;
     notifyListeners();
+    unawaited(_restoreActivityCache());
     _activitySubscription?.cancel();
     _activitySubscription = _service.watchAdminActivity().listen(
       (notifications) {
         final hadActivitySnapshot = _hasActivitySnapshot;
         final knownIds = activity.map((item) => item.id).toSet();
         activity = notifications;
+        _syncActivitySections(notifications);
         final latestById = {
           for (final notification in notifications)
             notification.id: notification,
@@ -349,12 +404,123 @@ class NotificationProvider extends ChangeNotifier {
     if (wasRinging) _stopOrderAlertSound();
   }
 
+  void _syncActivitySections(List<NotificationModel> notifications) {
+    for (final entry in _activitySections.entries) {
+      final state = entry.value;
+      final matching = notifications
+          .where((notification) => _matchesActivitySection(
+                notification,
+                entry.key,
+              ))
+          .toList(growable: false);
+      if (state.notifications.isEmpty) {
+        state.notifications = matching.take(activityPageSize).toList();
+      } else {
+        final visibleIds = state.notifications.map((item) => item.id).toSet();
+        state.notifications = [
+          for (final item in state.notifications)
+            notifications.firstWhere(
+              (notification) => notification.id == item.id,
+              orElse: () => item,
+            ),
+          ...matching.where((item) => !visibleIds.contains(item.id)),
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        state.notifications =
+            state.notifications.take(activityPageSize).toList();
+      }
+      if (state.cursor == null && state.notifications.isNotEmpty) {
+        final last = state.notifications.last;
+        state.cursor = NotificationHistoryCursor(
+          createdAt: last.createdAt,
+          documentId: last.id,
+        );
+      }
+      state.hasMore = matching.length >= activityPageSize ||
+          notifications.length >= activityPageSize;
+      notifyListeners();
+    }
+  }
+
+  bool _matchesActivitySection(
+    NotificationModel notification,
+    String sectionTitle,
+  ) {
+    switch (sectionTitle) {
+      case 'New Orders':
+        return notification.category == 'order' && _isNewOrder(notification);
+      case 'Order Status':
+        return notification.category == 'order' && !_isNewOrder(notification);
+      case 'Payment':
+        return notification.category == 'payment' ||
+            notification.category == 'refund';
+      case 'Support':
+        return notification.category == 'support';
+      default:
+        return false;
+    }
+  }
+
+  bool _isNewOrder(NotificationModel notification) {
+    final title = notification.title.toLowerCase();
+    final message = notification.message.toLowerCase();
+    return notification.category == 'order' &&
+        (title.contains('new app order') ||
+            title.contains('new order') ||
+            title.contains('order placed') ||
+            title.contains('order received') ||
+            message.contains('placed order'));
+  }
+
+  Future<void> _restoreActivityCache() async {
+    final snapshot = await _activityCache.read();
+    if (snapshot == null) return;
+    try {
+      for (final entry in _activitySections.entries) {
+        final section = snapshot[entry.key];
+        if (section is! Map) continue;
+        final notifications = (section['notifications'] as List? ?? const [])
+            .whereType<Map>()
+            .map(
+              (record) => NotificationModel.fromJson(
+                Map<String, dynamic>.from(record),
+              ),
+            )
+            .toList(growable: false);
+        final rawCursor = section['cursor'];
+        entry.value.notifications = notifications;
+        entry.value.cursor = rawCursor is Map
+            ? NotificationHistoryCursor.fromJson(
+                Map<String, dynamic>.from(rawCursor),
+              )
+            : null;
+        entry.value.hasMore =
+            section['has_more'] == true && entry.value.cursor != null;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistActivityCache() {
+    return _activityCache.write({
+      for (final entry in _activitySections.entries)
+        entry.key: {
+          'notifications': entry.value.notifications
+              .map((notification) => notification.toCacheJson())
+              .toList(),
+          'cursor': entry.value.cursor?.toJson(),
+          'has_more': entry.value.hasMore,
+        },
+    });
+  }
+
   Future<void> refreshAdminActivity() async {
     isActivityLoading = true;
     activityErrorMessage = null;
     notifyListeners();
     try {
       activity = await _service.fetchAdminActivity();
+      _syncActivitySections(activity);
+      await _persistActivityCache();
     } catch (error) {
       activityErrorMessage = 'Failed to load business activity.';
     } finally {
@@ -765,6 +931,13 @@ class NotificationProvider extends ChangeNotifier {
     _stopAllIncomingOrderAlerts();
     super.dispose();
   }
+}
+
+class _NotificationActivityState {
+  List<NotificationModel> notifications = [];
+  NotificationHistoryCursor? cursor;
+  bool hasMore = false;
+  bool isLoadingMore = false;
 }
 
 /// Riverpod provider wrapping [NotificationProvider].

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
@@ -202,6 +203,23 @@ void main() {
       );
       expect(scrollable.position.axis, Axis.horizontal);
       expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+      await tester.drag(horizontalList, const Offset(-180, 0));
+      await tester.pumpAndSettle();
+      expect(scrollable.position.pixels, greaterThan(0));
+
+      final beforeWheel = scrollable.position.pixels;
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getCenter(horizontalList),
+          scrollDelta: const Offset(0, 120),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(scrollable.position.pixels, greaterThan(beforeWheel));
+
+      scrollable.position.jumpTo(0);
+      await tester.pumpAndSettle();
 
       await tester
           .tapAt(tester.getRect(find.byTooltip('Edit Herbal Tea')).center);
