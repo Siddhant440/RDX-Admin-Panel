@@ -6,6 +6,7 @@ import 'package:rdx_admin/screens/auth/login_screen.dart';
 import 'package:rdx_admin/screens/auth/rdx_loading_screen.dart';
 import 'package:rdx_admin/screens/main/main_screen.dart';
 import 'firebase_options.dart';
+import 'core/errors/error_handler.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/text_styles.dart';
@@ -20,6 +21,7 @@ final GlobalKey<NavigatorState> adminAppNavigatorKey =
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ErrorHandler.install();
 
   // Start Flutter immediately instead of waiting for Firebase.
   runApp(const FirebaseBootstrap());
@@ -47,14 +49,24 @@ class _FirebaseBootstrapState extends State<FirebaseBootstrap> {
   }
 
   Future<void> _initializeFirebase() async {
-    final hasDefaultApp = Firebase.apps.any(
-      (app) => app.name == '[DEFAULT]',
-    );
-
-    if (!hasDefaultApp) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
+    try {
+      final hasDefaultApp = Firebase.apps.any(
+        (app) => app.name == '[DEFAULT]',
       );
+
+      if (!hasDefaultApp) {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
+    } catch (error, stackTrace) {
+      ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'App startup',
+        operation: 'initialize Firebase',
+      );
+      rethrow;
     }
   }
 
@@ -83,6 +95,7 @@ class _FirebaseBootstrapState extends State<FirebaseBootstrap> {
         }
 
         return const ProviderScope(
+          observers: [AppErrorProviderObserver()],
           child: RdxAdminApp(),
         );
       },
