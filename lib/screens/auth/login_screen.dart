@@ -573,7 +573,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 child: Text(
                   '+91',
                   style: AppTextStyles.body(context).copyWith(
-                    fontSize: RdxTextField.textFontSize(context) * scale,
+                    fontSize: RdxTextField.textFontSize(context),
                   ),
                 ),
               ),

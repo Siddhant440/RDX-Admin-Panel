@@ -25,6 +25,7 @@ import '../../providers/menu_provider.dart';
 import '../../widgets/reusable_widgets/empty_state.dart';
 import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
+import '../../widgets/reusable_widgets/rdx_error_banner.dart';
 import '../../widgets/reusable_widgets/rdx_dropdown.dart';
 import '../../widgets/reusable_widgets/rdx_search_bar.dart';
 import '../../widgets/reusable_widgets/rdx_category_tabs.dart';
@@ -609,12 +610,13 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
         offerState.screenOffers.isEmpty &&
         !couponState.screenHasMore &&
         !offerState.screenHasMore;
-    final hasLoadError = couponState.screenError != null ||
-        offerState.screenError != null ||
-        couponState.screenStatsError != null ||
-        offerState.screenStatsError != null ||
-        couponState.errorMessage != null ||
-        offerState.errorMessage != null;
+    final screenError = couponState.screenError ??
+        offerState.screenError ??
+        couponState.screenStatsError ??
+        offerState.screenStatsError ??
+        couponState.errorMessage ??
+        offerState.errorMessage;
+    final hasLoadError = screenError != null;
     const emptyMessage = 'No coupons or offers found';
 
     final pagePad = context.defaultScreenPadding();
@@ -643,21 +645,7 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
     if (couponState.screenIsLoading || offerState.screenIsLoading) {
       listBody = const LoadingIndicator();
     } else if (!hasVisibleResults && hasLoadError) {
-      listBody = Center(
-        child: Padding(
-          padding: EdgeInsets.all(context.w(24)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RdxActionButton(
-                label: 'Retry',
-                onPressed: _retryFailedLoads,
-                isPrimary: true,
-              ),
-            ],
-          ),
-        ),
-      );
+      listBody = const SizedBox.shrink();
     } else if (!hasVisibleResults &&
         (couponState.screenHasMore || offerState.screenHasMore)) {
       listBody = const LoadingIndicator();
@@ -698,17 +686,6 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
       listBody = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (hasLoadError) ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: RdxActionButton(
-                label: 'Retry',
-                onPressed: _retryFailedLoads,
-                isPrimary: true,
-              ),
-            ),
-            SizedBox(height: context.h(12)),
-          ],
           _buildPromotionGrid(
             context,
             filteredCoupons,
@@ -902,6 +879,22 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
                 ),
               ),
             ),
+
+            if (screenError != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    pagePad.left,
+                    context.h(8),
+                    pagePad.right,
+                    0,
+                  ),
+                  child: RdxErrorBanner(
+                    message: screenError,
+                    onRetry: _retryFailedLoads,
+                  ),
+                ),
+              ),
 
             if (!couponState.screenIsLoading &&
                 !offerState.screenIsLoading &&

@@ -14,12 +14,13 @@ import '../../models/menu_item_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/menu_provider.dart';
 import '../../widgets/reusable_widgets/empty_state.dart';
-import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
 import '../../widgets/buttons/stats_collapse_button.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
+import '../../widgets/reusable_widgets/rdx_error_banner.dart';
 import '../../widgets/reusable_widgets/rdx_category_tabs.dart';
 import '../../widgets/reusable_widgets/rdx_search_bar.dart';
+import '../../widgets/reusable_widgets/rdx_two_option_toggle.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
 
 class MenuScreen extends ConsumerStatefulWidget {
@@ -300,21 +301,7 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     if (provider.menuScreenIsLoading) {
       bodyContent = const LoadingIndicator();
     } else if (screenError != null && filteredItems.isEmpty) {
-      bodyContent = Center(
-        child: Padding(
-          padding: EdgeInsets.all(context.w(24)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RdxActionButton(
-                label: 'Retry',
-                onPressed: () => provider.loadMenuScreen(forceRefresh: true),
-                isPrimary: true,
-              ),
-            ],
-          ),
-        ),
-      );
+      bodyContent = const SizedBox.shrink();
     } else if (filteredItems.isEmpty && provider.menuScreenHasMore) {
       bodyContent = const LoadingIndicator();
     } else if (filteredItems.isEmpty) {
@@ -426,17 +413,9 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
                     pagePad.right,
                     context.h(0),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () =>
-                            provider.loadMenuScreen(forceRefresh: true),
-                        child: Text(
-                          'Retry',
-                        ),
-                      ),
-                    ],
+                  child: RdxErrorBanner(
+                    message: screenError,
+                    onRetry: () => provider.loadMenuScreen(forceRefresh: true),
                   ),
                 ),
               ),
@@ -509,36 +488,42 @@ class _MenuScreenState extends ConsumerState<MenuScreen> {
     final searchHeight = RdxSearchBar.standardHeight(context);
     final filterHeight = RdxCategoryTabs.compactControlHeight(context);
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        RdxCategoryTabs(
-          labels: const ['Main', 'Side'],
-          selectedLabel: provider.selectedMenuItemType == MenuItemType.main
-              ? 'Main'
-              : 'Side',
-          allLabel: null,
-          expand: false,
-          onSelected: (label) {
-            provider.setMenuItemType(
-              label == 'Side' ? MenuItemType.side : MenuItemType.main,
-            );
-          },
-        ),
-        SizedBox(width: context.w(10)),
-        Expanded(
-          child: RdxSearchBar(
-            height: searchHeight,
-            hintText: 'Search menu items',
-            submitOnSearch: true,
-            onSubmitted: (value) =>
-                ref.read(menuProvider).setSearchQuery(value),
-            onClear: () => ref.read(menuProvider).setSearchQuery(''),
-          ),
-        ),
-        SizedBox(width: context.w(10)),
-        _filterButton(colors, provider, height: filterHeight),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final itemTypeSwitchWidth =
+            (constraints.maxWidth * 0.25).clamp(88.0, 175.0).toDouble();
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            RdxTwoOptionToggle(
+              key: const ValueKey('menu-item-type-switch'),
+              width: itemTypeSwitchWidth,
+              height: filterHeight,
+              keyPrefix: 'menu-item-type',
+              firstLabel: 'Main',
+              secondLabel: 'Side',
+              firstSelected: provider.selectedMenuItemType == MenuItemType.main,
+              onChanged: (isMain) => provider.setMenuItemType(
+                isMain ? MenuItemType.main : MenuItemType.side,
+              ),
+            ),
+            SizedBox(width: context.w(10)),
+            Expanded(
+              child: RdxSearchBar(
+                height: searchHeight,
+                hintText: 'Search menu items',
+                submitOnSearch: true,
+                onSubmitted: (value) =>
+                    ref.read(menuProvider).setSearchQuery(value),
+                onClear: () => ref.read(menuProvider).setSearchQuery(''),
+              ),
+            ),
+            SizedBox(width: context.w(10)),
+            _filterButton(colors, provider, height: filterHeight),
+          ],
+        );
+      },
     );
   }
 

@@ -20,7 +20,9 @@ import '../../widgets/dialogs/rdx_delete_dialog.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
 import '../../widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
+import '../../widgets/reusable_widgets/rdx_error_banner.dart';
 import '../../widgets/reusable_widgets/stat_card.dart';
+import '../../widgets/reusable_widgets/rdx_two_option_toggle.dart';
 import 'create_order_screen.dart';
 
 /// Board source selected via the Live / App switch.
@@ -391,12 +393,17 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                       onSubmitted: _onSearchChanged,
                       onClear: () => _onSearchChanged(''),
                     );
-                    final sourceSwitch = _BoardSourceSwitch(
+                    final sourceSwitch = RdxTwoOptionToggle(
                       key: const ValueKey('live-orders-source-switch'),
                       width: sourceWidth,
                       height: RdxCategoryTabs.compactControlHeight(context),
-                      value: _boardSource,
-                      onChanged: _onSourceChanged,
+                      keyPrefix: 'live-orders-source',
+                      firstLabel: 'Live',
+                      secondLabel: 'App',
+                      firstSelected: _boardSource == _BoardSource.live,
+                      onChanged: (isLive) => _onSourceChanged(
+                        isLive ? _BoardSource.live : _BoardSource.app,
+                      ),
                     );
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -433,26 +440,19 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
           if (loadError != null)
             SliverToBoxAdapter(
-                child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                        pagePad.left, context.h(8), pagePad.right, 0),
-                    child: Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: context.w(12), vertical: context.h(8)),
-                        decoration: BoxDecoration(
-                            color: colors.warning.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(context.h(8))),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            TextButton(
-                                onPressed: () =>
-                                    ref.read(liveOrdersProvider).retry(),
-                                child: Text(
-                                  'Retry',
-                                )),
-                          ],
-                        )))),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  pagePad.left,
+                  context.h(8),
+                  pagePad.right,
+                  0,
+                ),
+                child: RdxErrorBanner(
+                  message: loadError,
+                  onRetry: () => ref.read(liveOrdersProvider).retry(),
+                ),
+              ),
+            ),
 
           // ── Board ──────────────────────────────────────────────────────
           if (isLoading)
@@ -1509,74 +1509,6 @@ class _SectionData {
   ValueChanged<OrderModel>? secondaryOnAdvanceFor(OrderModel order) {
     if (secondaryActionTextFor(order) == null) return null;
     return onSecondaryAction ?? onPayNow;
-  }
-}
-
-class _BoardSourceSwitch extends StatelessWidget {
-  final double width;
-  final double height;
-  final _BoardSource value;
-  final ValueChanged<_BoardSource> onChanged;
-
-  const _BoardSourceSwitch({
-    super.key,
-    required this.width,
-    required this.height,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final radius = context.h(8).clamp(6.0, 8.0).toDouble();
-
-    Widget option(String label, _BoardSource source) {
-      final selected = value == source;
-      return Expanded(
-        child: Material(
-          key: ValueKey('live-orders-source-${source.name}'),
-          color: selected ? colors.primary : colors.surface,
-          borderRadius: BorderRadius.circular(radius),
-          child: InkWell(
-            onTap: () => onChanged(source),
-            borderRadius: BorderRadius.circular(radius),
-            child: Center(
-              child: Text(
-                label,
-                style: AppTextStyles.bodySemi(context).copyWith(
-                  color: selected ? AppColors.white : colors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.w(3).clamp(2.0, 3.0).toDouble(),
-        ),
-        decoration: BoxDecoration(
-          color: colors.surfaceVariant,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        foregroundDecoration: BoxDecoration(
-          border: Border.all(color: colors.border),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        child: Row(
-          children: [
-            option('Live', _BoardSource.live),
-            option('App', _BoardSource.app),
-          ],
-        ),
-      ),
-    );
   }
 }
 

@@ -114,6 +114,37 @@ void main() {
     expect(find.text('Verification code'), findsOneWidget);
     expect(find.text('+91'), findsOneWidget);
     expect(find.textContaining('OTP sent to'), findsNothing);
+    final phoneInput = tester.widget<EditableText>(
+      find.byType(EditableText).first,
+    );
+    final otpInput = tester.widget<EditableText>(
+      find.byType(EditableText).last,
+    );
+    final initialPhoneFontSize = phoneInput.style.fontSize!;
+    expect(otpInput.style.fontSize, closeTo(initialPhoneFontSize, 0.01));
+    expect(
+      tester.widget<Text>(find.text('+91')).style!.fontSize,
+      closeTo(initialPhoneFontSize, 0.01),
+    );
+
+    tester.view.physicalSize = const Size(1280, 700);
+    await tester.pump();
+
+    final resizedPhoneFontSize = tester
+        .widget<EditableText>(find.byType(EditableText).first)
+        .style
+        .fontSize!;
+    final resizedOtpFontSize = tester
+        .widget<EditableText>(find.byType(EditableText).last)
+        .style
+        .fontSize!;
+    expect(resizedPhoneFontSize, lessThan(initialPhoneFontSize));
+    expect(resizedOtpFontSize, closeTo(resizedPhoneFontSize, 0.01));
+    expect(
+      tester.widget<Text>(find.text('+91')).style!.fontSize,
+      closeTo(resizedPhoneFontSize, 0.01),
+    );
+
     final mobileLabelRow = find
         .ancestor(
           of: find.text('Change'),
