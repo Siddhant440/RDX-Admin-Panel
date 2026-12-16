@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rdx_admin/core/errors/error_mapper.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
@@ -90,13 +91,13 @@ class _AdminOtpDialogState extends ConsumerState<AdminOtpDialog> {
       }
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = error.message ?? 'Unable to send OTP.');
+      setState(() => _errorMessage = ErrorMapper.userMessage(error));
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _errorMessage = error is StateError
             ? error.message
-            : 'Unable to send OTP. Please try again.';
+            : ErrorMapper.userMessage(error);
       });
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -118,17 +119,13 @@ class _AdminOtpDialogState extends ConsumerState<AdminOtpDialog> {
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = switch (error.code) {
-          'invalid-verification-code' => 'The OTP is incorrect. Try again.',
-          'session-expired' => 'The OTP expired. Request a new code.',
-          _ => error.message ?? 'Unable to verify the OTP.',
-        };
+        _errorMessage = ErrorMapper.userMessage(error);
         _otpController.clear();
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Unable to verify the OTP. Please try again.';
+        _errorMessage = ErrorMapper.userMessage(error);
       });
     } finally {
       if (mounted) setState(() => _verifying = false);

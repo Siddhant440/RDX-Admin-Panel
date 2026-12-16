@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -186,6 +187,78 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'network failure explains the issue and lets the admin continue working',
+    (tester) async {
+      final provider = NotificationProvider(_FakeNotificationService());
+      final notification = NotificationModel(
+        id: 'notification-offline',
+        title: 'New app order',
+        message: 'A new order was placed.',
+        audience: NotificationAudience.admin,
+        createdAt: DateTime.now(),
+        category: 'order',
+        sourceId: 'order-offline',
+      );
+      provider
+        ..activity.add(notification)
+        ..incomingActivity.add(notification);
+      final orderService = _FakeOrderService()
+        ..actionError = FirebaseFunctionsException(
+          code: 'unavailable',
+          message: 'backend connection details',
+        );
+      var createActionTaps = 0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            notificationProvider.overrideWith((ref) => provider),
+            orderServiceProvider.overrideWithValue(orderService),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Stack(
+                children: [
+                  Center(
+                    child: ElevatedButton(
+                      key: const ValueKey('create-action'),
+                      onPressed: () => createActionTaps++,
+                      child: const Text('Create new'),
+                    ),
+                  ),
+                  const NotificationToastOverlay(bottomInset: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Unable to reach the service. Check your connection and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Continue working offline'), findsOneWidget);
+
+      await tester.tap(find.text('Continue working offline'));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.byKey(const ValueKey('new-order-modal-barrier')), findsNothing);
+      expect(provider.activity, contains(notification));
+      expect(provider.incomingActivity, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('create-action')));
+      expect(createActionTaps, 1);
+    },
+  );
 
   testWidgets(
     'rings until the five-minute order decision deadline',
@@ -383,6 +456,7 @@ class _FakeOrderService implements OrderService {
   final StreamController<OrderModel?> orders =
       StreamController<OrderModel?>.broadcast(sync: true);
   Completer<void>? actionCompletion;
+  Object? actionError;
   OrderStatus? updatedStatus;
 
   @override
@@ -393,9 +467,10 @@ class _FakeOrderService implements OrderService {
     required String orderId,
     required OrderStatus newStatus,
     String? reason,
-  }) {
+  }) async {
     updatedStatus = newStatus;
-    return actionCompletion?.future ?? Future<void>.value();
+    if (actionError != null) throw actionError!;
+    await actionCompletion?.future;
   }
 
   @override

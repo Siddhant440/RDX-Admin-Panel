@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rdx_admin/core/errors/app_exception.dart';
+import 'package:rdx_admin/core/errors/error_logger.dart';
+import 'package:rdx_admin/core/errors/error_mapper.dart';
 import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
@@ -116,6 +119,8 @@ class _IncomingNotificationToastState
   bool _decisionExpired = false;
   bool _isProcessingOrder = false;
   bool? _processingAccept;
+  String? _actionErrorMessage;
+  bool _canContinueOffline = false;
 
   bool get _requiresOrderDecision =>
       widget.notification.category == 'order' &&
@@ -214,6 +219,8 @@ class _IncomingNotificationToastState
     setState(() {
       _isProcessingOrder = true;
       _processingAccept = accept;
+      _actionErrorMessage = null;
+      _canContinueOffline = false;
     });
 
     try {
@@ -226,17 +233,20 @@ class _IncomingNotificationToastState
       ref
           .read(notificationProvider)
           .resolveIncomingOrder(widget.notification.sourceId!);
-    } catch (error) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          library: 'incoming app order actions',
-          context: ErrorDescription(
-            'while ${accept ? 'accepting' : 'rejecting'} an app order',
-          ),
-        ),
+    } catch (error, stackTrace) {
+      ErrorLogger.log(
+        error,
+        stackTrace: stackTrace,
+        context: 'Incoming app order action',
+        operation: accept ? 'accept order' : 'reject order',
       );
       if (!mounted) return;
+      final mappedError = ErrorMapper.map(error, stackTrace);
+      setState(() {
+        _actionErrorMessage = mappedError.message;
+        _canContinueOffline =
+            mappedError is NetworkException || mappedError is TimeoutException;
+      });
     } finally {
       if (mounted) {
         setState(() {
@@ -408,6 +418,29 @@ class _IncomingNotificationToastState
                 SizedBox(height: context.h(9)),
                 if (_requiresOrderDecision) ...[
                   SizedBox(height: context.h(9)),
+                  if (_actionErrorMessage != null) ...[
+                    Text(
+                      _actionErrorMessage!,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.bodySmall(context).copyWith(
+                        color: colors.danger,
+                      ),
+                    ),
+                    if (_canContinueOffline) ...[
+                      SizedBox(height: context.h(8)),
+                      OutlinedButton.icon(
+                        key: const ValueKey('continue-working-offline'),
+                        onPressed: () => ref
+                            .read(notificationProvider)
+                            .deferIncomingOrderPrompt(
+                              widget.notification.sourceId!,
+                            ),
+                        icon: const Icon(Icons.wifi_off_rounded),
+                        label: const Text('Continue working offline'),
+                      ),
+                    ],
+                    SizedBox(height: context.h(8)),
+                  ],
                   Row(
                     children: [
                       Expanded(

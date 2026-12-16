@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
 import '../core/auth/role_permissions.dart';
+import '../core/errors/error_mapper.dart';
 import '../models/user_role.dart';
 import '../services/auth_service.dart';
 
@@ -181,19 +182,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   String _phoneAuthErrorMessage(FirebaseAuthException error) =>
-      switch (error.code) {
-        'invalid-phone-number' =>
-          'Enter a valid mobile number with its country code.',
-        'invalid-verification-code' => 'The OTP is incorrect. Try again.',
-        'session-expired' =>
-          'This OTP has expired. Request a new code and try again.',
-        'user-disabled' => 'This account is inactive. Contact an administrator.',
-        'too-many-requests' =>
-          'Too many OTP requests. Wait a while before trying again.',
-        'quota-exceeded' =>
-          'SMS verification is temporarily unavailable. Try again later.',
-        _ => error.message ?? 'Phone verification failed. Please try again.',
-      };
+      ErrorMapper.userMessage(error);
 
   Future<bool> sendLoginOtp(String phoneNumber) async {
     final service = _safeService;
@@ -227,7 +216,7 @@ class AuthProvider extends ChangeNotifier {
       errorMessage ??= _phoneAuthErrorMessage(error);
     } catch (error) {
       _log('OTP request failed (${error.runtimeType}).');
-      errorMessage ??= 'Unable to send an OTP. Please try again.';
+      errorMessage ??= ErrorMapper.userMessage(error);
     } finally {
       isLoading = false;
       notifyListeners();
@@ -264,11 +253,11 @@ class AuthProvider extends ChangeNotifier {
       errorMessage = _phoneAuthErrorMessage(error);
       return false;
     } on FirebaseFunctionsException catch (error) {
-      errorMessage = error.message ?? 'Unable to verify this account.';
+      errorMessage = ErrorMapper.userMessage(error);
       return false;
     } catch (error) {
       _log('OTP verification failed (${error.runtimeType}).');
-      errorMessage = 'Unable to verify this account. Please try again.';
+      errorMessage = ErrorMapper.userMessage(error);
       return false;
     } finally {
       isLoading = false;
@@ -388,7 +377,6 @@ class AuthProvider extends ChangeNotifier {
     _reauthenticationVerified = false;
     notifyListeners();
   }
-
 }
 
 /// Riverpod provider wrapping [AuthProvider].

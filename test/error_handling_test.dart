@@ -15,10 +15,37 @@ void main() {
       final mapped = ErrorMapper.map(error);
 
       expect(mapped, isA<ValidationException>());
-      expect(mapped.message,
-          'That code is incorrect. Please check and try again.');
+      expect(mapped.message, 'The OTP is incorrect. Try again.');
       expect(mapped.technicalMessage, contains('sensitive provider details'));
       expect(mapped.cause, same(error));
+    });
+
+    test('maps internal phone-auth failures without exposing provider text',
+        () {
+      final error = FirebaseAuthException(
+        code: 'internal-error',
+        message: 'An internal AuthError has occurred',
+      );
+
+      final mapped = ErrorMapper.map(error);
+
+      expect(mapped, isA<NetworkException>());
+      expect(mapped.message, contains('Check your internet connection'));
+      expect(mapped.message, isNot(contains('AuthError')));
+      expect(mapped.technicalMessage, contains('AuthError'));
+    });
+
+    test('maps phone-auth connectivity failures to actionable guidance', () {
+      final mapped = ErrorMapper.map(
+        FirebaseAuthException(
+          code: 'network-request-failed',
+          message: 'technical connection details',
+        ),
+      );
+
+      expect(mapped, isA<NetworkException>());
+      expect(mapped.message, contains('No internet connection'));
+      expect(mapped.message, isNot(contains('technical connection details')));
     });
 
     test('maps Firebase permissions errors distinctly', () {

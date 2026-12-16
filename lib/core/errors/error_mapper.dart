@@ -80,7 +80,7 @@ class ErrorMapper {
     switch (error.code) {
       case 'invalid-verification-code':
         return ValidationException(
-          message: 'That code is incorrect. Please check and try again.',
+          message: 'The OTP is incorrect. Try again.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,
@@ -88,7 +88,7 @@ class ErrorMapper {
         );
       case 'session-expired':
         return ValidationException(
-          message: 'This code has expired. Tap Resend OTP to get a new one.',
+          message: 'This OTP has expired. Request a new code and try again.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,
@@ -96,7 +96,7 @@ class ErrorMapper {
         );
       case 'invalid-phone-number':
         return ValidationException(
-          message: 'That phone number looks invalid.',
+          message: 'Enter a valid mobile number with its country code.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,
@@ -104,13 +104,14 @@ class ErrorMapper {
         );
       case 'too-many-requests':
         return RateLimitException(
-          message: 'Too many attempts. Please try again later.',
+          message: 'Too many OTP requests. Wait a while before trying again.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,
           code: error.code,
         );
       case 'network-request-failed':
+      case 'web-network-request-failed':
         return NetworkException(
           message:
               'No internet connection. Check your connection and try again.',
@@ -119,9 +120,19 @@ class ErrorMapper {
           stackTrace: stackTrace,
           code: error.code,
         );
+      case 'internal-error':
+        return NetworkException(
+          message: 'Phone verification could not connect to the service. Check '
+              'your internet connection and try again.',
+          technicalMessage: '${error.code}: ${error.message}',
+          cause: error,
+          stackTrace: stackTrace,
+          code: error.code,
+        );
       case 'quota-exceeded':
         return RateLimitException(
-          message: 'The verification service is temporarily unavailable.',
+          message:
+              'SMS verification is temporarily unavailable. Try again later.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,
@@ -138,7 +149,7 @@ class ErrorMapper {
         );
       case 'user-disabled':
         return AuthException(
-          message: 'This account cannot be used to sign in.',
+          message: 'This account is inactive. Contact an administrator.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,
@@ -156,7 +167,8 @@ class ErrorMapper {
         );
       default:
         return AuthException(
-          message: 'Something went wrong. Please try again.',
+          message:
+              'Phone verification could not be completed. Please try again.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,

@@ -376,6 +376,19 @@ class NotificationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Hides the blocking prompt without changing or marking the order resolved.
+  void deferIncomingOrderPrompt(String orderId) {
+    final wasRinging = _ringingOrderIds.remove(orderId);
+    if (wasRinging && _ringingOrderIds.isEmpty) {
+      _stopOrderAlertSound();
+    }
+    incomingActivity.removeWhere(
+      (notification) =>
+          _isNewAppOrder(notification) && notification.sourceId == orderId,
+    );
+    notifyListeners();
+  }
+
   void stopAdminActivityWatch() {
     _stopAllIncomingOrderAlerts();
     _activityUid = null;
