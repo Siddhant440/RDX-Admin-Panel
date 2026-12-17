@@ -13,6 +13,7 @@ import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/stat_card.dart';
+import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/notification_model.dart';
@@ -1122,11 +1123,10 @@ class _ActivityError extends StatelessWidget {
       child: Row(
         children: [
           const Spacer(),
-          TextButton(
+          RdxActionButton(
+            label: 'Retry',
             onPressed: onRetry,
-            child: Text(
-              'Retry',
-            ),
+            isPrimary: true,
           ),
         ],
       ),

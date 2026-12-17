@@ -167,13 +167,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TextButton(
+                    RdxActionButton(
+                      label: 'Retry',
                       onPressed: provider.refreshError != null
                           ? provider.retryAutoRefresh
                           : provider.refresh,
-                      child: Text(
-                        'Retry',
-                      ),
+                      isPrimary: true,
                     ),
                   ],
                 ),

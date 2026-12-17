@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
+import '../../widgets/buttons/rdx_action_button.dart';
 import 'notification_card_tile.dart';
 import 'scheduled_notification_editor_screen.dart';
 
@@ -95,11 +96,10 @@ class _NotificationQueueScreenState
             ),
             if (hasLoadError) SizedBox(height: context.h(12)),
             if (hasLoadError)
-              TextButton(
+              RdxActionButton(
+                label: 'Retry',
                 onPressed: () => ref.read(notificationProvider).load(),
-                child: Text(
-                  'Try again',
-                ),
+                isPrimary: true,
               ),
             if (!hasLoadError) ...[
               SizedBox(height: context.h(12)),

@@ -19,6 +19,7 @@ import 'package:rdx_admin/screens/dashboard/widgets/dashboard_top_selling.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_category_tabs.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_date_range_selector.dart';
+import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 
 /// Dashboard arranged as sections (Sales, Attention, Funnel, Customers,
 /// Service, Offers). Sections are plain headings over cards.
@@ -159,11 +160,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               ),
                               child: Align(
                                 alignment: Alignment.centerRight,
-                                child: TextButton(
+                                child: RdxActionButton(
+                                  label: 'Retry',
                                   onPressed: () => _retryLoad(provider),
-                                  child: Text(
-                                    'Retry',
-                                  ),
+                                  isPrimary: true,
                                 ),
                               ),
                             ),
@@ -295,11 +295,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextButton(
+          RdxActionButton(
+            label: 'Retry',
             onPressed: () => _retryLoad(provider),
-            child: Text(
-              'Retry',
-            ),
+            isPrimary: true,
           ),
         ],
       ),

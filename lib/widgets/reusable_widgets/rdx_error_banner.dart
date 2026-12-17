@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../buttons/rdx_action_button.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
@@ -37,12 +38,10 @@ class RdxErrorBanner extends StatelessWidget {
             ),
           ),
           SizedBox(width: context.w(12)),
-          TextButton(
+          RdxActionButton(
+            label: 'Retry',
             onPressed: onRetry,
-            style: TextButton.styleFrom(
-              foregroundColor: colors.danger,
-            ),
-            child: const Text('Retry'),
+            isPrimary: true,
           ),
         ],
       ),

@@ -335,7 +335,11 @@ class _RewardsManagementScreenState
       child: Padding(
           padding: Responsive.pagePadding(context),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+            RdxActionButton(
+              label: 'Retry',
+              onPressed: onRetry,
+              isPrimary: true,
+            ),
           ])));
 
   // ─── Earning rules (core feature) ────────────────────────────────────────

@@ -18,6 +18,7 @@ import '../../services/regionality_service.dart';
 import '../../services/tag_service.dart';
 import '../../widgets/dialogs/rdx_delete_dialog.dart';
 import '../../widgets/reusable_widgets/rdx_header.dart';
+import '../../widgets/buttons/rdx_action_button.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
 
@@ -1246,11 +1247,10 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              TextButton(
+                              RdxActionButton(
+                                label: 'Retry',
                                 onPressed: _loadAll,
-                                child: Text(
-                                  'Retry',
-                                ),
+                                isPrimary: true,
                               ),
                             ],
                           ),
@@ -1269,11 +1269,10 @@ class _MenuManageCategoryScreenState extends State<MenuManageCategoryScreen> {
                             if (_error != null && _hasLoadedCache)
                               Align(
                                 alignment: Alignment.centerRight,
-                                child: TextButton(
+                                child: RdxActionButton(
+                                  label: 'Retry',
                                   onPressed: _loadAll,
-                                  child: Text(
-                                    'Retry',
-                                  ),
+                                  isPrimary: true,
                                 ),
                               ),
                             Expanded(child: _sectionContent(context, colors)),
