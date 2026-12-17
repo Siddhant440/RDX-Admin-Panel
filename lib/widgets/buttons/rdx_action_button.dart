@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:rdx_admin/core/theme/text_styles.dart';
 
+import '../../core/errors/app_exception.dart';
+import '../../core/errors/error_handler.dart';
+import '../../core/errors/network_exception_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
+import '../dialogs/rdx_notice_dialog.dart';
 import '../reusable_widgets/loading_indicator.dart';
 
 /// Single form action button for Save / Discard footers.
@@ -11,7 +17,8 @@ import '../reusable_widgets/loading_indicator.dart';
 /// Icons and colors are optional and can be customized by the screen.
 class RdxActionButton extends StatelessWidget {
   final String label;
-  final VoidCallback? onPressed;
+  final FutureOr<void> Function()? onPressed;
+  final bool requiresInternet;
   final bool isPrimary;
   final bool isLoading;
   final bool enabled;
@@ -40,6 +47,7 @@ class RdxActionButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.requiresInternet = false,
     this.isPrimary = true,
     this.isLoading = false,
     this.enabled = true,
@@ -63,6 +71,7 @@ class RdxActionButton extends StatelessWidget {
     super.key,
     this.label = 'Done',
     required this.onPressed,
+    this.requiresInternet = true,
     this.isLoading = false,
     this.enabled = true,
     this.compact = false,
@@ -85,6 +94,7 @@ class RdxActionButton extends StatelessWidget {
     super.key,
     this.label = 'Discard',
     required this.onPressed,
+    this.requiresInternet = false,
     this.isLoading = false,
     this.enabled = true,
     this.compact = false,
@@ -128,7 +138,9 @@ class RdxActionButton extends StatelessWidget {
             : colors.surfaceVariant.withValues(alpha: 0.6));
 
     final resolvedDisabledTextColor = disabledTextColor ??
-        (isPrimary ? colors.textMuted : colors.textPrimary.withValues(alpha: 0.47));
+        (isPrimary
+            ? colors.textMuted
+            : colors.textPrimary.withValues(alpha: 0.47));
     final resolvedDisabledIconColor =
         disabledIconColor ?? resolvedDisabledTextColor;
     final isDisabled = !enabled || (!isLoading && onPressed == null);
@@ -140,46 +152,45 @@ class RdxActionButton extends StatelessWidget {
 
     // Style guide: no fontSize override. Compact uses bodySmallSemi instead.
     final textStyle = compact
-        ? AppTextStyles.bodySmallSemi(context).copyWith(color: effectiveTextColor)
+        ? AppTextStyles.bodySmallSemi(context)
+            .copyWith(color: effectiveTextColor)
         : AppTextStyles.bodySemi(context).copyWith(color: effectiveTextColor);
 
     final content = Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (leadingIcon != null) ...[
-                Icon(
-                  leadingIcon,
-                  size: (iconSize ?? context.h(compact ? 14 : 24))
-                      .clamp(14.0, 24.0),
-                  color: effectiveIconColor,
-                ),
-                SizedBox(
-                  width: context.w(compact ? 5 : 8).clamp(4.0, 8.0),
-                ),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: textStyle,
-                ),
-              ),
-              if (trailingIcon != null) ...[
-                SizedBox(
-                  width: context.w(compact ? 5 : 8).clamp(4.0, 8.0),
-                ),
-                Icon(
-                  trailingIcon,
-                  size: (iconSize ?? context.h(compact ? 14 : 24))
-                      .clamp(14.0, 24.0),
-                  color: effectiveIconColor,
-                ),
-              ],
-            ],
-          );
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (leadingIcon != null) ...[
+          Icon(
+            leadingIcon,
+            size: (iconSize ?? context.h(compact ? 14 : 24)).clamp(14.0, 24.0),
+            color: effectiveIconColor,
+          ),
+          SizedBox(
+            width: context.w(compact ? 5 : 8).clamp(4.0, 8.0),
+          ),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: textStyle,
+          ),
+        ),
+        if (trailingIcon != null) ...[
+          SizedBox(
+            width: context.w(compact ? 5 : 8).clamp(4.0, 8.0),
+          ),
+          Icon(
+            trailingIcon,
+            size: (iconSize ?? context.h(compact ? 14 : 24)).clamp(14.0, 24.0),
+            color: effectiveIconColor,
+          ),
+        ],
+      ],
+    );
     final loadingIndicator = LoadingIndicator(
       size: context.h(18).clamp(14.0, 18.0),
     );
@@ -206,7 +217,7 @@ class RdxActionButton extends StatelessWidget {
         height: btnHeight,
         width: minWidth,
         child: ElevatedButton(
-          onPressed: isInteractive ? onPressed : null,
+          onPressed: isInteractive ? () => _invoke(context) : null,
           style: ElevatedButton.styleFrom(
             backgroundColor: resolvedBackgroundColor,
             foregroundColor: resolvedTextColor,
@@ -233,7 +244,7 @@ class RdxActionButton extends StatelessWidget {
       height: btnHeight,
       width: minWidth,
       child: OutlinedButton(
-        onPressed: isInteractive ? onPressed : null,
+        onPressed: isInteractive ? () => _invoke(context) : null,
         style: OutlinedButton.styleFrom(
           backgroundColor: resolvedBackgroundColor,
           foregroundColor: resolvedTextColor,
@@ -258,5 +269,29 @@ class RdxActionButton extends StatelessWidget {
         child: child,
       ),
     );
+  }
+
+  Future<void> _invoke(BuildContext context) async {
+    try {
+      if (requiresInternet) {
+        await NetworkExceptionHandler.ensureInternetAvailable();
+      }
+      await onPressed?.call();
+    } catch (error, stackTrace) {
+      final exception = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'RdxActionButton',
+        operation: label,
+      );
+      if (!context.mounted) return;
+      await RdxNoticeDialog.show(
+        context,
+        title: exception is NetworkException
+            ? 'Connection error'
+            : 'Unable to complete action',
+        message: exception.message,
+      );
+    }
   }
 }

@@ -166,6 +166,7 @@ class _NotificationResendScreenState
     final resendButton = RdxActionButton(
       key: const ValueKey('resend-history-notification'),
       label: 'Resend Now',
+      requiresInternet: true,
       onPressed: _workingAction == null && _canSubmit ? _resendNow : null,
       isPrimary: true,
       isLoading: _workingAction == 'send',

@@ -413,6 +413,7 @@ class _CategoryEntryDialogState<T> extends State<CategoryEntryDialog<T>> {
                     child: widget.saveButtonLabel != null
                         ? RdxActionButton(
                             label: widget.saveButtonLabel!,
+                            requiresInternet: true,
                             isPrimary: true,
                             isLoading: _saving,
                             onPressed: !_canSubmit || _saving ? null : _submit,

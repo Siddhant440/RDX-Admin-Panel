@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import '../core/errors/error_handler.dart';
 import '../core/store/promotion_screen_cache.dart';
 import '../models/coupon_model.dart';
 import '../models/offer_model.dart';
@@ -270,8 +270,13 @@ class OfferProvider extends ChangeNotifier {
         notifyListeners();
       }
       return true;
-    } catch (_) {
-      errorMessage = 'Failed to create offer.';
+    } catch (error, stackTrace) {
+      errorMessage = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'OfferProvider',
+        operation: 'createOffer',
+      ).message;
       isLoading = false;
       notifyListeners();
       return false;
@@ -283,8 +288,13 @@ class OfferProvider extends ChangeNotifier {
       await _service.updateOffer(offer);
       if (_hasLoadedOnce) await load();
       return true;
-    } catch (_) {
-      errorMessage = 'Failed to update offer.';
+    } catch (error, stackTrace) {
+      errorMessage = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'OfferProvider',
+        operation: 'updateOffer',
+      ).message;
       notifyListeners();
       return false;
     }

@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/coupons/widgets/offer_card.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
-
+import '../../core/errors/error_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/formatters.dart';
@@ -540,12 +540,22 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
           Navigator.of(context).pop(true);
         }
       } else {
+        await _showNotice(
+          ref.read(offerProvider).errorMessage ??
+              'Could not save the offer. Please try again.',
+        );
         return;
       }
-    } catch (error) {
+    } catch (error, stackTrace) {
       if (!mounted) return;
       setState(() => isLoading = false);
-      await _showNotice('Could not save the offer: $error');
+      final mappedError = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'CreateOfferScreen',
+        operation: 'saveOffer',
+      );
+      await _showNotice(mappedError.message);
     }
   }
 

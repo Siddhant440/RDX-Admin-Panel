@@ -253,6 +253,7 @@ class _PhotoReviewDialogState extends State<_PhotoReviewDialog> {
                         Expanded(
                           child: RdxActionButton(
                             label: 'Save',
+                            requiresInternet: true,
                             isLoading: _isUploading,
                             onPressed: _isUploading ? null : _upload,
                           ),

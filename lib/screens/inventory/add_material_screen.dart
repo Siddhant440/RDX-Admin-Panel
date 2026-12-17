@@ -7,6 +7,7 @@ import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/errors/error_handler.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/store/inventory_cache.dart';
 import '../../models/inventory_category_model.dart';
@@ -572,8 +573,14 @@ class _AddMaterialScreenState extends ConsumerState<AddMaterialScreen> {
         _baselineSnapshot = _currentFormSnapshot();
         Navigator.of(context).pop();
       }
-    } catch (error) {
-      debugPrint('Failed to save material: $error');
+    } catch (error, stackTrace) {
+      final mappedError = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'AddMaterialScreen',
+        operation: 'saveMaterial',
+      );
+      await _showNotice(mappedError.message);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

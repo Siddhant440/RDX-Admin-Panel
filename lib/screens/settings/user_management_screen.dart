@@ -199,6 +199,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                               Column(mainAxisSize: MainAxisSize.min, children: [
                           RdxActionButton(
                               label: 'Retry',
+                              requiresInternet: true,
                               isPrimary: true,
                               onPressed: () => provider.load()),
                         ]))

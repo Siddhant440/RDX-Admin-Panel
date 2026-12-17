@@ -8,6 +8,8 @@ import 'package:rdx_admin/providers/order_providers.dart';
 import 'package:rdx_admin/services/razorpay_checkout_result.dart';
 import 'package:rdx_admin/services/razorpay_payment_service.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import '../../core/errors/error_handler.dart';
+import '../../core/errors/network_exception_handler.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_header.dart';
 import 'widgets/payment_method_selector.dart';
@@ -300,8 +302,8 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
     }
 
     setState(() => _isSettling = true);
-
     try {
+      await NetworkExceptionHandler.ensureInternetAvailable();
       final settledOrder = selected == 'UPI / Card'
           ? await ref
               .read(razorpayPaymentServiceProvider)
@@ -320,8 +322,14 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
       _close();
     } on RazorpayPaymentCancelledException {
       // Keep the settlement screen ready so payment can be retried.
-    } catch (e) {
-      debugPrint('Failed to complete payment: $e');
+    } catch (error, stackTrace) {
+      final mappedError = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'BillSettlementScreen',
+        operation: 'completePayment',
+      );
+      await _showNotice(mappedError.message);
     } finally {
       if (mounted) setState(() => _isSettling = false);
     }
@@ -339,14 +347,21 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
 
     setState(() => _isAdvancingOrder = true);
     try {
+      await NetworkExceptionHandler.ensureInternetAvailable();
       await ref.read(orderServiceProvider).updateOrderStatus(
             orderId: order.id,
             newStatus: nextStatus,
           );
       await widget.onOrderUpdated?.call();
-    } catch (error) {
+    } catch (error, stackTrace) {
       if (!mounted) return;
-      debugPrint('Failed to update order status: $error');
+      final mappedError = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'BillSettlementScreen',
+        operation: 'advanceOrderStatus',
+      );
+      await _showNotice(mappedError.message);
     } finally {
       if (mounted) setState(() => _isAdvancingOrder = false);
     }

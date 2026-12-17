@@ -306,6 +306,7 @@ class _PromotionImageSelectorState extends State<PromotionImageSelector> {
                           Expanded(
                             child: RdxActionButton.save(
                               label: 'Save',
+                              requiresInternet: false,
                               onPressed: () =>
                                   Navigator.of(dialogContext).pop(true),
                             ),

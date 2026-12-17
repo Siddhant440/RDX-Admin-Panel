@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/core/errors/app_exception.dart';
 import 'package:rdx_admin/core/errors/error_handler.dart';
 import 'package:rdx_admin/core/errors/error_mapper.dart';
+import 'package:rdx_admin/core/errors/network_exception_handler.dart';
 
 void main() {
   group('ErrorMapper', () {
@@ -97,6 +98,30 @@ void main() {
           same(original),
         ),
       ),
+    );
+  });
+
+  test('internet preflight rejects an offline action immediately', () async {
+    await expectLater(
+      NetworkExceptionHandler.ensureInternetAvailable(
+        checkInternetAccess: () async => false,
+      ),
+      throwsA(
+        isA<NetworkException>().having(
+          (error) => error.message,
+          'message',
+          contains('No internet connection'),
+        ),
+      ),
+    );
+  });
+
+  test('internet preflight allows an online action', () async {
+    await expectLater(
+      NetworkExceptionHandler.ensureInternetAvailable(
+        checkInternetAccess: () async => true,
+      ),
+      completes,
     );
   });
 }

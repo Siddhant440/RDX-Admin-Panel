@@ -97,6 +97,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               children: [
                 RdxActionButton(
                   label: 'Retry',
+                  requiresInternet: true,
                   onPressed: () => provider.refresh(),
                   isPrimary: true,
                 ),

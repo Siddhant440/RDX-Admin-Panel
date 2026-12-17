@@ -472,6 +472,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     final sendButton = RdxActionButton(
       key: const ValueKey('broadcast-send-now-button'),
       label: 'Send Now',
+      requiresInternet: true,
       onPressed:
           provider.isLoading || !canSubmit ? null : () => _sendNow(provider),
       isPrimary: true,
@@ -684,6 +685,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                               SizedBox(width: context.w(8)),
                               RdxActionButton(
                                 label: 'Schedule Now',
+                                requiresInternet: true,
                                 onPressed: !isReady || provider.isLoading
                                     ? null
                                     : () async {

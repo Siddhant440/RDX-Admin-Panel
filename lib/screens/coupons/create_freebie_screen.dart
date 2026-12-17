@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/coupons/widgets/offer_card.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
-
+import '../../core/errors/error_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/formatters.dart';
@@ -354,6 +354,10 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       if (!mounted) return;
       setState(() => _isSaving = false);
       if (!success) {
+        await _showNotice(
+          provider.errorMessage ??
+              'Could not save the freebie. Please try again.',
+        );
         return;
       }
       _baselineSnapshot = _currentFormSnapshot();
@@ -362,10 +366,16 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       } else {
         Navigator.of(context).pop(true);
       }
-    } catch (error) {
+    } catch (error, stackTrace) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      await _showNotice('Could not save the freebie: $error');
+      final mappedError = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'CreateFreebieScreen',
+        operation: 'saveFreebie',
+      );
+      await _showNotice(mappedError.message);
     }
   }
 

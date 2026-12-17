@@ -11,12 +11,15 @@ import 'package:rdx_admin/widgets/buttons/stats_collapse_button.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_category_tabs.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_search_bar.dart';
 import '../../core/router/app_router.dart';
+import '../../core/errors/error_handler.dart';
+import '../../core/errors/network_exception_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../models/order_model.dart';
 import '../../providers/live_orders_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/dialogs/rdx_delete_dialog.dart';
+import '../../widgets/dialogs/rdx_notice_dialog.dart';
 import '../../widgets/buttons/rdx_header_action_button.dart';
 import '../../widgets/reusable_widgets/rdx_action_menu_dialog.dart';
 import '../../widgets/reusable_widgets/loading_indicator.dart';
@@ -38,6 +41,25 @@ class LiveOrdersScreen extends ConsumerStatefulWidget {
 class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
   void _log(String message) {
     if (kDebugMode) debugPrint('[LiveOrdersScreen] $message');
+  }
+
+  Future<void> _showActionError(
+    Object error,
+    StackTrace stackTrace,
+    String operation,
+  ) async {
+    final mappedError = ErrorHandler.handle(
+      error,
+      stackTrace: stackTrace,
+      context: 'LiveOrdersScreen',
+      operation: operation,
+    );
+    if (!mounted) return;
+    await RdxNoticeDialog.show(
+      context,
+      title: 'Unable to update order',
+      message: mappedError.message,
+    );
   }
 
   /// Live (walk-in / staff POS) or App (customer app). Default: Live.
@@ -242,42 +264,50 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
     _log('Status action handling started (order: ${order.id}, '
         '${order.status.name} -> ${order.status.nextStatus?.name ?? 'unchanged'}).');
     try {
+      await NetworkExceptionHandler.ensureInternetAvailable();
       await ref.read(liveOrdersProvider).advanceStatus(order);
       _log('Status action handling completed (order: ${order.id}).');
-    } catch (error) {
+    } catch (error, stackTrace) {
       _log('Status action handling failed '
           '(order: ${order.id}, ${error.runtimeType}): $error');
+      await _showActionError(error, stackTrace, 'advance order status');
     }
   }
 
   Future<void> _advanceLiveOrder(OrderModel order) async {
     _log('Live status action handling started (order: ${order.id}).');
     try {
+      await NetworkExceptionHandler.ensureInternetAvailable();
       await ref.read(liveOrdersProvider).advanceLiveStatus(order);
       _log('Live status action handling completed (order: ${order.id}).');
-    } catch (error) {
+    } catch (error, stackTrace) {
       _log('Live status action failed '
           '(order: ${order.id}, ${error.runtimeType}): $error');
+      await _showActionError(error, stackTrace, 'advance live order status');
     }
   }
 
   Future<void> _acceptAppOrder(OrderModel order) async {
     try {
+      await NetworkExceptionHandler.ensureInternetAvailable();
       await ref.read(liveOrdersProvider).advanceStatus(order);
       ref.read(notificationProvider).resolveIncomingOrder(order.id);
-    } catch (error) {
+    } catch (error, stackTrace) {
       _log('Could not accept order ${order.id}: $error');
+      await _showActionError(error, stackTrace, 'accept app order');
     }
   }
 
   Future<void> _rejectAppOrder(OrderModel order) async {
     try {
+      await NetworkExceptionHandler.ensureInternetAvailable();
       await ref
           .read(liveOrdersProvider)
           .cancelOrder(order, reason: 'Rejected by restaurant');
       ref.read(notificationProvider).resolveIncomingOrder(order.id);
-    } catch (error) {
+    } catch (error, stackTrace) {
       _log('Could not reject order ${order.id}: $error');
+      await _showActionError(error, stackTrace, 'reject app order');
     }
   }
 

@@ -185,6 +185,7 @@ class _ScheduledNotificationEditorScreenState
     final deleteButton = RdxActionButton(
       key: const ValueKey('delete-scheduled-notification'),
       label: 'Delete',
+      requiresInternet: true,
       onPressed: _workingAction == null ? _delete : null,
       isPrimary: false,
       leadingIcon: Icons.delete_outline,
@@ -194,6 +195,7 @@ class _ScheduledNotificationEditorScreenState
     final rescheduleButton = RdxActionButton(
       key: const ValueKey('reschedule-notification'),
       label: 'Reschedule',
+      requiresInternet: true,
       onPressed: _workingAction == null && _canSubmit ? _reschedule : null,
       isPrimary: false,
       isLoading: _workingAction == 'reschedule',
@@ -204,6 +206,7 @@ class _ScheduledNotificationEditorScreenState
     final sendNowButton = RdxActionButton(
       key: const ValueKey('send-scheduled-notification-now'),
       label: 'Send Now',
+      requiresInternet: true,
       onPressed: _workingAction == null && _canSubmit ? _sendNow : null,
       isPrimary: true,
       isLoading: _workingAction == 'send',

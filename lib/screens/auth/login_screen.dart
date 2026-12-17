@@ -651,6 +651,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ? 'Verify OTP'
                       : 'Request new OTP'
                   : 'Send OTP',
+              requiresInternet: true,
               onPressed: isVerifyingOtp
                   ? null
                   : showOtpForm
