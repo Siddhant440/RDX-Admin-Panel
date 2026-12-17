@@ -16,6 +16,7 @@ import 'package:rdx_admin/widgets/dialogs/category_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_action_menu_dialog.dart';
+import '../../core/errors/error_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
 import '../../models/category_model.dart';
@@ -1681,8 +1682,16 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
             _pendingPreparationName = null;
           });
         }
-      } catch (_) {
-        if (mounted) setState(() => _loading = false);
+      } catch (error, stackTrace) {
+        final mappedError = ErrorHandler.handle(
+          error,
+          stackTrace: stackTrace,
+          context: 'CreateMenuScreen',
+          operation: 'createPreparation',
+        );
+        if (!mounted) return;
+        setState(() => _loading = false);
+        await _showErrorDialog(mappedError.message);
         return;
       }
     }
@@ -1763,12 +1772,13 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
       final cleanupFailed = await _cleanupPhotoUploads(uploadedDuringSave);
       if (!mounted) return;
       setState(() => _loading = false);
-      if (cleanupFailed) {
-        await _showErrorDialog(
-          'The menu item was not saved, and one or more uploaded photos '
-          'could not be cleaned up.',
-        );
-      }
+      final message = menu.errorMessage ??
+          'The menu item could not be saved. Check your connection and try again.';
+      await _showErrorDialog(
+        cleanupFailed
+            ? '$message Some temporary uploads could not be removed.'
+            : message,
+      );
     }
   }
 

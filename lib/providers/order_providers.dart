@@ -92,6 +92,18 @@ class PlaceOrderController extends StateNotifier<AsyncValue<String?>> {
     state = const AsyncData(null);
   }
 
+  void beginSubmission() {
+    state = const AsyncLoading();
+  }
+
+  void completeSubmission(String? orderId) {
+    state = AsyncData(orderId);
+  }
+
+  void failSubmission(Object error, StackTrace stackTrace) {
+    state = AsyncError(error, stackTrace);
+  }
+
   /// Create a staff order through the secure Cloud Function.
   /// Returns the new order id on success, null on failure.
   Future<String?> submitStaffOrder({

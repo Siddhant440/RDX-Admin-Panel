@@ -181,6 +181,18 @@ class ErrorMapper {
     FirebaseException error,
     StackTrace? stackTrace,
   ) {
+    if (error.plugin == 'firebase_storage' &&
+        error.code == 'retry-limit-exceeded') {
+      return NetworkException(
+        message: 'The upload could not complete. Check your internet '
+            'connection and try again.',
+        technicalMessage: error.message,
+        cause: error,
+        stackTrace: stackTrace,
+        code: error.code,
+      );
+    }
+
     switch (error.code) {
       case 'permission-denied':
         return PermissionException(
@@ -200,8 +212,8 @@ class ErrorMapper {
         );
       case 'unavailable':
         return NetworkException(
-          message:
-              'Unable to reach the service. Check your connection and try again.',
+          message: 'No internet connection or the service is temporarily '
+              'unavailable. Check your connection and try again.',
           technicalMessage: error.message,
           cause: error,
           stackTrace: stackTrace,

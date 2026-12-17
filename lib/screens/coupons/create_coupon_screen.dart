@@ -8,6 +8,7 @@ import 'package:rdx_admin/screens/coupons/create_offer_screen.dart';
 import 'package:rdx_admin/screens/coupons/create_freebie_screen.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/dialogs/unsaved_changes_dialog.dart';
+import '../../core/errors/error_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/formatters.dart';
@@ -477,12 +478,28 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
         _baselineSnapshot = _currentFormSnapshot();
         Navigator.of(context).pop(true);
       } else {
+        await _showNotice(
+          provider.errorMessage ??
+              'Could not save the coupon. Check your connection and try again.',
+        );
         return;
       }
-    } catch (e) {
+    } catch (error, stackTrace) {
       if (!mounted) return;
       setState(() => isLoading = false);
-      await _showNotice('Could not save the coupon: $e');
+      final mappedError = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'CreateCouponScreen',
+        operation: 'saveCoupon',
+      );
+      await _showNotice(
+        mappedError.message,
+      );
+    } finally {
+      if (mounted && isLoading) {
+        setState(() => isLoading = false);
+      }
     }
   }
 

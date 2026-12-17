@@ -60,6 +60,20 @@ void main() {
       expect(mapped.message,
           'You do not have permission to access this information.');
     });
+
+    test('maps unavailable Firebase services to actionable network guidance',
+        () {
+      final mapped = ErrorMapper.map(
+        FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'unavailable',
+        ),
+      );
+
+      expect(mapped, isA<NetworkException>());
+      expect(mapped.message, contains('No internet connection'));
+      expect(mapped.message, contains('Check your connection'));
+    });
   });
 
   test('guard returns successful results unchanged', () async {

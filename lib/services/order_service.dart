@@ -84,35 +84,29 @@ class OrderService {
 
     final cleanItems = _cleanStaffOrderItems(items);
 
-    try {
-      final result = await _functions.httpsCallable('createStaffOrder').call({
-        'items': cleanItems,
-        'order_type': orderType,
-        'table_number': tableNumber,
-        'customer_name':
-            customerName.trim().isEmpty ? 'Walk-in' : customerName.trim(),
-        'customer_phone': customerPhone.trim(),
-        'delivery_address': deliveryAddress?.trim() ?? '',
-        'coupon_code': couponCode?.trim(),
-        'offer_id': offerId?.trim(),
-        'freebie_offer_id': freebieOfferId?.trim(),
-        'payment_method': paymentMethod?.toLowerCase().trim(),
-        'notes': notes?.trim(),
-        'apply_long_distance_fee': applyLongDistanceFee,
-      });
+    final result = await _functions.httpsCallable('createStaffOrder').call({
+      'items': cleanItems,
+      'order_type': orderType,
+      'table_number': tableNumber,
+      'customer_name':
+          customerName.trim().isEmpty ? 'Walk-in' : customerName.trim(),
+      'customer_phone': customerPhone.trim(),
+      'delivery_address': deliveryAddress?.trim() ?? '',
+      'coupon_code': couponCode?.trim(),
+      'offer_id': offerId?.trim(),
+      'freebie_offer_id': freebieOfferId?.trim(),
+      'payment_method': paymentMethod?.toLowerCase().trim(),
+      'notes': notes?.trim(),
+      'apply_long_distance_fee': applyLongDistanceFee,
+    });
 
-      final data = result.data;
-      if (data is! Map) {
-        throw StateError('createStaffOrder returned invalid response');
-      }
-      final order = OrderModel.fromJson(Map<String, dynamic>.from(data));
-      AdminSuccessNotificationService.show('Order created successfully.');
-      return order;
-    } on FirebaseFunctionsException catch (e) {
-      throw Exception(e.message ?? 'Failed to create staff order');
-    } catch (e) {
-      throw Exception('Failed to create staff order: $e');
+    final data = result.data;
+    if (data is! Map) {
+      throw StateError('createStaffOrder returned invalid response');
     }
+    final order = OrderModel.fromJson(Map<String, dynamic>.from(data));
+    AdminSuccessNotificationService.show('Order created successfully.');
+    return order;
   }
 
   /// Calculates a staff order server-side and starts Razorpay checkout without

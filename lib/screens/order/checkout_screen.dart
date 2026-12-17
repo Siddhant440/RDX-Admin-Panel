@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rdx_admin/screens/order/bill_settlement_screen.dart';
 import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
+import '../../core/errors/error_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/text_styles.dart';
 import '../../core/utils/responsive_size.dart';
@@ -197,7 +198,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     try {
       final orderService = ref.read(orderServiceProvider);
-      controller.state = const AsyncLoading();
+      controller.beginSubmission();
 
       // Staff edit path only (app orders never set editingOrderId).
       if (isEditing) {
@@ -211,7 +212,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           deliveryAddress: deliveryAddress,
           notes: orderNotes ?? '',
         );
-        controller.state = AsyncData(updated.id);
+        controller.completeSubmission(updated.id);
         ref.read(cartProvider.notifier).clear();
         ref.read(checkoutDraftProvider.notifier).clear();
         if (!mounted) return;
@@ -267,7 +268,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         );
       }
 
-      controller.state = AsyncData(created.id);
+      controller.completeSubmission(created.id);
 
       if (!mounted) return;
 
@@ -379,8 +380,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       );
     } on RazorpayPaymentCancelledException {
       controller.reset();
-    } catch (e) {
-      controller.state = AsyncError(e, StackTrace.current);
+    } catch (error, stackTrace) {
+      final mappedError = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'CheckoutScreen',
+        operation: 'placeOrder',
+      );
+      controller.failSubmission(mappedError, stackTrace);
+      await _showNotice(
+        mappedError.message,
+        title: 'Unable to place order',
+      );
     }
   }
 
@@ -1229,9 +1240,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   /// Same notice-dialog pattern as [CreateCouponScreen].
-  Future<void> _showNotice(String message) async {
+  Future<void> _showNotice(
+    String message, {
+    String title = 'Notice',
+  }) async {
     if (!mounted) return;
-    await RdxNoticeDialog.show(context, message: message);
+    await RdxNoticeDialog.show(context, title: title, message: message);
   }
 
   // ===========================================================================

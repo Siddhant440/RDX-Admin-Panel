@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/errors/error_handler.dart';
 import '../core/store/menu_screen_cache.dart';
 import '../models/category_model.dart';
 import '../models/menu_item_model.dart';
@@ -660,8 +661,12 @@ class MenuProvider extends ChangeNotifier {
       await persist();
       return true;
     } catch (error, stackTrace) {
-      _log('Saving menu item failed', error, stackTrace);
-      errorMessage = 'Failed to save menu item.';
+      errorMessage = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'MenuProvider',
+        operation: 'saveItem',
+      ).message;
       notifyListeners();
       return false;
     }

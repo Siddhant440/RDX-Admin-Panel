@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/errors/error_handler.dart';
 import '../core/store/promotion_screen_cache.dart';
 import '../models/coupon_model.dart';
 import '../models/promotion_page.dart';
@@ -349,8 +350,13 @@ class CouponProvider extends ChangeNotifier {
       await _service.createCoupon(coupon);
       await _resumeUpdatesIfNeeded();
       return true;
-    } catch (e) {
-      errorMessage = 'Failed to create coupon.';
+    } catch (error, stackTrace) {
+      errorMessage = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'CouponProvider',
+        operation: 'createCoupon',
+      ).message;
       notifyListeners();
       return false;
     }
@@ -361,8 +367,13 @@ class CouponProvider extends ChangeNotifier {
       await _service.updateCoupon(coupon);
       await _resumeUpdatesIfNeeded();
       return true;
-    } catch (e) {
-      errorMessage = 'Failed to update coupon.';
+    } catch (error, stackTrace) {
+      errorMessage = ErrorHandler.handle(
+        error,
+        stackTrace: stackTrace,
+        context: 'CouponProvider',
+        operation: 'updateCoupon',
+      ).message;
       notifyListeners();
       return false;
     }
