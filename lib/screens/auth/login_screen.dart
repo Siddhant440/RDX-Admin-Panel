@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,9 +7,9 @@ import 'package:rdx_admin/core/theme/app_colors.dart';
 import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/widgets/buttons/rdx_action_button.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/loading_indicator.dart';
-import 'package:rdx_admin/widgets/reusable_widgets/recaptcha_disclosure.dart';
 
 import '../../providers/auth_provider.dart';
 
@@ -27,7 +26,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final _otpController = TextEditingController();
   Timer? _resendTimer;
   int _resendSeconds = 0;
-  String? _formError;
   bool _otpFormVisible = false;
   bool _verifyingOtp = false;
 
@@ -144,39 +142,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     });
   }
 
+  Future<void> _showLoginError(String message) async {
+    if (!mounted || message.trim().isEmpty) return;
+
+    await RdxNoticeDialog.show(
+      context,
+      title: 'Unable to continue',
+      message: message,
+    );
+  }
+
   Future<void> _sendOtp() async {
     final mobileNumber = _phoneController.text.trim();
     if (!RegExp(r'^\d{10}$').hasMatch(mobileNumber)) {
-      setState(() => _formError = 'Enter a valid 10-digit mobile number.');
+      await _showLoginError('Enter a valid 10-digit mobile number.');
       return;
     }
 
     FocusScope.of(context).unfocus();
     _otpController.clear();
-    setState(() => _formError = null);
     final phoneNumber = '+91$mobileNumber';
-    final requested = await ref.read(authProvider).sendLoginOtp(phoneNumber);
+    final auth = ref.read(authProvider);
+    final requested = await auth.sendLoginOtp(phoneNumber);
     if (!mounted) return;
     if (requested && ref.read(authProvider).loginOtpSent) {
       _otpFormVisible = true;
       _startResendTimer();
+    } else if (!requested) {
+      await _showLoginError(
+        auth.errorMessage ?? 'Unable to send OTP. Please try again.',
+      );
     }
   }
 
   Future<void> _verifyOtp() async {
     final code = _otpController.text.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      setState(() => _formError = 'Enter the 6-digit OTP.');
+      await _showLoginError('Enter the 6-digit OTP.');
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() {
-      _formError = null;
-      _verifyingOtp = true;
-    });
+    setState(() => _verifyingOtp = true);
     var authenticated = false;
+    String? verificationError;
     try {
-      authenticated = await ref.read(authProvider).verifyLoginOtp(code);
+      final auth = ref.read(authProvider);
+      authenticated = await auth.verifyLoginOtp(code);
+      if (!authenticated) {
+        verificationError =
+            auth.errorMessage ?? 'Unable to verify OTP. Please try again.';
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -184,6 +199,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           if (authenticated) _otpFormVisible = false;
         });
       }
+    }
+    if (!authenticated && mounted) {
+      await _showLoginError(
+        verificationError ?? 'Unable to verify OTP. Please try again.',
+      );
     }
   }
 
@@ -193,7 +213,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     if (phoneNumber == null || _resendSeconds > 0) return;
     _otpController.clear();
     final requested = await auth.sendLoginOtp(phoneNumber);
-    if (mounted && requested && auth.loginOtpSent) _startResendTimer();
+    if (!mounted) return;
+    if (requested && auth.loginOtpSent) {
+      _startResendTimer();
+    } else if (!requested) {
+      await _showLoginError(
+        auth.errorMessage ?? 'Unable to send OTP. Please try again.',
+      );
+    }
   }
 
   @override
@@ -554,7 +581,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           setState(() {
                             _otpFormVisible = false;
                             _resendSeconds = 0;
-                            _formError = null;
                           });
                         },
                   child: const Text('Change'),
@@ -583,7 +609,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(10),
             ],
-            onChanged: (_) => setState(() => _formError = null),
           ),
           if (showOtpForm) ...[
             SizedBox(height: 12 * scale),
@@ -602,7 +627,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(6),
               ],
-              onChanged: (_) => setState(() => _formError = null),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -630,18 +654,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ],
             ),
           ],
-          if (_formError != null || auth.errorMessage != null) ...[
-            SizedBox(height: 6 * scale),
-            Text(
-              _formError ?? auth.errorMessage!,
-              style: _scaledCardText(
-                AppTextStyles.bodySmall(context)
-                    .copyWith(color: AppColors.danger),
-                scale,
-                baseFontSize: 12,
-              ),
-            ),
-          ],
           SizedBox(height: 20 * scale),
           SizedBox(
             width: double.infinity,
@@ -651,7 +663,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ? 'Verify OTP'
                       : 'Request new OTP'
                   : 'Send OTP',
-              requiresInternet: true,
+              requiresInternet: false,
               onPressed: isVerifyingOtp
                   ? null
                   : showOtpForm
@@ -680,10 +692,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               ),
             ),
           ),
-          if (kIsWeb) ...[
-            SizedBox(height: 12 * scale),
-            const RecaptchaDisclosure(),
-          ],
         ],
       ),
     );

@@ -161,7 +161,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
 
   /// Filters for the selected source's board states.
   List<String> get _statusLabels => [
-        _isLive ? 'Preparing' : 'Pending Payment',
+        _isLive ? 'Preparing' : 'Payment Pending',
         _finalStageLabel,
         'Cancelled',
       ];
@@ -404,16 +404,16 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                         .toDouble();
                     final desiredSearchWidth =
                         context.w(190).clamp(155.0, 200.0).toDouble();
-                    final minStatusWidth =
-                        context.w(100).clamp(55.0, 100.0).toDouble();
+                    final dropdownStatusWidth =
+                        context.w(145).clamp(120.0, 145.0).toDouble();
                     final maxNarrowSearchWidth = constraints.maxWidth -
                         sourceWidth -
                         context.w(20) -
-                        minStatusWidth;
-                    final searchWidth =
-                        maxNarrowSearchWidth < desiredSearchWidth
-                            ? maxNarrowSearchWidth
-                            : desiredSearchWidth;
+                        (isNarrow ? dropdownStatusWidth : 0);
+                    final searchWidth = maxNarrowSearchWidth.clamp(
+                      80.0,
+                      desiredSearchWidth,
+                    );
                     final searchBar = RdxSearchBar(
                       key: const ValueKey('live-orders-search'),
                       controller: _searchController,
@@ -448,12 +448,62 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
                             : Expanded(child: searchBar),
                         SizedBox(width: context.w(10)),
                         isNarrow
-                            ? Expanded(
-                                child: RdxCategoryTabs(
-                                  labels: _statusLabels,
-                                  selectedLabel: _selectedStatus,
-                                  onSelected: _onStatusSelected,
-                                  expand: false,
+                            ? Container(
+                                key: const ValueKey(
+                                  'live-orders-status-dropdown',
+                                ),
+                                width: dropdownStatusWidth,
+                                height: RdxCategoryTabs.compactControlHeight(
+                                  context,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceVariant,
+                                  borderRadius: BorderRadius.circular(
+                                    context.h(8).clamp(6.0, 8.0),
+                                  ),
+                                  border: Border.all(
+                                    color: colors.border,
+                                    width: 1,
+                                  ),
+                                ),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: context.w(10),
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    isExpanded: true,
+                                    value: _selectedStatus == 'All'
+                                        ? null
+                                        : _selectedStatus,
+                                    hint: Text(
+                                      'Status',
+                                      style:
+                                          AppTextStyles.body(context).copyWith(
+                                        color: colors.textMuted,
+                                      ),
+                                    ),
+                                    icon: Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: colors.textMuted,
+                                      size: context.h(18).clamp(16.0, 20.0),
+                                    ),
+                                    items: [
+                                      for (final label in _statusLabels)
+                                        DropdownMenuItem<String>(
+                                          value: label,
+                                          child: Text(
+                                            label,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.body(context),
+                                          ),
+                                        ),
+                                    ],
+                                    onChanged: (label) {
+                                      if (label != null) {
+                                        _onStatusSelected(label);
+                                      }
+                                    },
+                                  ),
                                 ),
                               )
                             : RdxCategoryTabs(
@@ -1365,7 +1415,7 @@ class _LiveOrdersScreenState extends ConsumerState<LiveOrdersScreen> {
             emptyText: 'No orders out for delivery'));
       }
 
-      if (_selectedStatus == 'Pending Payment') {
+      if (_selectedStatus == 'Payment Pending') {
         sections.add(_SectionData(
             title: 'PENDING PAYMENT',
             pageKey: 'app:pending-payment',

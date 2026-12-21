@@ -5,11 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rdx_admin/providers/auth_provider.dart';
 import 'package:rdx_admin/screens/auth/login_screen.dart';
+import 'package:rdx_admin/widgets/dialogs/rdx_notice_dialog.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
 
 class _PhoneAuthProvider extends AuthProvider {
   String? sentTo;
   String? verifiedCode;
+  String? sendErrorMessage;
+  String? verificationErrorMessage;
   bool otpSent = false;
   Completer<bool>? verificationCompleter;
 
@@ -22,6 +25,13 @@ class _PhoneAuthProvider extends AuthProvider {
   @override
   Future<bool> sendLoginOtp(String phoneNumber) async {
     sentTo = phoneNumber;
+    errorMessage = sendErrorMessage;
+    if (sendErrorMessage != null) {
+      otpSent = false;
+      notifyListeners();
+      return false;
+    }
+
     otpSent = true;
     notifyListeners();
     return true;
@@ -30,6 +40,12 @@ class _PhoneAuthProvider extends AuthProvider {
   @override
   Future<bool> verifyLoginOtp(String smsCode) async {
     verifiedCode = smsCode;
+    errorMessage = verificationErrorMessage;
+    if (verificationErrorMessage != null) {
+      notifyListeners();
+      return false;
+    }
+
     final completer = verificationCompleter;
     if (completer == null) {
       otpSent = false;
@@ -42,6 +58,7 @@ class _PhoneAuthProvider extends AuthProvider {
     notifyListeners();
     final result = await completer.future;
     isLoading = false;
+    if (!result) errorMessage = 'Unable to verify OTP. Please try again.';
     notifyListeners();
     return result;
   }
@@ -205,7 +222,8 @@ void main() {
     );
 
     auth.verificationCompleter!.complete(false);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Mobile number'), findsOneWidget);
     expect(find.text('Verification code'), findsOneWidget);
@@ -217,5 +235,50 @@ void main() {
           ?.text,
       '123456',
     );
+  });
+
+  testWidgets('shows OTP request and verification errors in dialogs',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = _PhoneAuthProvider()
+      ..sendErrorMessage = 'Unable to verify this app. Please try again later.';
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authProvider.overrideWith((ref) => auth)],
+        child: const MaterialApp(home: LoginScreen()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 1100));
+
+    await tester.enterText(find.byType(TextFormField).first, '9876543210');
+    await tester.tap(find.text('Send OTP'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RdxNoticeDialog), findsOneWidget);
+    expect(
+      find.text('Unable to verify this app. Please try again later.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    auth.sendErrorMessage = null;
+    await tester.tap(find.text('Send OTP'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    auth.verificationErrorMessage = 'The OTP is incorrect. Try again.';
+    await tester.enterText(find.byType(TextFormField).last, '123456');
+    await tester.tap(find.text('Verify OTP'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(RdxNoticeDialog), findsOneWidget);
+    expect(find.text('The OTP is incorrect. Try again.'), findsOneWidget);
   });
 }

@@ -255,7 +255,6 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
 
     // ---- Same sizing tokens as RdxTextField -------------------------------
     final hPad = RdxTextField.horizontalPad(context);
-    final vPad = RdxTextField.verticalPad(context);
     final textFontSize = RdxTextField.textFontSize(context);
     final radius = BorderRadius.circular(
       widget.borderRadius ?? context.h(8).clamp(6.0, 8.0),
@@ -284,7 +283,9 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
     );
 
     final fillColor = widget.backgroundColor ??
-        (_focusNode.hasFocus || hasText ? AppColors.white : colors.surfaceVariant);
+        (_focusNode.hasFocus || hasText
+            ? AppColors.white
+            : colors.surfaceVariant);
 
     final iconColor = widget.hintColor ?? colors.textMuted;
 
@@ -375,7 +376,7 @@ class _RdxSearchBarState extends State<RdxSearchBar> {
           contentPadding: widget.padding ??
               EdgeInsets.symmetric(
                 horizontal: widget.leading == null ? hPad : 0,
-                vertical: vPad,
+                vertical: 0,
               ),
           border: border,
           enabledBorder: border,

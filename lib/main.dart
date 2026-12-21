@@ -11,7 +11,6 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/text_styles.dart';
 import 'core/utils/responsive_size.dart';
-import 'core/web/recaptcha_badge_visibility.dart';
 import 'providers/auth_provider.dart';
 import 'widgets/dialogs/admin_success_notification_overlay.dart';
 
@@ -143,16 +142,6 @@ class RdxAdminApp extends ConsumerStatefulWidget {
 
 class _RdxAdminAppState extends ConsumerState<RdxAdminApp> {
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        setRecaptchaBadgeHidden(ref.read(authProvider).canAccessApp);
-      }
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
 
@@ -160,9 +149,6 @@ class _RdxAdminAppState extends ConsumerState<RdxAdminApp> {
     // (detail pages, forms, dialogs) so the login screen is visible.
     ref.listen<AuthProvider>(authProvider, (previous, next) {
       final hadAccess = previous?.canAccessApp ?? false;
-      if (previous?.canAccessApp != next.canAccessApp) {
-        setRecaptchaBadgeHidden(next.canAccessApp);
-      }
       if (hadAccess && !next.canAccessApp) {
         adminAppNavigatorKey.currentState?.popUntil((route) => route.isFirst);
       }

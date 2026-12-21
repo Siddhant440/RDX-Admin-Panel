@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +10,6 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 import 'package:rdx_admin/core/utils/responsive_size.dart';
 import 'package:rdx_admin/providers/auth_provider.dart';
 import 'package:rdx_admin/widgets/reusable_widgets/rdx_text_field.dart';
-import 'package:rdx_admin/widgets/reusable_widgets/recaptcha_disclosure.dart';
 
 class AdminOtpDialog extends ConsumerStatefulWidget {
   const AdminOtpDialog({
@@ -165,10 +163,6 @@ class _AdminOtpDialogState extends ConsumerState<AdminOtpDialog> {
             style: AppTextStyles.body(context)
                 .copyWith(color: colors.textSecondary),
           ),
-          if (kIsWeb) ...[
-            SizedBox(height: context.h(8)),
-            const RecaptchaDisclosure(),
-          ],
           SizedBox(height: context.h(16)),
           RdxTextField(
             controller: _otpController,

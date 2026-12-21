@@ -104,7 +104,11 @@ class ErrorMapper {
         );
       case 'too-many-requests':
         return RateLimitException(
-          message: 'Too many OTP requests. Wait a while before trying again.',
+          message:
+              'Firebase temporarily blocked OTP requests from this device. '
+              'This can happen during development and does not necessarily mean '
+              'you made too many attempts. Wait before retrying; for web, use a '
+              'deployed Firebase-authorized domain.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,
@@ -142,6 +146,16 @@ class ErrorMapper {
       case 'missing-client-identifier':
         return AuthException(
           message: 'Unable to verify this app. Please try again later.',
+          technicalMessage: '${error.code}: ${error.message}',
+          cause: error,
+          stackTrace: stackTrace,
+          code: error.code,
+        );
+      case 'cancelled':
+      case 'canceled':
+        return AuthException(
+          message:
+              'Phone verification was cancelled. Request a new OTP and try again.',
           technicalMessage: '${error.code}: ${error.message}',
           cause: error,
           stackTrace: stackTrace,

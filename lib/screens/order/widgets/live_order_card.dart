@@ -70,6 +70,11 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
     final primaryIcon = _getPrimaryIcon();
     final isPaid = order.paymentStatus == PaymentStatus.paid;
     final hasMultipleItems = order.items.length > 1;
+    final hasOrderNotes = order.notes?.trim().isNotEmpty == true;
+    final hasItemNotes =
+        order.items.any((item) => item.notes?.trim().isNotEmpty == true);
+    final hasExpandableDetails =
+        hasMultipleItems || hasOrderNotes || hasItemNotes;
     final hasFooterActions =
         (secondaryActionText != null && onSecondaryAction != null) ||
             (actionText != null && onAdvance != null);
@@ -215,28 +220,91 @@ class _LiveOrderCardState extends State<LiveOrderCard> {
                                                               color: colors
                                                                   .textSecondary))
                                                 else
-                                                  for (final item in order
-                                                      .items)
+                                                  for (final item
+                                                      in order.items)
                                                     Padding(
-                                                        padding: EdgeInsets
-                                                            .only(
-                                                                bottom:
-                                                                    context
-                                                                        .h(3)),
-                                                        child: Text(
-                                                            '${item.quantity}x ${item.name}',
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: AppTextStyles
-                                                                    .bodySemi(
-                                                                        context)
-                                                                .copyWith(
+                                                        padding:
+                                                            EdgeInsets.only(
+                                                          bottom: context.h(3),
+                                                        ),
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: [
+                                                            Text(
+                                                              '${item.quantity}x ${item.name}',
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: AppTextStyles
+                                                                      .bodySemi(
+                                                                          context)
+                                                                  .copyWith(
+                                                                color: colors
+                                                                    .textSecondary,
+                                                              ),
+                                                            ),
+                                                            if (_itemsExpanded &&
+                                                                item.notes
+                                                                        ?.trim()
+                                                                        .isNotEmpty ==
+                                                                    true)
+                                                              Padding(
+                                                                padding:
+                                                                    EdgeInsets
+                                                                        .only(
+                                                                  top: context
+                                                                      .h(2),
+                                                                ),
+                                                                child: Text(
+                                                                  'Notes: ${item.notes!.trim()}',
+                                                                  style: AppTextStyles
+                                                                          .bodySmall(
+                                                                              context)
+                                                                      .copyWith(
                                                                     color: colors
-                                                                        .textSecondary))),
+                                                                        .textSecondary,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                          ],
+                                                        )),
+                                                if (_itemsExpanded &&
+                                                    hasOrderNotes) ...[
+                                                  SizedBox(
+                                                      height: context.h(6)),
+                                                  Row(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.notes_outlined,
+                                                        size: context.h(15),
+                                                        color: colors.textMuted,
+                                                      ),
+                                                      SizedBox(
+                                                          width: context.w(5)),
+                                                      Expanded(
+                                                        child: Text(
+                                                          'Order instructions: '
+                                                          '${order.notes!.trim()}',
+                                                          style: AppTextStyles
+                                                                  .bodySmall(
+                                                                      context)
+                                                              .copyWith(
+                                                            color: colors
+                                                                .textSecondary,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
                                               ]))),
-                                  if (hasMultipleItems) ...[
+                                  if (hasExpandableDetails) ...[
                                     SizedBox(width: context.w(6)),
                                     MouseRegion(
                                         onEnter: (_) => setState(

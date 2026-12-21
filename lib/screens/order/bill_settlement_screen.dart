@@ -120,7 +120,7 @@ class BillSettlementData {
                 item.spiceLevel!,
               ...item.addOns,
               if (item.notes != null && item.notes!.trim().isNotEmpty)
-                'Note: ${item.notes}',
+                'Notes: ${item.notes!.trim()}',
             ],
           ),
       ],
@@ -391,7 +391,12 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
                         ],
                         if (bill.kitchenNotes?.trim().isNotEmpty == true) ...[
                           SizedBox(height: context.h(14)),
-                          _KitchenNotesPanel(notes: bill.kitchenNotes!.trim()),
+                          _KitchenNotesPanel(
+                            title: bill.isAppOrder
+                                ? 'Order instructions'
+                                : 'Kitchen notes',
+                            notes: bill.kitchenNotes!.trim(),
+                          ),
                         ],
                         SizedBox(height: context.h(14)),
                         _BillingPanel(bill: bill),
@@ -435,6 +440,9 @@ class _BillSettlementScreenState extends ConsumerState<BillSettlementScreen> {
                                           true) ...[
                                         SizedBox(height: context.h(14)),
                                         _KitchenNotesPanel(
+                                          title: bill.isAppOrder
+                                              ? 'Order instructions'
+                                              : 'Kitchen notes',
                                           notes: bill.kitchenNotes!.trim(),
                                         ),
                                       ],
@@ -793,8 +801,12 @@ class _OrderStatusSteps extends StatelessWidget {
 }
 
 class _KitchenNotesPanel extends StatelessWidget {
-  const _KitchenNotesPanel({required this.notes});
+  const _KitchenNotesPanel({
+    required this.title,
+    required this.notes,
+  });
 
+  final String title;
   final String notes;
 
   @override
@@ -820,7 +832,7 @@ class _KitchenNotesPanel extends StatelessWidget {
               ),
               SizedBox(width: context.w(8)),
               Text(
-                'Kitchen notes',
+                title,
                 style: AppTextStyles.bodyLargeSemi(context)
                     .copyWith(color: colors.textPrimary),
               ),

@@ -49,6 +49,20 @@ void main() {
       expect(mapped.message, isNot(contains('technical connection details')));
     });
 
+    test('explains Firebase OTP throttling without blaming user attempts', () {
+      final mapped = ErrorMapper.map(
+        FirebaseAuthException(
+          code: 'too-many-requests',
+          message: 'We have blocked all requests from this device.',
+        ),
+      );
+
+      expect(mapped, isA<RateLimitException>());
+      expect(mapped.message, contains('temporarily blocked OTP requests'));
+      expect(mapped.message, contains('does not necessarily mean'));
+      expect(mapped.message, contains('Firebase-authorized domain'));
+    });
+
     test('maps Firebase permissions errors distinctly', () {
       final mapped = ErrorMapper.map(
         FirebaseException(

@@ -33,6 +33,25 @@ class AuthService {
     required Future<void> Function(PhoneAuthCredential credential)
         onAutoVerified,
   }) async {
+    void reportError(FirebaseAuthException error) {
+      _log(
+        'Phone verification failed (code: ${error.code}, '
+        'message: ${error.message ?? '-'}).',
+      );
+      onError(error);
+    }
+
+    if (kIsWeb) {
+      try {
+        final confirmation = await _auth.signInWithPhoneNumber(phoneNumber);
+        onCodeSent(confirmation.verificationId);
+      } on FirebaseAuthException catch (error) {
+        reportError(error);
+        rethrow;
+      }
+      return;
+    }
+
     final result = Completer<void>();
 
     void completeSuccessfully() {
@@ -40,7 +59,7 @@ class AuthService {
     }
 
     void completeWithError(FirebaseAuthException error) {
-      onError(error);
+      reportError(error);
       if (!result.isCompleted) result.completeError(error);
     }
 
