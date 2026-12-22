@@ -3,13 +3,11 @@ import 'package:rdx_admin/core/theme/text_styles.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_size.dart';
-import 'rdx_category_tabs.dart';
 import 'rdx_text_field.dart';
 
 /// Shared search field used across Inventory, Menu, Coupons, and elsewhere.
 ///
-/// Uses one compact, shared height across all search bars, with the same radius,
-/// border, fill behaviour, and text styling as the form fields.
+/// Uses the same responsive height as a standard dropdown trigger.
 class RdxSearchBar extends StatefulWidget {
   final String hintText;
   final TextEditingController? controller;
@@ -57,9 +55,9 @@ class RdxSearchBar extends StatefulWidget {
   final bool showClearButton;
   final bool submitOnSearch;
 
-  /// Shared compact search height, slightly taller than category filter chips.
+  /// Same responsive height as a standard dropdown trigger.
   static double standardHeight(BuildContext context) =>
-      RdxCategoryTabs.chipHeight(context) + context.h(2);
+      RdxTextField.dropdownTriggerHeight(context);
 
   const RdxSearchBar({
     super.key,

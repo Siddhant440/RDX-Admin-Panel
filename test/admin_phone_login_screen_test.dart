@@ -227,7 +227,9 @@ void main() {
 
     expect(find.text('Mobile number'), findsOneWidget);
     expect(find.text('Verification code'), findsOneWidget);
-    expect(find.text('Request new OTP'), findsOneWidget);
+    expect(find.text('Request new OTP'), findsNothing);
+    expect(find.text('Verify OTP'), findsOneWidget);
+    expect(find.textContaining('Resend in'), findsOneWidget);
     expect(
       tester
           .widget<TextFormField>(find.byType(TextFormField).last)

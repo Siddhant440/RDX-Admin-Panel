@@ -174,7 +174,11 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
           items: [
             RdxActionMenuItem(
               title: 'Edit',
-              onTap: () => _openCreateOffer(context, offer: offer),
+              onTap: () => _openCreateOffer(context, existing: offer),
+            ),
+            RdxActionMenuItem(
+              title: 'Copy',
+              onTap: () => _openCreateOffer(context, copyFrom: offer),
             ),
             RdxActionMenuItem(
               title: 'Delete',
@@ -352,13 +356,15 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
   Future<bool?> _openCreateOffer(
     BuildContext context, {
-    OfferModel? offer,
+    OfferModel? existing,
+    OfferModel? copyFrom,
   }) async {
+    final offer = existing ?? copyFrom;
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => offer?.isFreebie == true
-            ? CreateFreebieScreen(existing: offer)
-            : CreateOfferScreen(existing: offer),
+            ? CreateFreebieScreen(existing: existing, copyFrom: copyFrom)
+            : CreateOfferScreen(existing: existing, copyFrom: copyFrom),
       ),
     );
     if (created == true && context.mounted) {
@@ -556,7 +562,9 @@ class _CouponsScreenState extends ConsumerState<CouponsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(authProvider).permissions.canViewCoupons) {
+    if (!ref.watch(
+      authProvider.select((auth) => auth.permissions.canViewCoupons),
+    )) {
       return const Scaffold(
         body: Center(child: Text('Coupons and offers are admin-only.')),
       );

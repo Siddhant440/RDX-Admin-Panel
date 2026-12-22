@@ -14,6 +14,7 @@
  *   setUserRole
  *   createManagedUser
  *   disableManagedUser
+ *   deleteManagedUser
  */
 
 "use strict";
@@ -79,7 +80,17 @@ const bootstrapAdmin = functions
       );
     }
 
-    const user = await admin.auth().getUser(uid);
+    let user;
+    try {
+      user = await admin.auth().getUser(uid);
+    } catch (error) {
+      if (error.code !== "auth/user-not-found") throw error;
+      throw new functions.https.HttpsError(
+        "not-found",
+        "No account found for this sign-in.",
+        { reason: "account-not-found" }
+      );
+    }
     if ((user.email || "").trim().toLowerCase() !== email) {
       throw new functions.https.HttpsError(
         "permission-denied",
@@ -408,6 +419,65 @@ const disableManagedUser = functions
     return { ok: true, uid, disabled: true };
   });
 
+/**
+ * data: { uid: string }
+ */
+// APP: ADMIN APP — permanently delete a managed restaurant account.
+const deleteManagedUser = functions
+  .region("us-central1")
+  .https.onCall(async (data, context) => {
+    const { uid: callerUid } = requireAdmin(context);
+
+    const uid = String((data && data.uid) || "").trim();
+    if (!uid) {
+      throw new functions.https.HttpsError(
+        "invalid-argument",
+        "uid is required."
+      );
+    }
+    if (uid === callerUid) {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        "You cannot delete your own account."
+      );
+    }
+
+    const profileRef = db.collection("staff_profiles").doc(uid);
+    let target;
+    try {
+      target = await admin.auth().getUser(uid);
+    } catch (error) {
+      if (error.code !== "auth/user-not-found") throw error;
+      await profileRef.delete();
+      logger.info("deleteManagedUser", {
+        targetUid: uid,
+        by: callerUid,
+        alreadyDeleted: true,
+      });
+      return { ok: true, uid, alreadyDeleted: true };
+    }
+
+    const role = target.customClaims?.role;
+    if (role !== "admin" && role !== "staff") {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        "This account is not a managed admin or staff user."
+      );
+    }
+    if (role === "admin" && !(await hasOtherAdmin(uid))) {
+      throw new functions.https.HttpsError(
+        "failed-precondition",
+        "At least one admin account must remain."
+      );
+    }
+
+    await admin.auth().deleteUser(uid);
+    await profileRef.delete();
+
+    logger.info("deleteManagedUser", { targetUid: uid, by: callerUid });
+    return { ok: true, uid };
+  });
+
 module.exports = {
   bootstrapAdmin,
   listManagedUsers,
@@ -415,4 +485,5 @@ module.exports = {
   updateManagedUser,
   createManagedUser,
   disableManagedUser,
+  deleteManagedUser,
 };

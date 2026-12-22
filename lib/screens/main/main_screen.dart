@@ -214,10 +214,12 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     final notificationUid =
         auth.permissions.canViewNotifications ? auth.user?.uid : null;
     if (notificationUid != null) {
-      final notifications = ref.watch(notificationProvider);
+      notificationUnreadCount = ref.watch(
+        notificationProvider.select(
+          (provider) => provider.unreadActivityCountFor(notificationUid),
+        ),
+      );
       _syncActivityWatch(notificationUid);
-      notificationUnreadCount =
-          notifications.unreadActivityCountFor(notificationUid);
     } else {
       _syncActivityWatch(null);
     }

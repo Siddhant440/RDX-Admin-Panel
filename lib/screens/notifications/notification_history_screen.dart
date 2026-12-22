@@ -47,11 +47,21 @@ class _NotificationHistoryScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = ref.watch(notificationProvider);
+    final provider = ref.read(notificationProvider);
+    final state = ref.watch(
+      notificationProvider.select(
+        (state) => (
+          history: state.paginatedHistory,
+          isLoading: state.isHistoryLoading,
+          hasMore: state.historyHasMore,
+          isLoadingMore: state.isHistoryLoadingMore,
+        ),
+      ),
+    );
     final colors = AppColors.of(context);
 
     final sentNotifications =
-        provider.paginatedHistory.where(_isSent).toList(growable: false);
+        state.history.where(_isSent).toList(growable: false);
     final filteredNotifications = _dateFilteredNotifications(
       sentNotifications,
     );
@@ -65,8 +75,7 @@ class _NotificationHistoryScreenState
             showBackButton: true,
           ),
           Expanded(
-            child: provider.isHistoryLoading &&
-                    provider.paginatedHistory.isEmpty
+            child: state.isLoading && state.history.isEmpty
                 ? const LoadingIndicator()
                 : Padding(
                     padding: Responsive.pagePadding(

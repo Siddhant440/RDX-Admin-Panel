@@ -684,6 +684,23 @@ class OrderSectionView {
   final bool hasMore;
   final bool isLoadingMore;
   final String? error;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OrderSectionView &&
+          listEquals(other.orderIds, orderIds) &&
+          other.hasMore == hasMore &&
+          other.isLoadingMore == isLoadingMore &&
+          other.error == error;
+
+  @override
+  int get hashCode => Object.hash(
+        Object.hashAll(orderIds),
+        hasMore,
+        isLoadingMore,
+        error,
+      );
 }
 
 /// Riverpod binding for [LiveOrdersProvider].

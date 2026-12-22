@@ -34,6 +34,7 @@ const String _kAllItemValue = '__all_items__';
 
 class CreateOfferScreen extends ConsumerStatefulWidget {
   final OfferModel? existing;
+  final OfferModel? copyFrom;
   final VoidCallback? onCreated;
   final bool embedded;
   final String promotionType;
@@ -45,6 +46,7 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
   const CreateOfferScreen({
     super.key,
     this.existing,
+    this.copyFrom,
     this.onCreated,
     this.embedded = false,
     this.promotionType = 'Offers',
@@ -52,7 +54,7 @@ class CreateOfferScreen extends ConsumerStatefulWidget {
     this.sharedAudience,
     this.onAudienceChanged,
     this.onDirtyChanged,
-  });
+  }) : assert(existing == null || copyFrom == null);
 
   @override
   ConsumerState<CreateOfferScreen> createState() => _CreateOfferScreenState();
@@ -264,7 +266,7 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
     super.initState();
     if (!ref.read(authProvider).permissions.canEditCoupons) return;
 
-    final existing = widget.existing;
+    final existing = widget.existing ?? widget.copyFrom;
     if (existing != null) {
       titleController.text = existing.title;
       descriptionController.text = existing.description;
@@ -580,7 +582,9 @@ class _CreateOfferScreenState extends ConsumerState<CreateOfferScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(authProvider).permissions.canEditCoupons) {
+    if (!ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditCoupons),
+    )) {
       return const Scaffold(
         body: Center(child: Text('Coupons and offers are admin-only.')),
       );

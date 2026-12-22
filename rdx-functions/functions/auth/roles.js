@@ -46,8 +46,7 @@ function requireRestaurantUser(context) {
 }
 
 /**
- * Admin only — catalog, settings, rewards.
- * // (user provisioning / user management screen disabled)
+ * Admin only — catalog, settings, rewards, and user management.
  */
 function requireAdmin(context) {
   requireAuth(context);

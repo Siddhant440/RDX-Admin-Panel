@@ -58,38 +58,68 @@ class _NotificationActivityScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = ref.watch(notificationProvider);
-    final uid = ref.watch(authProvider).user?.uid;
+    final provider = ref.read(notificationProvider);
+    final uid = ref.watch(authProvider.select((auth) => auth.user?.uid));
+    final state = ref.watch(
+      notificationProvider.select(
+        (state) => (
+          activity: state.activity,
+          unreadCount: state.unreadActivityCountFor(uid),
+          isLoading: state.isActivityLoading,
+          errorMessage: state.activityErrorMessage,
+          newOrders: (
+            notifications: state.activityForSection('New Orders'),
+            hasMore: state.hasMoreActivitySection('New Orders'),
+            isLoadingMore: state.isLoadingMoreActivitySection('New Orders'),
+          ),
+          orderStatus: (
+            notifications: state.activityForSection('Order Status'),
+            hasMore: state.hasMoreActivitySection('Order Status'),
+            isLoadingMore: state.isLoadingMoreActivitySection('Order Status'),
+          ),
+          payments: (
+            notifications: state.activityForSection('Payment'),
+            hasMore: state.hasMoreActivitySection('Payment'),
+            isLoadingMore: state.isLoadingMoreActivitySection('Payment'),
+          ),
+          support: (
+            notifications: state.activityForSection('Support'),
+            hasMore: state.hasMoreActivitySection('Support'),
+            isLoadingMore: state.isLoadingMoreActivitySection('Support'),
+          ),
+        ),
+      ),
+    );
     final colors = AppColors.of(context);
-    final unreadCount = provider.unreadActivityCountFor(uid);
+    final unreadCount = state.unreadCount;
     final sections = [
       _ActivitySection(
         title: 'New Orders',
         color: AppColors.info,
         icon: Icons.fiber_new_rounded,
         emptyText: 'No new orders',
-        notifications: provider.activityForSection('New Orders'),
+        notifications: state.newOrders.notifications,
       ),
       _ActivitySection(
         title: 'Order Status',
         color: AppColors.warning,
         icon: Icons.local_shipping_outlined,
         emptyText: 'No order status updates',
-        notifications: provider.activityForSection('Order Status'),
+        notifications: state.orderStatus.notifications,
       ),
       _ActivitySection(
         title: 'Payment',
         color: AppColors.accent,
         icon: Icons.payments_outlined,
         emptyText: 'No payments or refunds',
-        notifications: provider.activityForSection('Payment'),
+        notifications: state.payments.notifications,
       ),
       _ActivitySection(
         title: 'Support',
         color: AppColors.success,
         icon: Icons.support_agent_rounded,
         emptyText: 'No support requests',
-        notifications: provider.activityForSection('Support'),
+        notifications: state.support.notifications,
       ),
     ];
     return Scaffold(
@@ -104,8 +134,7 @@ class _NotificationActivityScreenState
               IconButton(
                 key: const ValueKey('activity-delete-all'),
                 tooltip: 'Delete all notifications',
-                onPressed:
-                    provider.activity.isNotEmpty ? _confirmDeleteAll : null,
+                onPressed: state.activity.isNotEmpty ? _confirmDeleteAll : null,
                 style: ButtonStyle(
                   foregroundColor: WidgetStateProperty.resolveWith(
                     (states) => states.contains(WidgetState.disabled)
@@ -155,7 +184,7 @@ class _NotificationActivityScreenState
                           Expanded(
                             child: StatCard(
                               label: 'Total Notifications',
-                              value: '${provider.activity.length}',
+                              value: '${state.activity.length}',
                               icon: Icons.notifications_active_outlined,
                               accentColor: AppColors.info,
                               minHeight: minHeight,
@@ -175,7 +204,7 @@ class _NotificationActivityScreenState
                     },
                   ),
                 ),
-                if (provider.activityErrorMessage != null)
+                if (state.errorMessage != null)
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       Responsive.pageHorizontal(context),
@@ -190,7 +219,7 @@ class _NotificationActivityScreenState
                   ),
                 SizedBox(height: context.h(10)),
                 Expanded(
-                  child: provider.isActivityLoading && provider.activity.isEmpty
+                  child: state.isLoading && state.activity.isEmpty
                       ? const LoadingIndicator()
                       : _buildActivityBoard(context, sections, uid, provider),
                 ),

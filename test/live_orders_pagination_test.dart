@@ -27,6 +27,7 @@ void main() {
 
     final preparingBefore = _view(provider, 'staff:preparing');
     final servedBefore = _view(provider, 'staff:served');
+    expect(preparingBefore, equals(_view(provider, 'staff:preparing')));
     expect(preparingBefore.orderIds, hasLength(OrderService.liveOrderPageSize));
     expect(servedBefore.orderIds, hasLength(OrderService.liveOrderPageSize));
     for (final key in [

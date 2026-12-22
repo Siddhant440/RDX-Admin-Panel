@@ -277,7 +277,17 @@ class AuthProvider extends ChangeNotifier {
         _role = await service.bootstrapAdmin();
         _roleResolved = true;
       } on FirebaseFunctionsException catch (error) {
-        if (error.code != 'permission-denied') rethrow;
+        final details = error.details;
+        final accountNotFound = error.code == 'not-found' &&
+            details is Map &&
+            details['reason'] == 'account-not-found';
+        if (error.code != 'permission-denied' &&
+            error.code != 'internal' &&
+            !accountNotFound) {
+          rethrow;
+        }
+        _log('Account bootstrap did not resolve an authorized role '
+            '(code: ${error.code}).');
       }
     }
 
@@ -295,7 +305,7 @@ class AuthProvider extends ChangeNotifier {
     await service.signOut();
     _role = UserRole.unknown;
     errorMessage =
-        'This mobile number is not authorized for the admin app. Ask your restaurant admin to create your account.';
+        'No account found for this mobile number. Ask your restaurant admin to create your account.';
     return false;
   }
 

@@ -530,11 +530,10 @@ class _RdxDropdownState<T> extends State<RdxDropdown<T>> {
             duration: const Duration(milliseconds: 140),
             width: widget.width ?? double.infinity,
             height: widget.height ??
-                () {
-                  final fs = context.h(widget.isDense ? 12 : 14);
-                  final vp = context.h(widget.isDense ? 10 : 13);
-                  return (fs * 1.2) + (vp * 2) + 2;
-                }(),
+                RdxTextField.dropdownTriggerHeight(
+                  context,
+                  isDense: widget.isDense,
+                ),
             padding: EdgeInsets.symmetric(
               horizontal: context.w(widget.isDense ? 11 : 12),
               vertical: 0,

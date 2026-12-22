@@ -25,19 +25,23 @@ class NotificationToastOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = ref.watch(notificationProvider);
-    NotificationModel? orderNotification;
-    NotificationModel? toastNotification;
-    for (final notification in provider.incomingActivity) {
-      final isOrderDecision = notification.category == 'order' &&
-          notification.title.trim().toLowerCase() == 'new app order' &&
-          notification.sourceId?.trim().isNotEmpty == true;
-      if (isOrderDecision) {
-        orderNotification ??= notification;
-      } else {
-        toastNotification ??= notification;
-      }
-    }
+    final (orderNotification, toastNotification) = ref.watch(
+      notificationProvider.select((provider) {
+        NotificationModel? orderNotification;
+        NotificationModel? toastNotification;
+        for (final notification in provider.incomingActivity) {
+          final isOrderDecision = notification.category == 'order' &&
+              notification.title.trim().toLowerCase() == 'new app order' &&
+              notification.sourceId?.trim().isNotEmpty == true;
+          if (isOrderDecision) {
+            orderNotification ??= notification;
+          } else {
+            toastNotification ??= notification;
+          }
+        }
+        return (orderNotification, toastNotification);
+      }),
+    );
     final width = (MediaQuery.sizeOf(context).width - context.w(32))
         .clamp(0.0, context.w(390))
         .toDouble();
@@ -267,9 +271,12 @@ class _IncomingNotificationToastState
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final notification = widget.notification;
-    final notificationState = ref.watch(notificationProvider);
     final order = _requiresOrderDecision
-        ? notificationState.incomingOrders[notification.sourceId!]
+        ? ref.watch(
+            notificationProvider.select(
+              (state) => state.incomingOrders[notification.sourceId!],
+            ),
+          )
         : null;
 
     return MouseRegion(

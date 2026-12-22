@@ -59,12 +59,22 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = ref.watch(notificationProvider);
+    final provider = ref.read(notificationProvider);
+    final state = ref.watch(
+      notificationProvider.select(
+        (state) => (
+          isLoading: state.isLoading,
+          history: state.history,
+          activity: state.activity,
+          isActivityLoading: state.isActivityLoading,
+        ),
+      ),
+    );
     final colors = AppColors.of(context);
     return Scaffold(
       backgroundColor: colors.background,
-      body: provider.isLoading &&
-              provider.history.isEmpty &&
+      body: state.isLoading &&
+              state.history.isEmpty &&
               !_initialHistoryLoadComplete
           ? const LoadingIndicator()
           : LayoutBuilder(
@@ -111,7 +121,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     NotificationProvider provider,
     AppColorScheme colors,
   ) {
-    final uid = ref.watch(authProvider).user?.uid;
+    final uid = ref.watch(authProvider.select((auth) => auth.user?.uid));
 
     return Container(
       key: const ValueKey('notification-recent-activity-preview'),

@@ -141,7 +141,9 @@ class _FeesEditorState extends ConsumerState<FeesEditor> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(authProvider).permissions.canEditSettings) {
+    if (!ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditSettings),
+    )) {
       return const Scaffold(
           body: Center(child: Text('Only admins can edit order fees.')));
     }

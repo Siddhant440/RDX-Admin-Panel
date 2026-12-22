@@ -98,8 +98,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
     final otpConfirmed = await AdminOtpDialog.show(
       context,
       title: 'Confirm account ${action.toLowerCase()}',
-      message:
-          'Verify your admin mobile number to ${action.toLowerCase()} this user.',
+      message: '',
     );
     if (otpConfirmed != true || !mounted) return;
 

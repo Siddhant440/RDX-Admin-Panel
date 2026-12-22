@@ -74,8 +74,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = ref.watch(inventoryProvider);
-    final canEditInventory =
-        ref.watch(authProvider).permissions.canEditInventory;
+    final canEditInventory = ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditInventory),
+    );
     final colors = AppColors.of(context);
     final isMobile = Responsive.isMobile(context);
     final showCategorySidebar = MediaQuery.sizeOf(context).width >= 1000;
@@ -284,7 +285,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         ),
       );
     }
-    final canEdit = ref.watch(authProvider).permissions.canEditInventory;
+    final canEdit = ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditInventory),
+    );
     return RdxTable(
       showFooter: false,
       columns: [
@@ -410,7 +413,9 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     InventoryProvider provider,
   ) {
     final colors = AppColors.of(context);
-    final canEdit = ref.watch(authProvider).permissions.canEditInventory;
+    final canEdit = ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditInventory),
+    );
     return Container(
       decoration: BoxDecoration(
         color: colors.surface,

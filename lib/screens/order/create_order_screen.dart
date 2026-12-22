@@ -331,7 +331,8 @@ class _PlaceOrderScreenState extends ConsumerState<PlaceOrderScreen> {
 
   Widget _buildCompactLayout(
       BuildContext context, MenuProvider menuState, AppColorScheme colors) {
-    final hasCartItems = ref.watch(cartProvider).isNotEmpty;
+    final hasCartItems =
+        ref.watch(cartProvider.select((cart) => cart.isNotEmpty));
     final cartPanelHeight =
         (MediaQuery.sizeOf(context).height * 0.20).clamp(136.0, 164.0);
 

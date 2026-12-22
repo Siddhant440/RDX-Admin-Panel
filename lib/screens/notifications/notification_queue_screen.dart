@@ -29,7 +29,16 @@ class _NotificationQueueScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = ref.watch(notificationProvider);
+    final provider = ref.read(notificationProvider);
+    final state = ref.watch(
+      notificationProvider.select(
+        (state) => (
+          isLoading: state.isLoading,
+          history: state.history,
+          errorMessage: state.errorMessage,
+        ),
+      ),
+    );
     final colors = AppColors.of(context);
     final notifications = provider.queuedScheduledBroadcasts;
 
@@ -42,10 +51,10 @@ class _NotificationQueueScreenState
             showBackButton: true,
           ),
           Expanded(
-            child: provider.isLoading && provider.history.isEmpty
+            child: state.isLoading && state.history.isEmpty
                 ? const LoadingIndicator()
                 : notifications.isEmpty
-                    ? _buildEmptyState(colors, provider.errorMessage != null)
+                    ? _buildEmptyState(colors, state.errorMessage != null)
                     : RefreshIndicator(
                         color: AppColors.primary,
                         backgroundColor: colors.surface,

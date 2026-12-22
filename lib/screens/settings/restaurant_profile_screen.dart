@@ -69,7 +69,9 @@ class _RestaurantProfileScreenState
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final provider = ref.watch(settingsProvider);
-    final canEdit = ref.watch(authProvider).permissions.canEditSettings;
+    final canEdit = ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditSettings),
+    );
     final buttonWidth = context.w(160);
 
     return Scaffold(

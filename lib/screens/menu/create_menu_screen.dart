@@ -1814,7 +1814,9 @@ class _CreateMenuScreenState extends ConsumerState<CreateMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(authProvider).permissions.canEditMenu) {
+    if (!ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditMenu),
+    )) {
       return const Scaffold(
         body: Center(child: Text('Menu management is admin-only.')),
       );

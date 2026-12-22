@@ -84,6 +84,15 @@ class RdxTextField extends StatefulWidget {
     return (fs * lineHeightFactor) + (vp * 2) + 2;
   }
 
+  static double dropdownTriggerHeight(
+    BuildContext context, {
+    bool isDense = false,
+  }) {
+    final fs = context.h(isDense ? 12 : 14);
+    final vp = context.h(isDense ? 10 : 13);
+    return (fs * 1.2) + (vp * 2) + 2;
+  }
+
   @override
   State<RdxTextField> createState() => _RdxTextFieldState();
 }

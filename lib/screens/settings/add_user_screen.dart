@@ -112,7 +112,7 @@ class _AddUserScreenState extends ConsumerState<AddUserScreen> {
       final confirmed = await AdminOtpDialog.show(
         context,
         title: 'Confirm user change',
-        message: 'Verify your admin mobile number to continue.',
+        message: '',
       );
       if (confirmed != true || !mounted) return;
 

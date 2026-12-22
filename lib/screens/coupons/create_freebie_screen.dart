@@ -26,6 +26,7 @@ import '../../widgets/reusable_widgets/promotion_image_selector.dart';
 
 class CreateFreebieScreen extends ConsumerStatefulWidget {
   final OfferModel? existing;
+  final OfferModel? copyFrom;
   final VoidCallback? onCreated;
   final bool embedded;
   final String promotionType;
@@ -37,6 +38,7 @@ class CreateFreebieScreen extends ConsumerStatefulWidget {
   const CreateFreebieScreen({
     super.key,
     this.existing,
+    this.copyFrom,
     this.onCreated,
     this.embedded = false,
     this.promotionType = 'Freebies',
@@ -44,7 +46,7 @@ class CreateFreebieScreen extends ConsumerStatefulWidget {
     this.sharedAudience,
     this.onAudienceChanged,
     this.onDirtyChanged,
-  });
+  }) : assert(existing == null || copyFrom == null);
 
   @override
   ConsumerState<CreateFreebieScreen> createState() =>
@@ -85,7 +87,7 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
     super.initState();
     if (!ref.read(authProvider).permissions.canEditCoupons) return;
 
-    final existing = widget.existing;
+    final existing = widget.existing ?? widget.copyFrom;
     if (existing != null) {
       _titleController.text = existing.title;
       _descriptionController.text = existing.description;
@@ -343,7 +345,8 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
         qualifyingItemId: qualifyingItemIds.first,
         qualifyingItemIds: qualifyingItemIds,
         qualifyingItemSizes: _qualifyingItemSizes,
-        qualifyingItemQuantity: widget.existing?.qualifyingItemQuantity ?? 1,
+        qualifyingItemQuantity:
+            (widget.existing ?? widget.copyFrom)?.qualifyingItemQuantity ?? 1,
         freeItemIds: freeItemIds,
         freeItemSizes: _freeItemSizes,
       );
@@ -392,7 +395,9 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(authProvider).permissions.canEditCoupons) {
+    if (!ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditCoupons),
+    )) {
       return const Scaffold(
         body: Center(child: Text('Coupons and offers are admin-only.')),
       );
@@ -427,7 +432,8 @@ class _CreateFreebieScreenState extends ConsumerState<CreateFreebieScreen> {
       qualifyingItemIds:
           _qualifyingItemIds.whereType<String>().toList(growable: false),
       qualifyingItemSizes: _qualifyingItemSizes,
-      qualifyingItemQuantity: widget.existing?.qualifyingItemQuantity ?? 1,
+      qualifyingItemQuantity:
+          (widget.existing ?? widget.copyFrom)?.qualifyingItemQuantity ?? 1,
       freeItemIds: _freeItemIds.whereType<String>().toList(),
       freeItemSizes: _freeItemSizes,
     );

@@ -514,7 +514,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final scale = _loginCardScale(context);
     final showOtpForm = auth.loginOtpSent || _otpFormVisible || _verifyingOtp;
     final isVerifyingOtp = auth.isLoading || _verifyingOtp;
-    final canRequestOtp = _resendSeconds == 0 && auth.loginPhoneNumber != null;
 
     return Container(
       key: const ValueKey('login-form-card'),
@@ -658,20 +657,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           SizedBox(
             width: double.infinity,
             child: RdxActionButton(
-              label: showOtpForm
-                  ? auth.loginOtpSent
-                      ? 'Verify OTP'
-                      : 'Request new OTP'
-                  : 'Send OTP',
+              label: showOtpForm ? 'Verify OTP' : 'Send OTP',
               requiresInternet: false,
               onPressed: isVerifyingOtp
                   ? null
                   : showOtpForm
                       ? auth.loginOtpSent
                           ? _verifyOtp
-                          : canRequestOtp
-                              ? _resendOtp
-                              : null
+                          : null
                       : _sendOtp,
               isPrimary: true,
               isLoading: isVerifyingOtp,

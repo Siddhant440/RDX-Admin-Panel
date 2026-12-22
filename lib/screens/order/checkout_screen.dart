@@ -563,9 +563,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       for (final offer in freebies)
         _freebieClaimRow(context, colors, offer, cart),
     ];
-    final hasPromotionLoadError =
-        ref.watch(couponProvider).errorMessage != null ||
-            ref.watch(offerProvider).errorMessage != null;
+    final hasCouponLoadError = ref.watch(
+      couponProvider.select((provider) => provider.errorMessage != null),
+    );
+    final hasOfferLoadError = ref.watch(
+      offerProvider.select((provider) => provider.errorMessage != null),
+    );
+    final hasPromotionLoadError = hasCouponLoadError || hasOfferLoadError;
     final showPromotionList = promotionRows.isNotEmpty;
 
     return _panel(
@@ -1286,7 +1290,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         : 0.0;
     final total = (subtotal + tax - promotionDiscount + deliveryFeePreview)
         .clamp(0, double.infinity);
-    final placing = ref.watch(placeOrderControllerProvider).isLoading;
+    final placing = ref.watch(
+      placeOrderControllerProvider.select((controller) => controller.isLoading),
+    );
     final isNarrow = MediaQuery.sizeOf(context).width < 900;
 
     final emptyOrderMessage = Text(

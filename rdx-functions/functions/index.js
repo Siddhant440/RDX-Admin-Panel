@@ -44,6 +44,7 @@ const {
   updateManagedUser,
   createManagedUser,
   disableManagedUser,
+  deleteManagedUser,
 } = require("./auth/managedUsers");
 const { updateOrderFees } = require("./tax_and_fees/updateOrderFees");
 const { manageInventory } = require("./inventory/manageInventory");
@@ -102,6 +103,7 @@ exports.setUserRole = setUserRole;
 exports.updateManagedUser = updateManagedUser;
 exports.createManagedUser = createManagedUser;
 exports.disableManagedUser = disableManagedUser;
+exports.deleteManagedUser = deleteManagedUser;
 exports.updateOrderFees = updateOrderFees;
 exports.manageInventory = manageInventory;
 exports.manageRestaurantSettings = manageRestaurantSettings;

@@ -517,7 +517,9 @@ class _CreateCouponScreenState extends ConsumerState<CreateCouponScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(authProvider).permissions.canEditCoupons) {
+    if (!ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditCoupons),
+    )) {
       return const Scaffold(
         body: Center(child: Text('Coupons and offers are admin-only.')),
       );

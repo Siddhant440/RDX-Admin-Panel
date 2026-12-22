@@ -379,8 +379,14 @@ class _InventoryItemDetailScreenState
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final item = _currentItem(ref.watch(inventoryProvider).items);
-    final canEdit = ref.watch(authProvider).permissions.canEditInventory;
+    final item = ref.watch(
+      inventoryProvider.select(
+        (provider) => _currentItem(provider.items),
+      ),
+    );
+    final canEdit = ref.watch(
+      authProvider.select((auth) => auth.permissions.canEditInventory),
+    );
 
     return Scaffold(
       backgroundColor: colors.background,
