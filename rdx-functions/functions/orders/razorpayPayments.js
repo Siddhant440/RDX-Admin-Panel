@@ -25,16 +25,32 @@ function getCredentials() {
   return { keyId, keySecret };
 }
 
-function onRazorpayCall(handler) {
+function onRazorpayCall(operation, handler) {
   return functions
     .region("us-central1")
     .runWith({
       timeoutSeconds: 30,
       secrets: [razorpayKeyId, razorpayKeySecret],
     })
-    .https.onCall((data, context) =>
-      handler({ data, auth: context.auth })
-    );
+    .https.onCall(async (data, context) => {
+      const startedAt = Date.now();
+      try {
+        const result = await handler({ data, auth: context.auth });
+        functions.logger.info("Razorpay callable timing", {
+          operation,
+          duration_ms: Date.now() - startedAt,
+        });
+        return result;
+      } catch (error) {
+        functions.logger.error("Razorpay callable failed", {
+          operation,
+          duration_ms: Date.now() - startedAt,
+          code:
+            error && typeof error.code === "string" ? error.code : "unknown",
+        });
+        throw error;
+      }
+    });
 }
 
 function requireUid(request) {
@@ -424,7 +440,9 @@ async function markOrderPaid({
   return toOrderResponse(orderId, paidOrder.data() || {});
 }
 
-exports.createRazorpayOrder = onRazorpayCall(async (request) => {
+exports.createRazorpayOrder = onRazorpayCall(
+  "createRazorpayOrder",
+  async (request) => {
     const uid = requireUid(request);
     const orderId = validateOrderId(request.data && request.data.order_id);
     const { orderRef, order } = await getPayableOrder(orderId, uid, {
@@ -551,9 +569,12 @@ exports.createRazorpayOrder = onRazorpayCall(async (request) => {
       amount,
       currency: "INR",
     };
-});
+  }
+);
 
-exports.verifyRazorpayPayment = onRazorpayCall(async (request) => {
+exports.verifyRazorpayPayment = onRazorpayCall(
+  "verifyRazorpayPayment",
+  async (request) => {
     const uid = requireUid(request);
     const data = request.data || {};
     const orderId = validateOrderId(data.order_id);
@@ -649,7 +670,8 @@ exports.verifyRazorpayPayment = onRazorpayCall(async (request) => {
       razorpayPaymentId,
       expectedAmount,
     });
-});
+  }
+);
 
 exports.createStaffRazorpayOrderForExisting = functions
   .region("us-central1")

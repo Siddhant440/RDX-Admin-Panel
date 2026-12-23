@@ -14,6 +14,7 @@ const {
   getIdempotencyKey,
   getPriceForSize,
   normalizeUserPaymentMethod,
+  normalizeOrderNotes,
   orderRequestDocumentId,
   planCartConsumption,
   validateIdempotencyKey,
@@ -125,6 +126,22 @@ test("order request hashes ignore object key order but bind all order details", 
       items: [{ product_id: "burger", quantity: 2 }],
     })
   );
+  assert.notEqual(
+    createOrderRequestHash({
+      items: [{ product_id: "burger", quantity: 1 }],
+      notes: "No onions",
+    }),
+    createOrderRequestHash({
+      items: [{ product_id: "burger", quantity: 1 }],
+      notes: "Extra spicy",
+    })
+  );
+});
+
+test("order-level notes are trimmed, capped, and omitted when empty", () => {
+  assert.equal(normalizeOrderNotes("  Please pack sauce separately  "), "Please pack sauce separately");
+  assert.equal(normalizeOrderNotes("  "), null);
+  assert.equal(normalizeOrderNotes("x".repeat(501)).length, 500);
 });
 
 test("request keys are validated and scoped to a user", () => {
